@@ -1,0 +1,663 @@
+# EditorS ドキュメント
+
+機能ごとの仕様メモと調査結果を、1つにまとめたものです（以前は docs-*.md と SOUND-QUALITY.md に分かれていました）。
+
+- [Scratch対応の音エディター](#scratch対応の音エディター)
+- [音エディター: 音程変更・速度変更の音質](#音エディター-音程変更速度変更の音質)
+- [動画音声抽出](#動画音声抽出)
+- [作曲エディター（BGM-notpc の統合）](#作曲エディターbgm-notpc-の統合)
+- [アニメーションの実行エンジン（TurboWarp / Scratch 方式）](#アニメーションの実行エンジンturbowarp--scratch-方式)
+- [重いプロジェクトを軽く動かすための仕組み](#重いプロジェクトを軽く動かすための仕組み)
+- [Scratchプログラムの取り込み](#scratchプログラムの取り込み)
+- [PaintEditor: TurboWarp Canvas compatibility](#painteditor-turbowarp-canvas-compatibility)
+
+---
+
+<!-- 統合前: docs-sound-editor.md -->
+## Scratch対応の音エディター
+
+### 開く・読み込む
+
+上部メニューの「アニメーション」の**すぐ右の「音」**で開きます。
+右上で編集するスプライト／ステージを選べます。
+
+- 「音を読み込む」からMP3・WAV・OGG・M4A・FLACなどを選びます。複数選択も可能です。
+  MP3・WAV・OGG・M4A・FLACは実Chromiumで読み込みを検証済みです。
+  AAC・AIFF・WebM等はブラウザの`decodeAudioData`が対応していれば読み込めます。
+- `.sprite3`／`.sb3`に含まれる音も、読み込んだスプライト／ステージのライブラリへ
+  そのまま表示されます。音エディターのファイル選択からScratchファイルを開くこともできます。
+- `.sprite3`の既存確認で「新しいスプライトとして追加」を選ぶと、音も含めて取り込みます。
+  従来の「コスチュームを追加」は画像のみの操作として残しています。
+- Scratch旧形式のWAV **IMA ADPCM（形式タグ0x11）**は、専用デコーダーで読み込めます。
+  RIFFチャンク・サンプルレート・ブロックヘッダー・予測値・インデックスを実際に解釈します。
+- 音声のデコードと加工はブラウザ内で行い、音源を外部サーバーへ送信しません。
+
+### 編集
+
+- 波形をドラッグして範囲選択します。開始・終了秒の数値入力も使えます。
+- クリックすると挿入位置になります。カーソル位置への貼り付け、選択範囲の置き換えに対応します。
+- **切り取り・コピー・貼り付け・範囲削除・選択範囲だけ残す**を用意しています。
+  コピーした音は、別の音や別のスプライトへも貼り付けできます。
+- コピー＆ペーストのクリップボードはこのアプリ内専用です。
+  OSの任意の音声クリップボードへのアクセスは行いません。
+- **元に戻す／やり直し**に対応しています。波形を不変データとして履歴に持ち、
+  最大20操作、履歴メモリー約96 MiBを目安に古い操作を破棄します
+  （大きい音でも直前の1操作は保持します）。
+- 音全体を切り取った場合は、有効なScratch WAVとして保存できるよう1サンプルの無音を残します。
+- 音の名前を変更すると、静的なScratch音メニューと取り込み済み音ブロックの参照も追従します。
+  名前変更のUndo／Redoでも参照を更新します。
+- 音そのものの削除は確認付きで行います。この削除はUndo対象外です。
+
+#### 速度と音程は独立
+
+| 操作                              | 変わるもの             | 保つもの               |
+| --------------------------------- | ---------------------- | ---------------------- |
+| スピード（0.25〜4倍のプリセット） | 選択範囲の長さ・テンポ | 音程                   |
+| 音程（±24半音までのプリセット）   | 音の高さ               | 選択範囲の長さ・テンポ |
+
+選択範囲がない場合は音全体に適用します。範囲外のPCMサンプルは変更しません。
+処理中もメインスレッドをブロックしないようWeb Workerを使い、
+キャンセル・エディターを閉じる操作では未完了の処理を破棄します。
+
+`AudioBufferSource.playbackRate`を変更しただけの処理ではありません。
+同梱の**SoundTouchJS 0.2.1**で実際に新しいPCMを生成し、加工結果を保存します。
+ステレオは左右を連動させて処理します。タイムストレッチ／ピッチシフトの性質上、
+音源や極端な設定によって音質の変化・つなぎ目の違和感が発生することがあります。
+
+#### ショートカット
+
+波形や編集画面にフォーカスがあるとき：
+
+- Ctrl／Command + A：すべて選択
+- Ctrl／Command + C／X／V：コピー／切り取り／貼り付け
+- Ctrl／Command + Z、Shift + Z、Ctrl + Y：元に戻す／やり直し
+- Space：再生／停止
+- Delete／Backspace：選択範囲を削除
+- Escape：閉じる
+
+文字・数値入力欄では入力欄の標準操作を優先します。
+音編集のショートカットが裏側のコスチュームを変更しないよう分離しています。
+
+### 音の加工（フェード・エコーなど）
+
+「スピード」「音程」の下の**「音の加工」パネル**から使います。小さなボタン・入力欄で、
+縦・横のスペースをとらないようにしています（ボタン高さ28px。画面幅が狭いときは折り返します）。
+**選択範囲があればその範囲に、なければ音全体に**適用し、すべて「元に戻す」「やり直す」に対応します。
+処理中は進捗が表示され、「処理をキャンセル」で止められます（キャンセルしても音は変わりません）。
+
+| 加工 | 内容 | 設定 |
+|---|---|---|
+| フェードイン／フェードアウト | 音を直線的に0から元の大きさへ／元の大きさから0へ | 長さ（秒）。空欄＝範囲全体 |
+| 逆再生 | 並びを逆にする | なし |
+| ノーマライズ | 最大音量を −1 dB に揃える（無音は不可） | なし |
+| 選択範囲を無音に | 選択した範囲だけを無音にする（長さは変わらない） | 範囲選択が必要 |
+| 音量 | 大きく・小さく | −30〜+30 dB（+6dBでおよそ2倍） |
+| エコー | やまびこ。余韻のぶん長くなる | 間隔 20〜2000ms／減衰 5〜90%／強さ 5〜100% |
+| リバーブ | 部屋の響き（Freeverb方式）。余韻のぶん長くなる | 広さ 0〜100%／強さ 0〜100% |
+| フィルター | ローパス（こもらせる）／ハイパス（低音を削る）／バンドパス（電話風） | 周波数 50〜18000Hz |
+| 変化 | ロボット声／ビブラート／トレモロ／ひずみ／8bit風 | 強さ 1〜100% |
+
+- 範囲外の数値は自動で補正され、入力欄にも反映されます。
+- エコー・リバーブは余韻が付くため、選択範囲に使うと**その後ろの音が余韻のぶん後ろにずれます**（元に戻せます）。
+  余韻は最大8秒で、最後は短くフェードして「ぶつっ」と切れないようにしています。
+- 音量・エコー・リバーブ・フィルターで1.0を超える場合は、エコー・リバーブ・フィルターは全体を自動で少し下げ、
+  音量は上限で頭打ちにして「音割れしています」と表示します。
+- 加工後の音も、従来どおりScratch互換のWAVとして保存されます（保存形式・プロジェクト形式は変わりません）。
+- 計算は `sound-core.js`（後半の「sound-effects」部分）（`PaintAudio.fx`）にあり、入力の音は書き換えず新しい音を返します。
+  長い音でも画面が固まらないよう、処理を小分けにして進めます。
+- 新しい加工を足すときは、`sound-core.js`（後半の「sound-effects」部分） の `EFFECTS` に1つ追加し、`sound-editor.js` の
+  パネルHTML・`FX_INPUTS`・`actions` に対応するボタンを追加します。
+
+### 保存・Scratchとの互換性
+
+- 編集や通常音源の読み込み結果は16-bit PCM WAVへ変換します。
+  `assetId = MD5(bytes)`、`md5ext`、`dataFormat`、`rate`、`sampleCount`を更新し、
+  既存の`ex.sounds`と`snd`へ格納します。新しいプロジェクト形式は作っていません。
+- Scratchから読み込んだ未編集のMP3／ADPCM等は、元のバイト列を保持します。
+  最初の編集以降はWAVになります。Undoは音声内容を戻しますが、元の圧縮形式には戻しません。
+- 「WAVを書き出す」で音単体を保存できます。
+- **「音を含めてプロジェクト保存」**で、音を含むプロジェクトJSONを保存できます。
+  通常のプロジェクト保存・読み込み、sprite3／sb3書き出しにも反映されます。
+- 既存の自動バックアップは容量制約からサウンドファイルを除外します。
+  **音を残すには、音を含むプロジェクト保存またはScratch形式書き出しを行ってください。**
+- 複数の音が同じアセットを参照している場合、片方を編集・削除しても他方のデータを消しません。
+- 読み込めない音源はエラー表示し、既存の音を上書きしません。
+
+### アニメーションでの使用
+
+既存のブロックエンジンへ音カテゴリを追加しています。
+
+- 音を鳴らす／終わるまで音を鳴らす
+- すべての音を止める
+- 音量を設定／増減／取得
+
+Scratchファイルの対応する音ブロックも変換します。
+停止、リセット、クローン削除時には関連音源を解放し、デコード待ちだった音が後から鳴ることも防ぎます。
+ここでの音程・速度加工は音データへ適用する編集機能です。
+Scratchの全リアルタイム音響効果・音楽拡張・録音機能を実装したものではありません。
+
+### 制限と構成
+
+- 1ファイル64 MiB、デコード後／編集後の音は10分まで。
+- モノラル／ステレオ、8〜96 kHz。3チャンネル以上は明示的なエラーにします。
+- 通常の音源はWeb Audioでデコードするため、対応コーデックはブラウザ依存です。
+- ADPCM対応はScratchで使われるIMA WAVEであり、すべてのADPCM方式ではありません。
+- ページ再読み込み後に続けるには、事前に保存したプロジェクトを読み込みます。
+- SoundTouchJSのライセンス・差し替え可能なモジュール本体は
+  `js/vendor/soundtouch/`に同梱しています（LGPL 2.1以降）。
+
+主な実装：
+
+- `js/sound-core.js`：PCM／WAV／ADPCM、再生、音ブロック
+- `js/sound-dsp-worker.js`：SoundTouchのオフライン加工
+- `sound-core.js`（後半の「sound-effects」部分）：フェード・エコー・リバーブ・フィルターなど14種の加工（`PaintAudio.fx`）
+- `js/sound-editor.js`、`css/style.css`（音エディター部分）：編集UIと既存ストレージの接続
+
+### テスト
+
+検証結果：音編集17項目、Scratchプログラム取り込み10項目、
+Animated Text回帰14項目の**計41項目が成功**し、`pnpm build`も成功しました（※整理前の構成での結果。現在はビルド工程のない静的サイトです）。
+
+`tests/sound-editor.mjs`は、FFmpegで生成した実音源をChromiumで読み込みます。
+速度変更後の周波数、音程変更後のサンプル数、左右チャンネル、部分加工、
+コピー＆ペースト、Undo／Redo、キャンセル、実再生、Scratchアーカイブ取り込み、
+プロジェクトの往復保存、壊れた音源の拒否などを検証します。
+テスト用にFFmpegとPlaywright Coreが必要です（製品の実行時には不要）。
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/paint-test/node_modules/playwright-core/index.mjs \
+node tests/sound-editor.mjs
+```
+
+`tests/sound-effects.mjs`は音の加工のテストです。第1部（数値検証16項目：フェードの値、エコーが0.5→0.25→0.125と減衰、
+フィルターの周波数特性、キャンセル、10分超の拒否など）はブラウザ不要で、`FX_UNIT_ONLY=1`でここだけ実行できます。
+第2部（画面操作14項目：各ボタンの動作、元に戻す、UIの小ささ、10分の音でのキャンセルなど）は実Chromiumで動かします。
+
+プロジェクトのルートを静的サーバーで配信（例：`python3 -m http.server 3000`）して実行します。`PREVIEW_URL`で接続先を指定できます。
+
+---
+
+<!-- 統合前: SOUND-QUALITY.md -->
+## 音エディター: 音程変更・速度変更の音質
+
+### 使い方
+音エディターの「スピード・音程の処理方法」で、スピード/音程の両方に共通の設定を選びます（選択は保存されます）。
+
+| 設定 | 選択肢 |
+|---|---|
+| 音の種類 | おまかせ（自動判定）/ 声 / 楽器 / BGM / 効果音 |
+| 品質 | 高速 / 標準 / 高品質 |
+| エンジン | 高品質エンジン（おすすめ）/ WSOLA / 位相ボコーダー / SoundTouch調整版 / 従来（これまでと同じ設定） |
+
+処理後のメッセージに、実際に使った方式が出ます。新エンジンが例外を出した場合は従来方式へ自動で切り替わります。
+範囲選択・Undo/Redo・Scratch互換の保存形式・Web Worker処理は従来のままです（出力は同じPCM）。
+
+### 現状調査（SoundTouchJS 0.2.1）
+- 従来の設定: シーケンス長=自動(約50〜125ms)、探索窓=自動(約15〜25ms)、オーバーラップ=8ms、高速探索=ON。左右は同時に相関を取るので同期は保たれる。
+- 劣化の原因（測定で確認）
+  1. 先頭・立ち上がりがクロスフェードで弱まる（短いクリック音のピーク 0.80→0.08）。
+  2. 長いシーケンスで、ゆっくり再生時にドラムのヒットが重複/欠落（BGMを0.5倍速でオンセット一致率0.12）。
+  3. 音程変更が線形補間で、折り返し雑音が出る（±24半音で顕著）。
+
+### 実装
+- SoundTouch調整版: シーケンス60ms / 探索窓15ms / 重なり8ms / 全探索 / 先頭に無音の助走20ms。
+- 新エンジン（WSOLA）: 立ち上がり位置で区切って処理（アタックを一度だけ元のまま通す）、左右同時の粗密2段探索、放物線補間+3次補間による小数サンプル位置合わせ。音程は時間伸縮のあと、Kaiser窓sincのリサンプリング（折り返し防止付き）で変える。
+- 位相ボコーダー: 位相ロック、左右の位相関係を保持、立ち上がりは元波形で置き換え。
+- 品質3段階: 高速=粗探索を粗く/8タップ、標準=標準、高品質=細かい探索/32タップ/大きいFFT。
+
+### 測定結果（合成音・標準品質・値が良い方向は各行の右）
+| 項目 | 従来 | SoundTouch調整版 | 新エンジン | 位相ボコーダー | Rubber Band(基準) |
+|---|---|---|---|---|---|
+| 周期音の純度 音程変更 dB（低いほど良い） | -30.2 | -32.5 | -40.5 | -41.1 | -25.9 |
+| 周期音の純度 速度変更 dB | -34.6 | -39.0 | -40.0 | -40.5 | -16.7 |
+| 和音の純度 速度変更 dB | -13.1 | -14.9 | -18.4 | -14.6 | -6.6 |
+| 5回連続加工後の純度 dB | -30.4 | -33.6 | -38.7 | -41.1 | -5.0 |
+| BGMオンセット一致率（高いほど良い） | 0.52 | 0.74 | 0.88 | 0.92 | 0.75 |
+| 立ち上がり時間の比（1.0が理想） | 1.50 | 1.21 | 0.96 | 1.51 | 2.17 |
+| プリエコー dB（低いほど良い） | +3.7 | +2.3 | -1.5 | -0.2 | +7.2 |
+| 効果音ピーク変化 dB（0が理想） | -5.3 | -3.2 | 0.0 | -0.4 | -6.9 |
+| 往復変換の誤差 dB（低いほど良い） | 7.36 | 5.77 | 5.01 | 6.06 | 10.25 |
+| 音程誤差 cent | 1.6 | 1.6 | 0.0 | 0.0 | 3.5 |
+
+- ステレオ（左右の時間差・レベル差）は全エンジンで維持（差は出ない緩いテスト）。
+- 高速/標準/高品質の差は、これらの指標ではごく小さい（高品質は往復誤差が標準よりやや大きい）。差は主に処理時間とリサンプリング精度。
+- 処理時間（60秒のステレオBGM、このPCのNode上）: 高速1.8秒 / 標準3.5秒 / 高品質9.8秒、位相ボコーダー約3秒、SoundTouch調整版4.9秒、従来0.3秒。タブレットでは数倍かかる見込み（未測定）。上限の10分では標準で約35秒×タブレット係数。
+
+### できていないこと・注意
+- 実際の再生音の試聴は、このテストでは行えていません（`samples` の聞き比べ用音声は別に用意）。測定は合成音での代理指標です。
+- 位相ボコーダーは、周期音の純度は最も高い一方、アタックがなまります（立ち上がり比1.51）。「おまかせ」では使わず、手動で選べます。
+- 「おまかせ」の音の種類判定は合成音で確認しただけで、実際の録音での精度は未確認です。合わないときは手動で選んでください。
+- Rubber Band（GPL）と Signalsmith Stretch（MIT、WASM版あり）は、ネットワークがなく取得できなかったため組み込んでいません。容量・ブラウザ対応・タブレット性能は未確認です。Rubber Band は比較の基準としてのみ使用しました。
+- 外部サーバーへの音声送信はありません（すべてブラウザ内のWorkerで処理）。
+
+### エンジンの追加・戻し方
+`sound-dsp-engines.js` の `render()` が `engine` 名で分岐します。新エンジンは同じ形の関数を足して分岐と `ENGINES`（sound-core.js）・UIの選択肢に加えます。従来の動作は「従来」を選ぶか、`engine:"soundtouch"` を渡せば戻ります。検証ツールは別ファイル `sound-quality-lab.zip`（展開すればそのまま動く）。
+
+---
+
+<!-- 統合前: docs-video-extract.md -->
+## 動画音声抽出
+
+音エディターの左サイドバー「動画から音声を抽出」から開く専用画面です（`video-audio-extract.js`）。動画ファイルは書き換えません。処理はすべてブラウザ内で行います。
+
+### 使い方
+1. 動画を選ぶ（またはドラッグ＆ドロップ）。ファイル名・長さ・サイズ・解像度が出ます。「別の動画を読み込む」で差し替え。
+2. 動画を再生しながら範囲を決める。タイムラインのつまみのドラッグ、数値入力、「現在位置を開始/終了に」、つまみにフォーカスして矢印キー（0.1秒、Shiftで1秒）で調整できます。トラックを押すと再生位置が動きます。
+3. 「選択範囲を再生」で範囲だけを確認（終わりで自動停止、ループも可）。
+4. 「選択範囲を抽出」または「動画全体の音声を抽出」。
+5. 抽出後に「音エディターで編集する」「WAVとして保存」「別の範囲を抽出する」を選べます。「抽出したらすぐ音エディターで開く」にチェックすると、抽出直後に音エディターへ渡します。
+
+音エディターへ渡した音は、読み込んだ音と同じ扱い（Scratch互換WAVとして保存・プロジェクト／ZIPに含まれる・速度/音程変更などが使える）です。「動画から音声を抽出」で再び開くと、読み込んだ動画がそのまま残っています。
+
+### 抽出方式（上から順に試し、失敗したら次へ）
+| 方式 | 内容 | メモリ・速度 |
+|---|---|---|
+| MP4直接読み出し | MP4/MOV(AAC・MP3)の音声トラックだけを、必要な範囲だけ読む（`video-audio-extract.js` 内のMP4読み出し部分） | 非常に軽い。40分・35MBの動画から10分を約3秒 |
+| ファイル一括デコード | ファイル全体を `decodeAudioData` し、範囲を切り出す | 300MB・約19分相当まで。それ以上は使わない |
+| 再生しながら取り込み | 非表示の動画を実時間で再生して録る | 範囲の長さと同じ時間がかかる。形式を選ばない最後の手段 |
+
+- 5.1/7.1などの多チャンネルはステレオに合成します。
+- 音エディターの上限（10分）を超える範囲は、理由を表示して抽出しません。
+- 音声トラックのない動画はエラーを表示します（MP4/MOVは中身を直接確認、ほかはブラウザの情報で判定）。
+- 動画を再生できない形式（コーデック未対応）は、原因とMP4(H.264+AAC)/WebMへの変換の案内を出します。
+
+### 組み込み
+- `sound-editor.js` … ボタン、`PaintSoundEditor.addPcm(pcm, name)`（外部で作ったPCMを新しい音として追加）。動画画面が開いている間は音エディターのショートカットを止めます。
+- `style.css` … 末尾の「動画音声抽出」ブロック（`#video-extract`）。
+- `index.html` … `sound-editor.js` の後ろに `video-audio-extract.js`（MP4読み出し部品も含む）を読み込みます。
+
+---
+
+<!-- 統合前: docs-composer.md -->
+## 作曲エディター（BGM-notpc の統合）
+
+EditorS の4つ目のエディターです。ピアノロール・ソングエディター・音源（内蔵シンセ/SF2）・ミキサー・エフェクト・オートメーションなど、BGM-notpc の機能と操作はそのまま使えます。
+
+### 開き方
+- メニューバーの「作曲」
+- アニメーション／音エディターなど、ほかの画面の切り替えボタンにある「作曲エディター」
+
+作曲エディターの上のバーから、ほかのエディターへ移れます。移ると、鳴っている曲は止まります。作りかけの曲は、ほかの画面へ移っても、ページを閉じるまで残ります（ファイルへの保存は従来どおり手動です）。
+
+### 保存・読み込み・書き出し（BGM-notpc本来の機能）
+- 保存／別名／開く：`.bgmnp`（Ctrl+S でも保存）。対応ブラウザでは保存先を選んで上書き保存、非対応ブラウザではダウンロード／ファイル選択
+- JSON の書き出し・読み込み、WAV など音声の書き出し、MIDI の書き出し・読み込み、SF2 の読み込み・ライブラリ・音色を選んでの書き出し
+- 作曲エディターの曲は EditorS のプロジェクト（.costume）には含まれません。必ず `.bgmnp` で保存してください
+
+### しくみ
+BGM-notpc は1ページ分の大きなアプリなので、専用の枠（iframe）に入れて組み込んでいます。EditorS 側の画面・キー操作・保存と干渉せず、BGM-notpc のコードはほぼそのままです。
+
+| ファイル | 役割 |
+|---|---|
+| `composer-editor.js` | 起動・表示切り替え・上のバー。初めて開くときに読み込む |
+| `composer.html` | BGM-notpc 本体のページ（元の index.html） |
+| `composer-app.js` | 元の script.js / song-editor.js / piano-keys.js / instrument.js / sf2-extract(-ui).js / bgm-shell.js を1つにまとめたもの |
+| （`composer.html` 内の `<style>`） | 元の style.css。配色の変数を EditorS の紫・淡い背景に変え、末尾に統一用の上書きを追加 |
+
+### Scratchっぽい見た目（見た目だけ。配置・操作は変えていません）
+EditorS のコスチュームエディター・アニメーションエディターの見た目（Scratch 3 風）に合わせています。
+- 色：水色の背景（#E6F0FF）、白いパネルと細い灰色の枠（#D9D9D9）、文字は #575E75。アイコンと選択色は紫（#855CD6）
+- ボタン：白地・細い枠・角丸、アイコンは紫。選択中（ON）は薄い紫の面＋紫の枠。押せないボタンは薄い紫
+- 入力欄・セレクト：コスチューム名の入力欄のような丸い形
+- 再生は緑の旗色、停止は赤い八角形（ステージ上部と同じくアイコンだけ）。停止は再生していないとき薄く表示。再生位置はオレンジの数値バッジ
+- ソング／ピアノロールは二つ組みの切り替えボタン。トラック欄の選択中トラックは、スプライトのタイルのように紫の枠
+- 音符はScratchの「音」ブロックの色（ピンク）の角丸。ソングのパターンブロックは平らな色＋角丸＋同じ色相の縁取り
+- 新しいトラックの色：Scratchのブロックカテゴリ色（青・ピンク・オレンジ・緑・紫・赤・水色・橙）。保存済みの曲の色は変わりません
+- 色は `composer.html` 内の `<style>`（冒頭の変数）と、末尾の「Scratchっぽさ」ブロックで調整できます（描画の角丸は `composer-app.js` の `rrPath` / `shade`）
+
+### BGM-notpc 側で変えた点
+- 配色：青 → EditorS の紫（#855cd6）、背景・枠線・文字色も EditorS に統一。常にライトテーマで表示
+- ヘッダーの「保存／別名／開く」ボタンが、元のコードの書き間違い（`$('save')`）で反応しなかったため修正（`composer-app.js` 内の bgm-shell 部分）
+- EditorS から「画面を離れる」を受け取って再生を止める処理を追加（`composer-app.js` 内の bgm-shell 部分）
+- ファイル名を `composer-` 付きに変更（EditorS の同名ファイルとの重複を避けるため）
+
+---
+
+<!-- 統合前: docs-engine.md -->
+## アニメーションの実行エンジン（TurboWarp / Scratch 方式）
+
+`js/animation.js` 第2部（スクリプトを動かす部分）の仕組みメモです。
+
+### なぜ作り直したか
+
+以前のエンジンは「1フレームに、各スクリプトをブロック1周分だけ進める」作りで、ループは必ず1周ごとに
+1フレーム待っていました。そのため、Scratchでは一瞬で終わる作品が極端に遅くなっていました。
+
+- `ずっと{変数を1ずつ変える}` … 毎秒約30回（Scratchは1フレームで数万回）
+- `10万回繰り返す{…}` … 約1時間（Scratchは一瞬）
+- `200回繰り返す{クローンを作る}` … クローンが毎秒30個ずつ
+
+あわせて、ブロックを1つ実行するたびに検索・引数オブジェクトの作成・ジェネレータの生成が入ること、
+「触れた」判定のたびにキャンバスを作り直してピクセルを読み出していることも重い原因でした。
+
+### 1. スケジューラ（Scratchの `Sequencer.stepThreads` と同じ考え方）
+
+1フレーム（既定30fps）の間に、次を繰り返します。
+
+1. すべてのスレッドを1周進める
+2. 「まだ動けるスレッド（ループの途中）」があり、**画面更新が要求されておらず**、時間（`ENG.workMs`=75ms）に
+   余裕があれば、もう1周
+
+- **画面更新を要求するブロック**: 見えているオブジェクトの「動き」「見た目」、ペンの操作、「隠す」、
+  「○秒待つ」、拡張機能の再描画。ここまで来たらそのフレームは描画して終わり。
+- **要求しないブロック**: 計算・変数・リスト・メッセージ・クローン作成・調べる。これだけのループは
+  1フレームで何千回も回ります（Scratchと同じ）。
+- 隠れているオブジェクトの移動は画面更新を要求しません（Scratchと同じ）。
+- 「画面を更新せずに実行する」定義ブロックは、500msごとにだけ譲ります（従来どおり）。
+- 終わらないループでも `workMs` で必ず戻るので、画面は固まりません。1周の中でスレッドが増え続ける場合
+  （自分自身にメッセージを送り続ける等）も上限で戻ります。
+- スレッドは `yield 1`（ループ=まだ動ける）と `yield`（待ち中）を区別します。待ち中だけのフレームは1周で終わります。
+
+### 2. コンパイラ（TurboWarp方式）
+
+スクリプトを最初に動かす時に、ブロックの木をJavaScriptのジェネレータ関数に変換して使い回します
+（`cjBuild` / `scriptGen`）。
+
+- 計算・変数・移動などの主なブロックは式を直接生成。それ以外は定義済みの関数を直接呼ぶ。
+- 変換結果は、実行ごとに作られるスクリプトの写しに紐づくので、編集内容は常に反映されます。
+- **変換できないもの（拡張機能のブロックを含むスクリプト）は、自動で従来のインタプリタ
+  （`execBlock` / `runList`）に戻ります。** 動作は同じです。
+- `SCN.H.engine.compile = false` で全部インタプリタにできます（不具合の切り分け用）。
+- 定義ブロックの本体の検索も1回だけにして、本体もコンパイル済みを使います。
+
+### 3. 当たり判定（TurboWarpのシルエット方式）
+
+実行中は、コスチュームの透明度を最初の1回だけ配列に読み出して使い回します。
+
+- 「触れた」「端に触れた」「クリックの判定」は、ステージの1ピクセルずつ、各オブジェクトの絵の上の位置を
+  求めて透明でないか調べる（Scratchと同じ最近傍）。キャンバスの作り直しやピクセルの読み出しをしません。
+- 文字（拡張機能）のオブジェクトなど配列にできないものは、従来の計算に自動で戻ります。
+- 色に触れた（`色[]に触れた`）は従来の計算のままです。
+
+### 4. 追加した演算
+
+Scratchの `tan / asin / acos / atan / ln / log / e^ / 10^` に対応しました（以前は「未対応」でスクリプトが止まっていました）。
+
+### 設定・計測（`SCN.H.engine`）
+
+| 項目 | 意味 |
+|---|---|
+| `fps` | 1秒あたりのフレーム数（既定30） |
+| `workMs` | 1フレームで実行に使う最大時間（既定75ms） |
+| `compile` | false でインタプリタのみ |
+| `st` | `{ticks, passes, ms, max}` 計測用（フレーム数・周回数・合計時間・最大時間） |
+
+### 確認
+
+```sh
+python3 -m http.server 3000        # 別ターミナルで配信
+PLAYWRIGHT_MODULE=/path/to/playwright-core/index.mjs node tests/engine-scheduler.mjs   # スケジューラ・コンパイラの動作
+PLAYWRIGHT_MODULE=... N=300 SEED=1 node tests/engine-fuzz.mjs                          # ランダムなスクリプトで「コンパイル版=インタプリタ版」を確認
+PLAYWRIGHT_MODULE=... node tests/engine-collision.mjs                                   # 新しい当たり判定が従来とほぼ一致・高速か
+```
+
+### 既知の違い・未対応
+
+- 描画は30fps固定です（TurboWarpのような補間・60fps・ターボモードのUIはありません。`ENG.fps` は変えられます）。
+- 「色に触れた」は毎回ステージを描き直すため重いままです。
+- 拡張機能のブロックを含むスクリプトはコンパイルされません（動作は同じで、速度はインタプリタ並み）。
+- Scratchのブロックのうち、音楽拡張・背景切り替え・回転方法など未対応のものは従来どおりです
+  （`docs/scratch-program-import.md` 参照）。
+
+---
+
+<!-- 統合前: docs-performance.md -->
+## 重いプロジェクトを軽く動かすための仕組み
+
+数百枚のコスチューム・エフェクト多用の .sb3(例: UTSAengine.sb3, 518枚)で、メモリ約1.5GB・約3tick/秒だったのを、メモリ約0.3GB・30tick/秒にした改修のまとめ。
+
+### 1. ビットマップは「元サイズのまま」(compact)
+- 編集用のキャンバスはステージ全体サイズ(解像度2で960×720=2.7MB)だが、読み込んだだけの絵まで全部そのサイズで持つと数百枚で1GB超になる。
+- 読み込み(.sb3 / プロジェクトJSON)では絵のある部分だけの小さなキャンバス `c._tp = {cv, ox, oy}` で持つ。`ox,oy` は全体サイズ上の位置。
+- `c.bc`(全体サイズ)は読んだ瞬間に自動で作られる(`cpReal`)。編集・取り消しなど既存の処理はそのまま動く。一度作られたら通常のキャンバスになる。
+- 描画(`paintSrc`)・当たり判定(`alphaAt` / `silPack`)・サムネイル(`thumbBox`/`dc`)・複製・履歴(`st`/`rs`)は `_tp` から直接読むので、動かすだけでは実体化しない。シルエットの配列も絵の大きさ分だけで済む。
+
+### 2. 色・明るさのエフェクトはサイズ非依存でキャッシュ
+- 色(color)と明るさ(brightness)だけのエフェクトは位置を動かさないので、コスチューム本来の大きさで1回だけ計算して使い回す(`fxRecolor`)。大きさ・向き・位置が毎フレーム変わっても再計算しない。同じコスチュームのクローンは全員で共有。
+- 小さい絵(約6.5万px以下)はCPU、大きい絵はGPU(WebGL)で計算。結果は 8Mpx まで LRU で保持。
+- 魚眼・渦巻き・モザイク・ピクセル化は次の「画面解像度で計算する方式」(`fxScreen`)で描く。WebGLの `getError`(GPUとの同期待ち)は最初の数回だけにした。
+
+### 2b. 魚眼・渦巻きなどは「画面に映る部分だけ」を画面解像度で計算(`fxScreen`)
+以前は、巨大に拡大したスプライトの bbox 全体を「予算内の解像度」の中間キャンバスに作ってから拡大して描いていたため、拡大するほどぼやけ・粗くなっていた。TurboWarp と同じ考え方に切り替えた。
+- 出力は「スプライトの回転後の範囲 ∩ ステージ(480x360)」だけ。計算量はスプライトの大きさではなく画面の画素数で決まる(8000%でも同じ)。
+- 元の絵はコスチューム本来の画像(`paintSrc`)をそのままテクスチャにする。bbox 用の中間キャンバスは作らない。
+- 出力ピクセル→bbox座標(回転・移動・拡大)は倍精度でアフィン係数を作ってシェーダーに渡す。巨大拡大でも精度が落ちない。
+- 拡大して見るとき: ビットマップはニアレスト(元のドットがくっきり)、ベクターは線形。縮小して見るとき: 1/2ずつ縮めた段階(ミップ)を作り、その段階を線形補間(ジャギーを防ぐ)。段階はコスチュームごとに実行中は使い回す。GPUのテクスチャは合計1,600万px まで LRU で保持。
+- 解像度の自動調整(`FXPX`)は、WebGLが使えずCPUで計算するときだけ働く。
+- 拡張機能の絵(テキスト等)・未読込のベクターなど `paintSrc` が使えない物は、従来の方式(bbox を作って計算)に自動で切り替わる。
+- 確認: `tests/screen-effects.mjs`(巨大拡大で滲まない・8000%・回転/画面端/画面外・GPUとCPUの一致)。
+
+### 3. Scratch互換
+- 定義にない引数を参照する `argument_reporter` は本家と同じ 0 として扱う(以前は実行エラーでスクリプトが止まった)。定義の外に残った孤立ブロックは黙って捨てる。
+- `music_setTempo` / `music_changeTempo` / `music_getTempo` を実装(音は鳴らさず、テンポ値だけ保持)。
+- SVGに文字(`<text>`)や埋め込み画像(`<image>`)が含まれるときは、それらが消えないよう全体を画像として配置する(個別編集は不可)。
+
+### テスト
+`SB3=/path/to/UTSAengine.sb3 node tests/sb3-heavy.mjs`(取り込み・往復の同一性・実行速度)
+`node tests/screen-effects.mjs`(画面解像度の空間エフェクト。先に `python3 -m http.server 3000`)
+
+---
+
+<!-- 統合前: docs-scratch-program-import.md -->
+## Scratchプログラムの取り込み
+
+### 使い方
+
+- **sprite3**：「新しいスプライトとして追加」を選ぶと、現在のシーンへ
+  スプライトとプログラムが追加されます。既存のオブジェクトやプログラムは残ります。
+- **sb3**：既存の「置き換えて読み込む」確認後、ステージと全スプライトを
+  読み込み、配置順を反映した新しいシーンにプログラムを取り込みます。
+- 「アニメーション」を開き、**緑の旗**で実行します。読み込み直後には自動実行しません。
+- 「現在のスプライトにコスチュームを追加」は従来どおり画像だけの操作です。
+  既存スプライトのプログラムを上書きしません。
+- 読み込み済みのScratchスプライトをアニメーションの「追加」から再配置する場合も、
+  そのスプライトに保持されている元のプログラムを取り込みます。
+
+### 変換内容
+
+`js/scratch-compat.js`（後半＝旧 scratch-program-import.js）がScratch 3のID参照型ブロックグラフを、
+既存のPaintEditorインタープリターが使うブロックツリーへ変換します。
+別の実行エンジンは追加していません。
+
+- 緑の旗、クリック、キー、メッセージ、タイマー、クローンのイベント
+- 移動、座標、向き、滑らかな移動、端で跳ね返る
+- 表示・非表示、コスチューム、サイズ、画像効果、重なり順、発言
+- 待つ、繰り返し、ずっと、条件分岐、条件待ち、停止、クローン
+- 対応する演算・調べるブロックと、入れ子の値／真偽値ブロック
+- 変数、リスト、グローバル／ローカルの初期値と参照
+- 引数と真偽値引数付きの定義ブロック、再帰／先行呼び出し、warp設定
+- 既存のペンブロック
+- 音の再生／再生完了待ち／停止、音量設定・増減・取得、音の効果(音程・左右パン)の設定・増減・解除
+- 背景ブロック(背景を切り替える／切り替えて待つ／次の背景／背景の番号・名前／背景が切り替わったとき)、回転方法、マイクの音量(調べる・「が○○より大きいとき」)
+- **すでに読み込まれている**カスタム拡張のブロックと引数
+  （Animated Textなど。Scratchの拡張IDからJavaScriptを自動取得・実行はしません）
+
+元のスプライトの座標、向き、サイズ、表示状態、選択コスチュームも反映します。
+sb3のステージのプログラムはステージ用オブジェクトに取り込み、変数／リストは
+シーン共有にします。ステージは初期描画順の最背面です。
+
+同じ名前のグローバル変数とローカル変数がある場合は、ローカル側の表示名へ
+` (2)` 等を付け、Scratchの変数IDに基づいて参照を分離します。
+sprite3に定義が含まれない共有変数は、既存の同名共有変数を使うか0で作ります。
+定義が含まれない共有リストは同様に空リストを初期値とします。
+
+### 保持・未対応時の動作
+
+- 元のScratchブロックJSON・変数・サウンド定義は従来どおり保持されます。
+- 変換後の編集内容はPaintEditorのプロジェクトJSON／シーンJSONへ保存されます。
+  **編集後のブロックをScratch形式へ逆変換する機能は追加していません。**
+  sprite3／sb3書き出しには、保持している元のScratchブロックが使われます。
+- 未対応ブロックは、opcodeを表示する「未対応」ブロックとして残し、
+  読み込み完了メッセージにも対象スプライトとopcodeを表示します。
+  入れ子のSUBSTACKも表示用に保持します。
+- 未対応の命令・値ブロックが実行された場合、そのスクリプトはエラーで停止します。
+  音声などを空処理で成功扱いにして後続処理へ進めることはしません。
+  未対応イベントは自動的に緑の旗イベントへ置き換えません。
+- 音楽拡張、一部の数学演算ブロック、未読込の拡張などは完全対応ではありません。
+  既存インタープリターが対応する範囲での取り込みです。
+- 未読込の拡張ブロックは、その拡張を信頼確認付きで先に読み込んでから
+  Scratchファイルを再度取り込むと変換できます。
+- 変換には深さ・ブロック数・スクリプト数の上限を設け、
+  循環参照を持つ壊れたブロックグラフが読み込みを無限ループさせないようにしています。
+- 既存シーン形式の制限（文字列長など）はそのまま適用します。元のScratchデータは
+  変更しないため、変換による制限が元ファイルの書き出し用データを壊すことはありません。
+
+### 検証
+
+sprite3／sb3取り込みの10項目と、`tests/animated-text.mjs`の既存Animated Text回帰テスト
+14項目はすべて成功しました。`pnpm build`も成功しています（※整理前の構成での結果。現在はビルド工程のない静的サイトです）。
+
+`tests/scratch-program-import.mjs` は実Chromium上で、テスト用sprite3／sb3を
+既存ZIP生成機能で作り、元の`s3in(File)`と確認ダイアログを通して読み込みます。
+モックの変換結果だけでなく、既存インタープリターの実行結果を検証します。
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/paint-test/node_modules/playwright-core/index.mjs \
+TEXT_SOURCE=/tmp/lab-text.js node tests/scratch-program-import.mjs
+```
+
+`TEXT_SOURCE`は任意で、指定時は公式Animated Textの登録済みブロック変換も確認します。
+プロジェクトのルートを静的サーバーで配信（例：`python3 -m http.server 3000`、既定`http://localhost:3000`、
+`PREVIEW_URL`で変更可能）して実行します。
+
+---
+
+<!-- 統合前: docs-turbowarp-renderer.md -->
+## PaintEditor: TurboWarp Canvas compatibility
+
+### Source investigation
+
+Inspected the official gallery source at
+<https://extensions.turbowarp.org/lab/text.js> on 2026-11-22, without modifying it.
+SHA-256: `baa093e7fab2ac4d2ee03de2758098968fd81b651a7e0a6b403b639acbf6d01b`.
+The root `/text.js` is **Text / strings**, not Animated Text / text.
+The official file is not bundled or automatically executed in the application.
+Use the existing Animation → Extensions → URL/file/text loader and its trust confirmation.
+
+#### Complete external API inventory of this source
+
+| Surface                        | Actual uses in the inspected source                                                                                                                                                                             |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Scratch`                      | `vm`, `translate` / `translate.setup`, `Cast.toString`, `Cast.toNumber`, `BlockType` COMMAND / REPORTER / BOOLEAN / BUTTON / LABEL, `ArgumentType` STRING / NUMBER / COLOR, `extensions.register`               |
+| `vm`                           | `renderer`, `runtime`, `exports.RenderedTarget`, `extensionManager.refreshBlocks()`                                                                                                                             |
+| `runtime`                      | `stageWidth`, `targets`, `on("BEFORE_EXECUTE")`, `on("PROJECT_START")`, `on("PROJECT_STOP_ALL")`, `on("targetWasRemoved")`; optional `fontManager.getFonts()`                                                   |
+| `util`                         | `target`, `runtime.requestRedraw()`                                                                                                                                                                             |
+| Target                         | symbol-keyed custom state, `drawableID`, `currentCostume`, `setCostume()`                                                                                                                                       |
+| RenderedTarget                 | wraps `prototype.makeClone()` and copies text, width, alignment, font, color and animation duration settings to the new target                                                                                  |
+| Renderer                       | `gl`, `exports`, `_allDrawables`, `_allSkins`, `_nextSkinId`, `createTextWrapper()`, `updateDrawableSkinId()`, `destroySkin()`                                                                                  |
+| Drawable                       | `.skin`, `.scale[0]`, target-to-drawable lookup by ID                                                                                                                                                           |
+| Renderer exports               | `Skin`, `CanvasMeasurementProvider`, `twgl.createTexture()`                                                                                                                                                     |
+| Skin base                      | `constructor(id, renderer)`, `.id`, `_texture`, `_rotationCenter` / `rotationCenter`, `_setTexture(canvas)`, `emitWasAltered()`, `dispose()`, `_silhouette.unlazy()`                                            |
+| Skin subclass consumed by host | `getTexture(scale)`, `size`, `useNearest()`, rotation center; source also implements `updateSilhouette(scale)` and `isMetricsReady()`                                                                           |
+| Text measurement/wrapping      | `new CanvasMeasurementProvider(ctx)`, `measureText(string)`, `renderer.createTextWrapper(provider).wrapText(width, text)`                                                                                       |
+| WebGL-shaped texture adapter   | `gl.CLAMP_TO_EDGE`, `gl.deleteTexture(texture)`, `twgl.createTexture(gl, {auto: false, wrap: gl.CLAMP_TO_EDGE})`                                                                                                |
+| Browser APIs                   | Canvas2D font measurement, fill/stroke text, linear gradients and color stops, `Date.now()`, Promise, interval/timeout and cancellation, `confirm()`, `alert()` for old-VM rejection, optional custom-font menu |
+
+There are no calls to shader compilation, framebuffer operations, raw GL texture
+upload, `createDrawable`, `createBitmapSkin`, or VM target creation APIs. None are
+invented as placeholders. `targetWasCreated` appears in a comment in this
+extension, not as a registered listener.
+
+### Implementation
+
+- `index.html` + `css/style.css` + `js/costume-editor.js` + `js/animation.js` retain the complete
+  supplied editor (costume tools, effects, pen, scenes, block interpreter, loader and project
+  formats). They were split out of the former single `paint-editor.html` without code changes.
+- (Restructure note) The former `src/App.tsx` React/Vite shell only displayed the editor in a
+  full-window iframe to isolate it from Tailwind/React. That shell has been removed; the editor
+  is now served directly as the static `index.html` (no build step).
+- `js/scratch-compat.js` (first half, formerly `tw-canvas-compat.js`) implements only the required renderer surface.
+  Text layout and animation remain in the **unmodified official extension**.
+- The extension's `Skin._setTexture` snapshots a Canvas into an owned Canvas
+  texture. `getTexture()` runs during the existing drawing pass. The existing
+  target transform, ghost value and scene object order determine the result.
+  The original pen/effect pipeline continues to call the same drawing function.
+- Skin rotation centers and alpha pixels are used for text selection bounds and
+  direct picking; no duplicate text DOM overlays or separate WebGL renderer exist.
+- `emitWasAltered()` and redraw requests are coalesced. `BEFORE_EXECUTE` is emitted
+  before interpreter ticks and on animation redraws, including when there are
+  no active block threads. The pump stops on stop/reset/closing the scene.
+- RenderedTarget classes and wrapper caches are **per extension load**. Official
+  monkey patches cannot accumulate on one shared prototype after reload, or
+  interfere with another extension's patch. Native clone blocks and
+  `target.makeClone()` both traverse the hooks after allocating the drawable.
+- Skin IDs and drawable IDs are monotonic shared IDs; source ownership controls
+  disposal. Delete-clone, stop's clone cleanup, reset, unload and failed load
+  release associated renderer data. Cancellation happens before official skin
+  disposal because its `dispose()` does not itself clear animation timers.
+- Costume changes restore the original costume, including a change to the same
+  costume index. The costume data itself is not replaced by transient text.
+- Existing source-code persistence and trust prompts remain in use. No backend
+  or new storage format is introduced.
+- `SCN.H.extensions` exposes load/unload/sources for integration testing using
+  the same core loader as the dialog. It is not a sandbox or a security boundary;
+  existing custom extensions already run unrestricted JavaScript.
+
+### Deliberate boundaries / unsupported features
+
+- `renderer.gl` is explicitly a **Canvas texture adapter**, not a WebGL context.
+  Unimplemented GL member access throws a descriptive error. Arbitrary shaders,
+  framebuffers and other TWGL APIs are unsupported, not silently ignored.
+- The texture adapter supports the `auto`, `wrap`, and Canvas `src` options, with
+  a 16-megapixel allocation bound. Other options fail explicitly.
+- No generic renderer API beyond the audited subset, no full Scratch VM, and no
+  extension-created standalone drawables or generic VM target factory. Imported
+  Scratch stage scripts use a scene-backed target marked `isStage`.
+- Optional `runtime.fontManager` is not advertised. The default families fall
+  back to browser fonts unless matching fonts have been installed in the page;
+  Scratch Lab font faces are not bundled. Exact Scratch typography is not claimed.
+- The wrapper preserves newlines and uses measured word/grapheme wrapping.
+  Its Unicode line-breaking is not bit-for-bit scratch-render TextWrapper.
+- Animated Text defines one text skin per target. Multiple independent texts use
+  multiple scene targets or clones, as in the official extension.
+- The official clone hook does not copy outline/shake intensity settings or
+  restart in-progress animations; this implementation does not secretly rewrite it.
+- Arbitrary independent static-gradient control is not exposed by Animated Text.
+  Its actual animated rainbow gradient is supported.
+- Advanced sensing operations that directly sample the original costume
+  (`mask`, touching-color and some edge/collision paths) still use costume pixels.
+  Text picking/bounds are integrated, but full Scratch collision equivalence
+  for every sensing block is not claimed.
+- Existing stubs unrelated to this change (such as `util.ioQuery` and variable
+  lookup) are not broadened or represented as newly implemented APIs.
+- Transient text skins are not serialized. Existing scripts, extension source,
+  scenes and costumes are; executing the saved scripts regenerates text.
+
+### Verification
+
+Result for the source hash above: **14/14 Chromium checks passed**, with no
+extension errors or uncaught page errors. `pnpm build` also passed (both results are from before the restructure; there is no build step now).
+JavaScript syntax checks passed for the compatibility module and all inline HTML scripts.
+
+`tests/animated-text.mjs` runs against a statically served copy of the project root (e.g. `python3 -m http.server 3000`) with real
+Chromium Canvas2D, not a mocked canvas. The official source can be provided with
+`TEXT_SOURCE` for a pinned offline copy. Otherwise it is fetched from the gallery
+and its SHA-256 is printed.
+
+Example (test tooling may live outside the app's production dependencies):
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/paint-test/node_modules/playwright-core/index.mjs \
+TEXT_SOURCE=/tmp/lab-text.js node tests/animated-text.mjs
+```
+
+The suite covers registration without API warnings, original sample block
+execution (reporter, boolean, loop/command and target movement), actual text/color
+pixels, outline/multiline wrapping, rainbow/zoom/shake/type frame changes and
+Promise completion, multicolor gradient pixels, position/scale/visibility/ghost,
+simultaneous targets and ordering, native and API clones, timer/texture cleanup,
+reload/reset, bitmap rendering and the original project/scene save/load path.
+
+### Future compatibility work
+
+1. Audit each additional extension before expanding the API surface.
+2. Share a skin-aware geometry/silhouette provider across every sensing path,
+   pen mask and edge calculation, then add pixel-level regression cases.
+3. Add real bitmap/SVG skin APIs and standalone drawable lifecycle only when a
+   concrete extension requires them; integrate their ordering with scene targets.
+4. Add a real font manager and licensed font assets if exact Scratch font metrics
+   are required; compare wrapping using multilingual reference fixtures.
+5. Decide explicitly which WebGL extensions can be translated to Canvas, which
+   need a real GL backend, and which should be rejected with capability errors.
+6. Broaden interpreter/extension regression coverage for HAT/EVENT, async reporters,
+   clone limits, multiple independently patching extensions, and malformed input.

@@ -121,6 +121,57 @@
     }
     return null;
   }
+  /** AACの生フレーム列から、最小限のM4Aを作る（ftyp + moov + mdat）。esds は元の動画のものをそのまま使う */
+  function buildM4a(frames, esdsBox, channels, rate) {
+    const u32 = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+    const u16 = (v) => [(v >>> 8) & 255, v & 255];
+    const tag = (t) => [...t].map((c) => c.charCodeAt(0));
+    const box = (t, ...parts) => {
+      const body = parts.flatMap((x) => (x instanceof Uint8Array ? [...x] : x));
+      return [...u32(body.length + 8), ...tag(t), ...body];
+    };
+    const n = frames.length,
+      samples = n * 1024;
+    const zeros = (k) => new Array(k).fill(0);
+    const mp4a = box(
+      "mp4a",
+      zeros(6), u16(1), // 予約 + データ参照番号
+      u16(0), u16(0), u32(0), // バージョン0
+      u16(channels), u16(16), u16(0), u16(0), u32(rate * 65536),
+      esdsBox,
+    );
+    const stsd = box("stsd", u32(0), u32(1), mp4a);
+    const stts = box("stts", u32(0), u32(1), u32(n), u32(1024));
+    const stsc = box("stsc", u32(0), u32(1), u32(1), u32(n), u32(1));
+    const stsz = box("stsz", u32(0), u32(0), u32(n), frames.flatMap((f) => u32(f.length)));
+    const build = (offset) => {
+      const stco = box("stco", u32(0), u32(1), u32(offset));
+      const stbl = box("stbl", stsd, stts, stsc, stsz, stco);
+      const dinf = box("dinf", box("dref", u32(0), u32(1), box("url ", u32(1))));
+      const minf = box("minf", box("smhd", u32(0), u16(0), u16(0)), dinf, stbl);
+      const hdlr = box("hdlr", u32(0), u32(0), tag("soun"), zeros(12), [...tag("Sound"), 0]);
+      const mdhd = box("mdhd", u32(0), u32(0), u32(0), u32(rate), u32(samples), u16(0x55c4), u16(0));
+      const tkhd = box("tkhd", u32(7), u32(0), u32(0), u32(1), u32(0), u32(samples), zeros(8), u16(0), u16(0), u16(0x0100), u16(0),
+        u32(0x10000), zeros(12), u32(0x10000), zeros(12), u32(0x40000000), u32(0), u32(0));
+      const mvhd = box("mvhd", u32(0), u32(0), u32(0), u32(rate), u32(samples), u32(0x10000), u16(0x0100), u16(0), zeros(8),
+        u32(0x10000), zeros(12), u32(0x10000), zeros(12), u32(0x40000000), zeros(24), u32(2));
+      return box("moov", mvhd, box("trak", tkhd, box("mdia", mdhd, hdlr, minf)));
+    };
+    const ftyp = box("ftyp", tag("M4A "), u32(0), tag("M4A "), tag("mp42"), tag("isom"));
+    const moovLen = build(0).length,
+      dataStart = ftyp.length + moovLen + 8;
+    const head = [...ftyp, ...build(dataStart)];
+    const dataLen = frames.reduce((a, f) => a + f.length, 0);
+    const out = new Uint8Array(head.length + 8 + dataLen);
+    out.set(head, 0);
+    out.set([...u32(dataLen + 8), ...tag("mdat")], head.length);
+    let w = head.length + 8;
+    for (const f of frames) {
+      out.set(f, w);
+      w += f.length;
+    }
+    return out;
+  }
   /** 音声トラックを解析する。MP4でなければ null。音声トラックが無ければ { noAudio:true } */
   async function open(file) {
     const found = await findMoov(file);
@@ -153,6 +204,7 @@
       const esds = findEsds(u8, entry + 36 + extra, entry + entrySize);
       if (!esds) throw unsupported("音声設定が見つかりません");
       const { oti, asc } = parseEsds(u8, esds);
+      const esdsBox = u8.slice(esds.start - 8, esds.end); // M4Aを組み立て直すときにそのまま使う
       let kind, aac;
       if ([0x40, 0x66, 0x67, 0x68].includes(oti)) {
         kind = "aac";
@@ -232,7 +284,7 @@
         sampleRate: rate,
         samples: n,
         /** 秒 [start,end) に相当する音声を、デコード用のバイト列として取り出す */
-        async extract(start, end, { onProgress = () => {}, signal } = {}) {
+        async extract(start, end, { onProgress = () => {}, signal, raw = false } = {}) {
           // start 以前で最後のサンプル（二分探索）。AACは助走のため2フレーム前から読む
           let lo = 0,
             hi = n - 1;
@@ -248,7 +300,8 @@
           const header = kind === "aac" ? 7 : 0;
           let total = 0;
           for (let i = first; i <= last; i++) total += sizes[i] + header;
-          const out = new Uint8Array(total);
+          const out = new Uint8Array(total),
+            frames = [];
           let w = 0,
             i = first;
           while (i <= last) {
@@ -260,6 +313,7 @@
             let q = 0;
             for (let k = i; k <= j; k++) {
               if (q + sizes[k] > bytes.length) throw unsupported("動画ファイルが途中で切れています");
+              if (raw) frames.push(bytes.slice(q, q + sizes[k]));
               if (kind === "aac") {
                 const len = sizes[k] + 7;
                 out[w++] = 0xff;
@@ -277,7 +331,12 @@
             i = j + 1;
             onProgress((i - first) / (last - first + 1));
           }
-          return { bytes: out, firstTime: pts(first) };
+          return { bytes: out, frames, firstTime: pts(first) };
+        },
+        /** 取り出した生のAACフレーム列から、小さなM4A（MP4）ファイルを組み立てる。ADTSを受け付けないブラウザ（iPhoneなど）でも読めるようにするため */
+        toM4a(frames) {
+          if (kind !== "aac") return null;
+          return buildM4a(frames, esdsBox, aac.channels, RATES[aac.idx]);
         },
       };
     }
@@ -775,8 +834,12 @@
       } catch (e) {
         if (!e.unsupported) note = "";
       }
-      if (video.mozHasAudio === false || (video.audioTracks && video.audioTracks.length === 0)) state.noAudio = true;
-      if (!state.demux && noAudioHint()) state.noAudio = true;
+      // 中身を直接読んで音声トラックが確認できた動画は、ブラウザの情報で「音声なし」にしない
+      // （iPhoneのSafari系は、読み込み直後の audioTracks が空のことがあり、音声があっても「なし」と誤判定するため。mozHasAudio は Firefox 用）
+      if (!state.demux && !state.noAudio) {
+        if (video.mozHasAudio === false) state.noAudio = true;
+        else if (noAudioHint()) state.noAudio = true;
+      }
       q(".ve-drop").hidden = true;
       q(".ve-work").hidden = false;
       q(".ve-result").hidden = true;
@@ -871,12 +934,38 @@
     const info = state.demux;
     if (!info) throw Error("MP4/MOVの音声トラックを直接読めない動画です");
     hooks.progress(0.05, "動画から音声の部分だけを読み込み中…");
-    const { bytes, firstTime } = await info.extract(start, end, {
+    const { bytes, frames, firstTime } = await info.extract(start, end, {
       signal: hooks.signal,
+      raw: true,
       onProgress: (f) => hooks.progress(0.05 + f * 0.7),
     });
     hooks.progress(0.8, "音声をデコード中…");
-    const buffer = await decodeBuffer(bytes.buffer);
+    // 1) AACをむき出し(ADTS)で渡す → うまくいかなければ 2) 小さなM4Aに組み立て直して渡す（iPhoneのブラウザなどはこちらのほうが確実）
+    // 「エラーにならないのに中身が極端に短い」場合も失敗として扱い、次の方式へ進む
+    const wanted = Math.max(0, Math.min(end, info.duration) - firstTime);
+    const enough = (b) => b.length >= Math.min(b.sampleRate * wanted * 0.9, b.sampleRate * wanted - 4096) && b.length > 0;
+    const attempts = [
+      ["ADTS", () => bytes.buffer.slice(0)],
+      ["M4A", () => info.toM4a(frames)?.buffer],
+    ];
+    let buffer = null;
+    const why = [];
+    for (const [name, make] of attempts) {
+      if (hooks.signal.aborted) throw new DOMException("中止", "AbortError");
+      try {
+        const data = make();
+        if (!data) continue;
+        const b = await decodeBuffer(data);
+        if (enough(b)) {
+          buffer = b;
+          break;
+        }
+        why.push(`${name}: 音声が短すぎます（${(b.length / b.sampleRate).toFixed(2)}秒）`);
+      } catch (e) {
+        why.push(`${name}: ${e?.message || e?.name || e}`);
+      }
+    }
+    if (!buffer) throw Error("音声のデコードに失敗しました（" + why.join(" / ") + "）");
     const rate = buffer.sampleRate,
       from = clamp(Math.round((start - firstTime) * rate), 0, buffer.length),
       to = clamp(Math.round((end - firstTime) * rate), from + 1, buffer.length);

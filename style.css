@@ -1050,3 +1050,172 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #scn .mrow>.sb-script,#scn .vrow>.sb-script{min-width:0}
 #scn .mon-cb{flex:none;width:20px;height:20px;margin:0;accent-color:#855cd6;cursor:pointer}
 #scn .mon-cb:disabled{opacity:.4;cursor:default}
+
+/* ===== 音エディター: 作曲エディターの曲を載せた「曲の音」（特殊な見た目）===== */
+#sound-editor .se-import.se-song {
+  background: linear-gradient(135deg, #fff4ec, #ffe9f3);
+  border-color: #f2a76f;
+  color: #b4501a;
+  font-weight: 600;
+}
+#sound-editor .se-import.se-song:hover {
+  background: linear-gradient(135deg, #ffe9d8, #ffdcec);
+}
+#sound-editor .se-songs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px dashed #f2a76f;
+  border-radius: 10px;
+  background: #fffaf5;
+}
+#sound-editor .se-songs[hidden] {
+  display: none;
+}
+#sound-editor .se-songs-head {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b4501a;
+}
+#sound-editor .se-songs-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #8a8fa3;
+}
+#sound-editor .se-songs-note.error {
+  color: #bd3c60;
+}
+#sound-editor .se-songs-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#sound-editor .se-songs-label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+#sound-editor .se-songs-label b {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sound-editor .se-songs-label small {
+  font-size: 10px;
+  color: #9a8a7c;
+}
+#sound-editor .se-songs-row button {
+  min-height: 32px;
+  min-width: 52px;
+  padding: 0 10px;
+  border-color: #f2a76f;
+  color: #b4501a;
+  background: #fff;
+}
+#sound-editor .se-songs > button[data-action="song-open-composer"] {
+  min-height: 32px;
+  font-size: 11px;
+  border-color: #f2a76f;
+  color: #b4501a;
+  background: #fff;
+}
+#sound-editor .se-list button.se-song-item {
+  position: relative;
+  background: linear-gradient(100deg, #fff4ec, #ffeef6);
+  border-color: #f2b48a;
+}
+#sound-editor .se-list button.se-song-item[aria-selected="true"] {
+  background: linear-gradient(100deg, #ffe9d8, #ffe0ee);
+  border-color: #e8803c;
+  box-shadow: inset 3px 0 #e8803c;
+}
+#sound-editor .se-list button.se-song-item .se-sound-icon {
+  background: linear-gradient(135deg, #ffb27a, #f57aa8);
+  color: #fff;
+}
+#sound-editor .se-list button.se-song-item small {
+  color: #b07a58;
+}
+#sound-editor .se-song-badge {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 20px;
+  background: #e8803c;
+  color: #fff;
+}
+#sound-editor .se-song-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid #f2b48a;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #fff4ec, #ffeef6);
+}
+#sound-editor .se-song-bar[hidden] {
+  display: none;
+}
+#sound-editor .se-song-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f58a4a, #e9558f);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+#sound-editor .se-song-tag svg {
+  width: 14px;
+  height: 14px;
+}
+#sound-editor .se-song-name {
+  font-weight: 700;
+  color: #9a4a1c;
+}
+#sound-editor .se-song-state {
+  flex: 1;
+  min-width: 160px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #9a7a62;
+}
+#sound-editor .se-song-state.warn {
+  color: #c2410c;
+  font-weight: 700;
+}
+#sound-editor .se-song-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#sound-editor .se-song-btns button {
+  border-color: #f2a76f;
+  color: #b4501a;
+  min-height: 34px;
+}
+#sound-editor .se-song-btns button[hidden] {
+  display: none;
+}
+#sound-editor .se-wave-card.song {
+  border-color: #f2b48a;
+  box-shadow: 0 6px 24px #e8803c14;
+}
+#sound-editor .se-wave-card.song .se-wave-tools {
+  background: linear-gradient(90deg, #fff7f0, #fff0f6);
+  border-bottom-color: #f6dccb;
+}

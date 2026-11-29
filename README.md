@@ -17,9 +17,9 @@ costume-editor.js        コスチュームエディター本体（描画・図�
 animation.js             アニメーション機能（シーン・ブロックエディタ・実行エンジン・拡張機能）
 sound-editor.js          音エディターの画面
 video-audio-extract.js   動画音声抽出の画面と処理（音エディターの「動画から音声を抽出」から開く）＋ MP4/MOVの音声トラックだけを読み出す部品
-composer-editor.js       作曲エディターの起動・切り替え（メニューバーの「作曲」／エディター切り替えボタン）
+composer-editor.js       作曲エディターの起動・切り替え（メニューバーの「作曲」／エディター切り替えボタン）＋ 曲を音エディターへ渡す窓口
 composer.html            作曲エディター本体（BGM-notpc。スタイルは中の <style> に入っている）
-composer-app.js          BGM-notpc本体のスクリプト一式（script / song-editor / sf2-extract(-ui) / piano-keys / shell / instrument を1つにまとめたもの）
+composer-app.js          BGM-notpc本体のスクリプト一式（script / song-editor / sf2-extract(-ui) / piano-keys / shell / instrument を1つにまとめたもの）＋ 複数の曲（シーン）の機能
 sound-dsp-worker.js      音の速度・音程変更（Web Worker。index.htmlからは読み込まず、sound-core.jsが起動する）
 sound-dsp-engines.js     速度・音程変更の処理本体（WSOLA／位相ボコーダー／SoundTouch。Workerが読み込む）
 soundtouch.js            外部ライブラリ SoundTouchJS（LGPL。LICENSE-soundtouch・NOTICE-soundtouch.md付き。消さないでください）

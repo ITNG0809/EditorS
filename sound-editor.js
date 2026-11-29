@@ -14,10 +14,21 @@
     frame: 0,
     anchor: 0,
     drag: false,
+    syncing: false,
   };
   const records = new WeakMap(),
     waveforms = new WeakMap();
   let root, entry;
+  // ---- 作曲エディターの曲を「音」にしたもの（meta.song = { id, sig, th, edited }）----
+  //   id: 作曲エディターのシーンのid / sig: 変換した時点の曲の印（今の曲と違えば「更新あり」）
+  //   th: 特殊な見た目用の音符の要約 / edited: 音エディターで波形を編集したか（編集済みは自動更新しない）
+  const songs = { list: null, error: "", loading: null, panel: false, hooked: false };
+  const songOf = (meta) => (meta?.song && songs.list ? songs.list.find((s) => s.id === meta.song.id) : null);
+  const songStale = (meta) => {
+    const sc = songOf(meta);
+    return !!sc && sc.sig !== meta.song.sig;
+  };
+  const SONG_COLORS = ["#4C97FF", "#CF63CF", "#FFAB19", "#59C059", "#9966FF", "#FF6680", "#5CB1D6", "#FF8C1A"];
   const frames = (pcm) => audio.length(pcm),
     seconds = (pcm) => frames(pcm) / pcm.sampleRate;
   const time = (n) => (Number.isFinite(n) ? n.toFixed(2) : "0.00");
@@ -79,6 +90,8 @@
           <div class="se-list" role="listbox" aria-label="音の一覧"></div>
           ${button("import", "音を読み込む", "plus", "primary se-import")}
           ${button("video-extract", "動画から音声を抽出", "snd_video", "se-import se-video")}
+          ${button("song-panel", "作曲エディターの曲を追加", "nv_cmp", "se-import se-song")}
+          <div class="se-songs" hidden></div>
           <input id="se_file" type="file" hidden multiple accept="audio/*,.mp3,.wav,.ogg,.oga,.m4a,.aac,.flac,.aif,.aiff,.webm,.mp4,.sprite3,.sb3,.zip">
           <p class="se-import-note">MP3 / WAV / OGG / M4A / FLAC など<br>sprite3・sb3内の音にも対応<br>1ファイル64 MB・音の長さ10分まで</p>
         </aside>
@@ -99,6 +112,12 @@
                 ${button("export", "WAVを書き出す", "save")}
                 ${button("delete-sound", "音を削除", "del", "danger")}
               </div>
+            </div>
+            <div class="se-song-bar" hidden>
+              <span class="se-song-tag">${icon("nv_cmp")}曲</span>
+              <span class="se-song-name"></span>
+              <span class="se-song-state"></span>
+              <span class="se-song-btns">${button("song-edit", "曲を編集", "nv_cmp")}${button("song-sync", "曲から作り直す", "snd_redo")}${button("song-keep", "このまま使う", "")}</span>
             </div>
             <div class="se-wave-card" style="margin-top:24px">
               <div class="se-wave-tools">
@@ -199,9 +218,10 @@
     if (global.PaintNav) root.querySelector(".se-header h1").after(global.PaintNav.make("sound", ""));
     document.body.append(root);
     root.addEventListener("click", (event) => {
-      const action = event.target.closest("[data-action]")?.dataset.action;
+      const node = event.target.closest("[data-action]"),
+        action = node?.dataset.action;
       if (action)
-        Promise.resolve(actions[action]?.()).catch((error) => status(error.message, true));
+        Promise.resolve(actions[action]?.(node)).catch((error) => status(error.message, true));
     });
     q("#se_owner").onchange = () => selectOwner(SPS[Number(q("#se_owner").value)]);
     loadEnginePrefs();
@@ -270,6 +290,8 @@
     ownerOptions();
     renderList();
     update();
+    renderSongPanel();
+    if (sounds(owner).some((m) => m.song) && !songs.list) refreshSongs().catch(() => {});
     if (sounds(owner).length) await selectSound(sounds(owner)[0]);
     else
       status(
@@ -287,10 +309,18 @@
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(state.record?.meta === meta));
       b.disabled = state.busy;
-      b.innerHTML = `<span class="se-sound-icon">${icon("snd_wave")}</span><span class="se-sound-label"><b></b><small></small></span>`;
+      b.innerHTML = `<span class="se-sound-icon">${icon(meta.song ? "nv_cmp" : "snd_wave")}</span><span class="se-sound-label"><b></b><small></small></span>`;
       b.querySelector("b").textContent = meta.name;
-      b.querySelector("small").textContent =
-        `${time((meta.sampleCount || 0) / (meta.rate || 44100))} 秒 · ${(meta.dataFormat || "audio").toUpperCase()}`;
+      b.querySelector("small").textContent = meta.song
+        ? `${time((meta.sampleCount || 0) / (meta.rate || 44100))} 秒 · 曲${songStale(meta) ? " · 更新あり" : ""}`
+        : `${time((meta.sampleCount || 0) / (meta.rate || 44100))} 秒 · ${(meta.dataFormat || "audio").toUpperCase()}`;
+      if (meta.song) {
+        b.classList.add("se-song-item");
+        const badge = document.createElement("em");
+        badge.className = "se-song-badge";
+        badge.textContent = "曲";
+        b.append(badge);
+      }
       b.onclick = () => selectSound(meta).catch((error) => status(error.message, true));
       list.append(b);
     }
@@ -336,6 +366,7 @@
         renderList();
       }
     }
+    if (meta.song && generation === state.generation && state.record?.meta === meta) songCheck(meta);
   }
   function update() {
     if (!root) return;
@@ -364,7 +395,58 @@
         ? `${time((r.end - r.start) / r.pcm.sampleRate)} 秒を選択`
         : "挿入位置";
     }
+    updateSongBar();
     draw();
+  }
+  // 曲の音のときだけ、上に「曲」の帯を出す（曲を編集／曲から作り直す／更新の知らせ）
+  function updateSongBar() {
+    const r = state.record,
+      song = r?.meta.song,
+      bar = q(".se-song-bar");
+    bar.hidden = !song;
+    q(".se-wave-card").classList.toggle("song", !!song);
+    q(".se-eyebrow").textContent = song ? "SONG SOUND" : "SOUND EDITOR";
+    if (!song) return;
+    const sc = songOf(r.meta),
+      stale = songStale(r.meta);
+    q(".se-song-name").textContent = sc ? `「${sc.name}」` : "";
+    let text;
+    if (songs.loading || (!songs.list && !songs.error)) text = "曲の状態を確認中…";
+    else if (songs.error) text = "作曲エディターを確認できません（音としてはそのまま使えます）";
+    else if (!sc)
+      text = "作曲エディターにこの曲がありません。音としてはそのまま使えます（曲のファイル .bgmnp を作曲エディターで開くと、再びつながります）";
+    else if (stale && song.edited) text = "曲が変更されています。この音は編集済みのため、自動では更新していません";
+    else if (stale) text = "曲が変更されています";
+    else if (song.edited) text = "曲から作った音に、波形の編集を加えています";
+    else text = "曲と同じ内容です（作曲エディターで曲を変えると、ここも更新されます）";
+    q(".se-song-state").textContent = text;
+    q(".se-song-state").classList.toggle("warn", !!sc && stale);
+    q('[data-action="song-edit"]').disabled ||= !sc;
+    q('[data-action="song-sync"]').disabled ||= !sc;
+    q('[data-action="song-keep"]').hidden = !(sc && stale && song.edited);
+  }
+  // 曲の音の背景に、曲の音符を小さなピアノロール風に重ねる（波形を編集するまで。編集すると位置がずれるため外す）
+  function drawSongNotes(x, th, width, height, duration) {
+    if (!th?.n?.length || !(duration > 0) || !(th.b > 0)) return;
+    let lo = 127,
+      hi = 0;
+    for (const n of th.n) {
+      lo = Math.min(lo, n[1]);
+      hi = Math.max(hi, n[1]);
+    }
+    const span = Math.max(12, hi - lo + 3),
+      mid = (hi + lo) / 2,
+      rowH = Math.max(2, Math.min(9, (height * 0.84) / span));
+    x.save();
+    x.globalAlpha = 0.5;
+    for (const [s, p, d, t] of th.n) {
+      const px = (((s / 16) * 60) / th.b / duration) * width,
+        pw = Math.max(1.5, (((d / 16) * 60) / th.b / duration) * width - 0.5),
+        py = height / 2 - ((p - mid) / span) * height * 0.9 - rowH / 2;
+      x.fillStyle = SONG_COLORS[t % SONG_COLORS.length];
+      x.fillRect(px, py, pw, rowH);
+    }
+    x.restore();
   }
   function draw() {
     if (!root || root.hidden || !state.record) return;
@@ -381,11 +463,15 @@
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
     const x = canvas.getContext("2d");
+    const song = r.meta.song,
+      pal = song
+        ? { bg: "#fff8f1", grid: "#f7e4d4", sel: "#855cd633", mid: "#f0cdb4", wave: "#df5a45", head: "#855cd6" }
+        : { bg: "#fcfbff", grid: "#eeeaf5", sel: "#a57be322", mid: "#d6c9eb", wave: "#9470d1", head: "#f18a66" };
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, width, height);
-    x.fillStyle = "#fcfbff";
+    x.fillStyle = pal.bg;
     x.fillRect(0, 0, width, height);
-    x.strokeStyle = "#eeeaf5";
+    x.strokeStyle = pal.grid;
     x.lineWidth = 1;
     x.beginPath();
     for (let i = 0; i <= 10; i++) {
@@ -397,9 +483,10 @@
     const a = (r.start / n) * width,
       b = (r.end / n) * width;
     if (a !== b) {
-      x.fillStyle = "#a57be322";
+      x.fillStyle = pal.sel;
       x.fillRect(a, 0, b - a, height);
     }
+    if (song && !song.edited && song.th?.n?.length) drawSongNotes(x, song.th, width, height, seconds(pcm));
     const lane = height / pcm.channels.length;
     let peaks = waveforms.get(pcm);
     if (!peaks) {
@@ -422,12 +509,12 @@
     peaks.forEach(({ lo, hi }, ch) => {
       const mid = lane * (ch + 0.5),
         amplitude = lane * 0.37;
-      x.strokeStyle = "#d6c9eb";
+      x.strokeStyle = pal.mid;
       x.beginPath();
       x.moveTo(0, mid);
       x.lineTo(width, mid);
       x.stroke();
-      x.strokeStyle = "#9470d1";
+      x.strokeStyle = pal.wave;
       x.beginPath();
       for (let px = 0; px < width; px++) {
         const first = Math.floor((px / width) * lo.length),
@@ -461,7 +548,7 @@
           (state.preview.context.currentTime - state.preview.startedAt) * pcm.sampleRate,
       );
       const p = (playhead / n) * width;
-      x.strokeStyle = "#f18a66";
+      x.strokeStyle = pal.head;
       x.beginPath();
       x.moveTo(p, 0);
       x.lineTo(p, height);
@@ -498,6 +585,7 @@
     }
   }
   function store(r, pcm, name = r.meta.name) {
+    if (r.meta.song && !state.syncing && pcm !== r.pcm) r.meta.song.edited = 1;
     if (name !== r.meta.name) renameReferences(r.owner, r.meta.name, name);
     const bytes = audio.encode(pcm),
       id = md5(bytes),
@@ -881,6 +969,221 @@
     status(`動画から抽出した音「${unique}」を追加しました。Scratch互換WAVとして保存されます。`);
     return r;
   }
+  // ---------------------------------------------------------------
+  // 作曲エディターの曲 → 音
+  //  ・曲(シーン)を音エディターのライブラリに「曲の音」として追加する（特殊な見た目）。中身は普通のWAVなので、編集は他の音と同じ
+  //  ・曲を作曲エディターで変えると「更新あり」になる。波形を編集していない音は、選んだときに自動で最新の曲に更新する
+  //  ・編集済みの音は自動では上書きしない（「曲から作り直す」を押したときだけ。元に戻す操作で戻せる）
+  // ---------------------------------------------------------------
+  async function refreshSongs() {
+    const composer = global.PaintComposer;
+    if (!composer?.scenes) {
+      songs.list = null;
+      songs.error = "作曲エディターを読み込めませんでした";
+    } else {
+      songs.loading ||= (async () => {
+        try {
+          songs.list = await composer.scenes();
+          songs.error = "";
+        } catch (e) {
+          songs.list = null;
+          songs.error = e.message;
+        } finally {
+          songs.loading = null;
+        }
+      })();
+      update();
+      await songs.loading;
+    }
+    if (root) {
+      renderList();
+      renderSongPanel();
+      update();
+    }
+  }
+  async function songCheck(meta) {
+    await refreshSongs();
+    autoSync(meta);
+  }
+  function autoSync(meta) {
+    if (!state.open || state.busy || state.record?.meta !== meta || !meta.song) return;
+    if (songStale(meta) && !meta.song.edited) syncSong(meta, state.owner, { auto: true }).catch(() => {});
+  }
+  async function syncSong(meta, owner = state.owner, { auto = false } = {}) {
+    if (state.busy) throw Error("音エディターが処理中です。終わってからもう一度お試しください");
+    if (!meta.song) throw Error("曲の音ではありません");
+    const generation = ++state.generation;
+    state.busy = true;
+    stopPreview();
+    update();
+    renderList();
+    status(auto ? "曲が変更されていたため、最新の曲に更新しています…" : "曲を音に変換中…（長い曲は少し時間がかかります）");
+    try {
+      const info = await global.PaintComposer.renderScene(meta.song.id);
+      if (generation !== state.generation || !state.open) return false;
+      audio.validate(info.pcm);
+      const r = await recordFor(owner, meta);
+      if (generation !== state.generation || !state.open) return false;
+      remember(r);
+      state.syncing = true;
+      try {
+        store(r, info.pcm);
+      } finally {
+        state.syncing = false;
+      }
+      Object.assign(meta.song, { sig: info.sig, th: info.th, edited: 0 });
+      if (state.owner === owner) state.record = r;
+      select(0, frames(info.pcm));
+      status(
+        auto
+          ? `曲「${info.name}」の最新の状態に更新しました。`
+          : `曲「${info.name}」から音を作り直しました（元に戻す操作が使えます）。`,
+      );
+      return true;
+    } catch (error) {
+      if (generation === state.generation) status("曲を音にできませんでした: " + error.message, true);
+      throw error;
+    } finally {
+      if (generation === state.generation) {
+        state.busy = false;
+        refreshSongs().catch(() => {});
+        renderList();
+        update();
+      }
+    }
+  }
+  // 作曲エディターの曲(シーン)を、今のスプライトの音として追加する。すでに追加済みなら、その音を最新の曲に作り直す
+  async function addSong(sceneId) {
+    if (!state.open) await open();
+    if (state.busy) throw Error("音エディターが処理中です。終わってからもう一度お試しください");
+    stopPreview();
+    const owner = state.owner,
+      list = ((owner.ex ||= {}).sounds ||= []),
+      existing = list.find((m) => m.song?.id === sceneId);
+    if (existing) {
+      await selectSound(existing);
+      if (
+        existing.song.edited &&
+        !(await uiConfirm(
+          `音「${existing.name}」は波形を編集しています。\n最新の曲から作り直すと、編集内容は置き換わります（元に戻す操作で戻せます）。`,
+          "作り直す",
+        ))
+      )
+        return existing;
+      await syncSong(existing, owner);
+      return existing;
+    }
+    const generation = ++state.generation;
+    state.busy = true;
+    update();
+    renderList();
+    status("曲を音に変換中…（長い曲は少し時間がかかります）");
+    try {
+      const info = await global.PaintComposer.renderScene(sceneId);
+      if (generation !== state.generation || !state.open) return null;
+      audio.validate(info.pcm);
+      const target = state.owner === owner ? owner : state.owner,
+        tlist = ((target.ex ||= {}).sounds ||= []),
+        base = String(info.name || "曲").trim().slice(0, 70) || "曲";
+      let name = base,
+        n = 2;
+      while (tlist.some((s) => s.name === name)) name = base + " " + n++;
+      const meta = { name, song: { id: sceneId, sig: info.sig, th: info.th, edited: 0 } };
+      tlist.push(meta);
+      const r = { owner: target, meta, pcm: info.pcm, start: 0, end: frames(info.pcm), undo: [], redo: [] };
+      if (!records.has(target)) records.set(target, new Map());
+      records.get(target).set(meta, r);
+      state.syncing = true;
+      try {
+        store(r, info.pcm);
+      } finally {
+        state.syncing = false;
+      }
+      state.record = r;
+      ownerOptions();
+      status(`曲「${info.name}」を音「${name}」として追加しました。波形の編集は他の音と同じようにできます。`);
+      return meta;
+    } catch (error) {
+      if (generation === state.generation) status("曲を音にできませんでした: " + error.message, true);
+      throw error;
+    } finally {
+      if (generation === state.generation) {
+        state.busy = false;
+        refreshSongs().catch(() => {});
+        renderList();
+        update();
+      }
+    }
+  }
+  // 左の「作曲エディターの曲を追加」の中身（曲の一覧と、追加／更新ボタン）
+  function renderSongPanel() {
+    if (!root) return;
+    const box = q(".se-songs");
+    box.hidden = !songs.panel;
+    q('[data-action="song-panel"]').setAttribute("aria-expanded", String(songs.panel));
+    if (!songs.panel) return;
+    box.replaceChildren();
+    const head = document.createElement("p");
+    head.className = "se-songs-head";
+    head.textContent = "作曲エディターの曲（シーン）";
+    box.append(head);
+    if (songs.loading || (!songs.list && !songs.error)) {
+      const p = document.createElement("p");
+      p.className = "se-songs-note";
+      p.textContent = "作曲エディターを読み込み中…";
+      box.append(p);
+      return;
+    }
+    if (songs.error) {
+      const p = document.createElement("p");
+      p.className = "se-songs-note error";
+      p.textContent = songs.error;
+      box.append(p);
+      return;
+    }
+    const mine = sounds(state.owner);
+    for (const sc of songs.list) {
+      const row = document.createElement("div"),
+        label = document.createElement("span"),
+        name = document.createElement("b"),
+        sub = document.createElement("small"),
+        go = document.createElement("button"),
+        added = mine.some((m) => m.song?.id === sc.id);
+      row.className = "se-songs-row";
+      label.className = "se-songs-label";
+      name.textContent = sc.name;
+      sub.textContent = `${sc.bars} 小節 · BPM ${sc.bpm}${added ? " · 追加済み" : ""}`;
+      label.append(name, sub);
+      go.type = "button";
+      go.dataset.action = "song-add";
+      go.dataset.songId = sc.id;
+      go.textContent = added ? "更新" : "追加";
+      go.disabled = state.busy;
+      go.setAttribute("aria-label", `曲「${sc.name}」を${added ? "最新の状態に更新" : "音として追加"}`);
+      row.append(label, go);
+      box.append(row);
+    }
+    const open = document.createElement("button");
+    open.type = "button";
+    open.dataset.action = "song-open-composer";
+    open.textContent = "作曲エディターで曲を作る";
+    box.append(open);
+  }
+  function hookComposer() {
+    if (songs.hooked || !global.PaintComposer?.on) return;
+    songs.hooked = true;
+    // 作曲エディターを閉じて戻ってきたら、曲が変わっていないか確認する
+    global.PaintComposer.on("close", () => {
+      if (!state.open) return;
+      if (!songs.panel && !sounds(state.owner).some((m) => m.song)) return;
+      refreshSongs()
+        .then(() => {
+          const m = state.record?.meta;
+          if (m?.song) autoSync(m);
+        })
+        .catch(() => {});
+    });
+  }
   function keyboard(event) {
     if (!state.open || document.querySelector("#uidlg, #video-extract:not([hidden]), #composer:not([hidden])")) return;
     const typing = event.target.matches("input,select,textarea") || event.target.isContentEditable;
@@ -934,6 +1237,7 @@
     state.open = true;
     root.hidden = false;
     entry.classList.add("on");
+    hookComposer();
     await selectOwner(SPS[SPI]);
     q('.se-header .pe-nav-b.on')?.focus();
   }
@@ -953,6 +1257,40 @@
     "video-extract": () => {
       if (!global.PaintVideoExtract) throw Error("動画音声抽出を読み込めませんでした");
       return global.PaintVideoExtract.open();
+    },
+    "song-panel": () => {
+      songs.panel = !songs.panel;
+      renderSongPanel();
+      if (songs.panel) refreshSongs().catch(() => {});
+    },
+    "song-add": (node) => addSong(node?.dataset.songId),
+    "song-open-composer": () => global.PaintComposer?.open(),
+    "song-edit": async () => {
+      const m = state.record?.meta;
+      if (m?.song) await global.PaintComposer.open({ scene: m.song.id });
+    },
+    "song-sync": async () => {
+      const r = state.record;
+      if (!r?.meta.song || state.busy) return;
+      if (
+        r.meta.song.edited &&
+        !(await uiConfirm(
+          "この音には波形の編集が加わっています。\n曲から作り直すと、編集内容は置き換わります（元に戻す操作で戻せます）。",
+          "作り直す",
+        ))
+      )
+        return;
+      await syncSong(r.meta, r.owner);
+    },
+    "song-keep": () => {
+      const m = state.record?.meta,
+        sc = songOf(m);
+      if (!m?.song || !sc) return;
+      m.song.sig = sc.sig;
+      dirty = 1;
+      renderList();
+      update();
+      status("この音のまま使います。曲とのつながりは残しています。");
     },
     copy: copySelection,
     cut: () => removeSelection(true),
@@ -1030,6 +1368,7 @@
     close,
     importFiles,
     addPcm,
+    addSong,
     selectOwner,
     selectSound,
     select,

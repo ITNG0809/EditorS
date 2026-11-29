@@ -1126,7 +1126,7 @@ const id=md5(d),fn=id+'.'+ext;return{fn,d,meta:{name:c.n,bitmapResolution:res,da
 async function spTarget(sp,lo,files,seen,onp){const costumes=[];
 if(sp.blank){const d=te(BLANK_BD),id=md5(d),fn=id+'.svg';costumes.push({name:'背景1',dataFormat:'svg',assetId:id,md5ext:fn,rotationCenterX:240,rotationCenterY:180});if(!seen.has(fn)){seen.add(fn);files.push([fn,d])}}
 else{let k=0;for(const c of sp.cs){if(onp)onp(k++,sp.cs.length);await slice();const a=await costAsset(c);costumes.push(a.meta);if(!seen.has(a.fn)){seen.add(a.fn);files.push([a.fn,a.d])}}}
-const ex=JSON.parse(JSON.stringify(sp.ex||(sp.stage?STD():SPD()))),snds=(Array.isArray(ex.sounds)?ex.sounds:[]).filter(x=>sp.snd&&sp.snd[x.md5ext]);
+const ex=JSON.parse(JSON.stringify(sp.ex||(sp.stage?STD():SPD()))),snds=(Array.isArray(ex.sounds)?ex.sounds:[]).filter(x=>sp.snd&&sp.snd[x.md5ext]);snds.forEach(x=>{delete x.song}); // 作曲エディターとのつながり情報(song)は、Scratch用の書き出しには入れない(exは複製なので元のデータは消えない)
 snds.forEach(x=>{if(!seen.has(x.md5ext)){seen.add(x.md5ext);files.push([x.md5ext,sp.snd[x.md5ext]])}});
 return Object.assign({isStage:!!sp.stage,name:sp.stage?'Stage':sp.n},sp.stage?STD():SPD(),ex,{isStage:!!sp.stage,name:sp.stage?'Stage':sp.n,currentCostume:Math.min(Math.max(0,sp.ci|0),costumes.length-1),costumes,sounds:snds,layerOrder:lo})}
 // アニメーションに置いたブロック(プログラム)の書き出し: 同じスプライトを使うオブジェクトが複数あれば「名前2」のように複製して入れる

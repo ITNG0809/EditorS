@@ -481,12 +481,12 @@ $('redo').onclick=()=>{if(!redo.length)return;undo.push(snap());restore(redo.pop
 // Piano-roll-local undo/redo controls share the same project history as the main toolbar.
 $('rollUndo').onclick=()=>$('undo').click();
 $('rollRedo').onclick=()=>$('redo').click();
-$('exp').onclick=()=>dl((currentProjectName().replace(/[\\/:*?"<>|]/g,'_')||'BGM')+'.json',snap(),'application/json');
+$('exp').onclick=()=>dl((currentProjectName().replace(/[\\/:*?"<>|]/g,'_')||'BGM')+'.json',(window.__SC?window.__SC.saveText():snap()),'application/json');
 $('imp').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{const o=JSON.parse(await f.text());
     if(!o||o.v!==1||!Array.isArray(o.tracks)||!o.tracks.length)throw new Error('対応していない形式です');
-    pushUndo();bgmProjectHandle=null;restore(JSON.stringify(o));loadAudioFiles();libEnsureForProject()}catch(err){alert('読み込み失敗: '+err.message)}e.target.value=''};
+    pushUndo();bgmProjectHandle=null;restore(window.__SC?window.__SC.fromFile(o):JSON.stringify(o));loadAudioFiles();libEnsureForProject()}catch(err){alert('読み込み失敗: '+err.message)}e.target.value=''};
 // LMMS風のプロジェクトファイル入出力。拡張子はBGM-notpc専用の .bgmnp (中身はJSON)。
 function bgmProjectFilename(name){return (String(name||'BGM').trim().replace(/[\\/:*?"<>|]/g,'_').slice(0,100)||'BGM')+'.bgmnp'}
 /* ---------- デバイスへの直接保存 (File System Access API) ----------
@@ -509,7 +509,7 @@ async function bgmWriteHandle(h,text){
   try{await w.write(text);await w.close()}catch(e){try{await w.abort()}catch(_){}throw e}}
 async function bgmProjectSave(name,saveAs=false){
   S.projectName=String(name||currentProjectName()).trim().slice(0,100)||'BGM';$('projectName').value=S.projectName;updateTabTitle();
-  const filename=bgmProjectFilename(S.projectName),text=snap(),st=$('st');
+  const filename=bgmProjectFilename(S.projectName),text=(window.__SC?window.__SC.saveText():snap()),st=$('st');
   if(FSA_SAVE){
     try{
       let h=saveAs?null:bgmProjectHandle;
@@ -531,7 +531,7 @@ async function bgmProjectOpen(file,handle){
   if(!file)return;
   try{const o=JSON.parse(await file.text());
     if(!o||o.v!==1||!Array.isArray(o.tracks)||!o.tracks.length)throw new Error('BGM-notpcのプロジェクトファイルではありません');
-    pushUndo();restore(JSON.stringify(o));bgmProjectHandle=handle||null;if(handle)bgmHandleStore(handle);
+    pushUndo();restore(window.__SC?window.__SC.fromFile(o):JSON.stringify(o));bgmProjectHandle=handle||null;if(handle)bgmHandleStore(handle);
     $('projectName').value=S.projectName||'BGM';loadAudioFiles();await libEnsureForProject();PROJ_UNSAVED=false;
     if(!document.querySelector('#st').textContent.includes('SF2'))$('st').textContent='プロジェクトを開きました: '+file.name;
   }catch(err){alert('読み込めませんでした: '+err.message)}
@@ -3963,5 +3963,206 @@ const _rt=renderTracks;
 renderTracks=function(){const r=_rt.apply(this,arguments);try{syncAll();renderBrowser(false)}catch(e){console.warn('instrument sync',e)}return r};
 window.BGMInst={open,close:closeWin,sync:syncAll,assignSF,useSynth,useSF2,setWave,refreshBrowser:()=>renderBrowser(true),windows:W};
 renderBrowser(true);
+})();
+;
+
+/* ================================================================
+   ここから composer-scenes（作曲エディターのシーン機能。統合後に追加）
+   ・アニメーションのシーンのように、曲(プロジェクトの中身)を複数作って、名前を付けて切り替えられる
+   ・1つのシーン = 今までの1曲ぶんのデータ(S)。トラック・パターン・ソング・音源・エフェクトはシーンごとに独立
+   ・作品名・保存ファイル(.bgmnp)は全シーン共通。.bgmnp には全シーンが入る(古い1曲だけのファイルもそのまま開ける)
+   ・親ページ(EditorS)の音エディターへ、曲を「音」として渡せる(postMessage の RPC。file:// でも動く)
+   ================================================================ */
+(function(){
+"use strict";
+const NS='editors-composer';
+const SC={list:[],cur:null};
+let SC_BUSY=false;
+const find=id=>SC.list.find(s=>s.id===id)||null;
+const curSc=()=>find(SC.cur);
+const cleanName=v=>String(v==null?'':v).replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
+const nextName=()=>{const used=new Set(SC.list.map(s=>s.name));for(let n=1;n<1000;n++){const t='曲 '+n;if(!used.has(t))return t}return '曲'};
+const newId=()=>'sc'+uid();
+const hash=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)}return (h>>>0).toString(36)+s.length.toString(36)};
+/* 「音として同じか」を見分ける印。表示だけの項目(編集中のパターン・作品名・折りたたみ)は含めない */
+const sigRep=function(k,v){if(k==='notes'&&this&&this.wave!==undefined)return undefined;return(k==='edit'||k==='projectName'||k==='collapsed')?undefined:v};
+const sigOfLive=()=>{syncBuf();return hash(JSON.stringify(S,sigRep))};
+const sigOfJson=j=>{try{return hash(JSON.stringify(JSON.parse(j),sigRep))}catch(_){return ''}};
+const sigOf=sc=>{if(sc.id===SC.cur)return sigOfLive();if(!sc.sig)sc.sig=sigOfJson(sc.json);return sc.sig};
+
+/* ---- 曲の見た目用の小さな要約(音エディターの特殊表示で使う): 音符を [開始, 音の高さ, 長さ, トラック] にして最大500個 ---- */
+function thumbOf(o){
+  const P=new Map((o.patterns||[]).map(p=>[p.id,p])),T=o.tracks||[],solo=T.some(t=>t&&t.solo),out=[];
+  for(const pl of o.place||[]){const p=P.get(pl.pid),t=T[pl.ti];if(!p||!t||t.mute||(solo&&!t.solo))continue;
+    for(let k=0;k*p.len<pl.l-1e-9;k++){const base=pl.s+k*p.len,lim=Math.min(pl.s+pl.l,base+p.len);
+      for(const n of p.notes||[]){const st=base+n.s;if(n.s>=p.len||st>=lim)continue;out.push([Math.round(st*16),Math.round(n.p),Math.max(1,Math.round(Math.min(n.d,lim-st)*16)),pl.ti%8])}}}
+  if(out.length>500){const step=out.length/500,r=[];for(let i=0;i<500;i++)r.push(out[Math.floor(i*step)]);return{b:o.bpm||120,l:o.len||16,n:r}}
+  return{b:o.bpm||120,l:o.len||16,n:out}}
+
+/* ---- シーンの切り替え ---- */
+function park(){const sc=curSc();if(!sc)return;syncBuf();sc.json=snap();sc.sig=null;sc.undo=undo;sc.redo=redo}
+function applyScene(json,keepName){
+  try{stop(true)}catch(_){}
+  try{seStop()}catch(_){}
+  try{if(!seo.hidden){seo.hidden=true;document.body.classList.remove('fxopen')}seEd.tr=null;seEd.fid=null}catch(_){}
+  try{for(const t of S.tracks){for(const e of (t.fx||[])){const n=FXN.get(e);if(n&&n.ds){try{n.ds()}catch(_){}}}const c=CH.get(t);if(c){for(const k of ['pan','vg','eg']){try{c[k]&&c[k].disconnect()}catch(_){}}}}
+    for(const tr of AT()){const g=AG.get(tr);if(g){try{g.disconnect()}catch(_){}}}}catch(_){}
+  sSel=null;selA=null;aSel=null;asel=new Set();EA=null;EQ=null;eaId=null;eqId=null;drag=null;playBeat=0;lastDur=1;bufObj=null;sel=0;selNote=null;selSet.clear();
+  restore(json);
+  if(keepName){S.projectName=keepName;$('projectName').value=keepName;updateTabTitle()}
+  EP=S.patterns.find(p=>p.id===S.edit)||S.patterns[0]||null;bufObj=null;NC=null;AC=null;ADC=new Map();
+  try{LIBVER++}catch(_){}
+  roll.scrollLeft=0;roll.scrollTop=0;
+  try{renderTracks();draw();upPos()}catch(e){console.warn(e)}
+  try{loadAudioFiles()}catch(_){}
+  try{libEnsureForProject().catch(()=>{})}catch(_){}}
+function go(id){
+  if(SC_BUSY)return false;
+  const to=find(id);if(!to||id===SC.cur)return false;
+  const name=currentProjectName();
+  park();SC.cur=id;undo=to.undo||[];redo=to.redo||[];
+  applyScene(to.json,name);
+  $('st').textContent='シーン「'+to.name+'」に切り替えました';
+  bar();return true}
+function add(){
+  if(SC_BUSY)return;
+  park();const S0=fresh();S0.projectName=currentProjectName();
+  const sc={id:newId(),name:nextName(),json:JSON.stringify(S0),sig:null,undo:[],redo:[]};
+  SC.list.splice(SC.list.findIndex(s=>s.id===SC.cur)+1,0,sc);
+  // park() で今のシーンは保存済みなので、ここでは新しいシーンを開くだけ
+  SC.cur=sc.id;undo=sc.undo;redo=sc.redo;applyScene(sc.json,currentProjectName());
+  $('st').textContent='シーン「'+sc.name+'」を追加しました';bar();dirty()}
+function dup(){
+  if(SC_BUSY)return;const from=curSc();if(!from)return;
+  park();const name=cleanName(from.name+' コピー');
+  const sc={id:newId(),name,json:from.json,sig:null,undo:[],redo:[]};
+  SC.list.splice(SC.list.indexOf(from)+1,0,sc);
+  SC.cur=sc.id;undo=sc.undo;redo=sc.redo;applyScene(sc.json,currentProjectName());
+  $('st').textContent='シーン「'+from.name+'」を複製しました';bar();dirty()}
+function del(id){
+  if(SC_BUSY)return;const sc=find(id||SC.cur);if(!sc)return;
+  if(SC.list.length<=1){alert('シーンは最低1つ必要です。');return}
+  if(!confirm('シーン「'+sc.name+'」を削除しますか?\nこのシーンの曲データは消えます(元に戻せません)。\n音エディターに渡した音は、音としてそのまま残ります。'))return;
+  const i=SC.list.indexOf(sc);
+  if(sc.id===SC.cur){const next=SC.list[i+1]||SC.list[i-1],name=currentProjectName();SC.list.splice(i,1);SC.cur=next.id;undo=next.undo||[];redo=next.redo||[];applyScene(next.json,name)}
+  else SC.list.splice(i,1);
+  $('st').textContent='シーン「'+sc.name+'」を削除しました';bar();dirty()}
+function move(d){
+  const i=SC.list.findIndex(s=>s.id===SC.cur),j=i+d;if(i<0||j<0||j>=SC.list.length)return;
+  const t=SC.list[i];SC.list[i]=SC.list[j];SC.list[j]=t;bar();dirty()}
+function rename(id){
+  const sc=find(id||SC.cur),T=$('scTabs');if(!sc||!T)return;
+  const b=[...T.children].find(x=>x.dataset.id===sc.id);if(!b)return;
+  const inp=document.createElement('input');inp.className='sc-edit';inp.value=sc.name;inp.maxLength=40;inp.setAttribute('aria-label','シーン名');
+  b.replaceChildren(inp);inp.focus();inp.select();
+  let done=false;const fin=ok=>{if(done)return;done=true;if(ok){const v=cleanName(inp.value);if(v&&v!==sc.name){sc.name=v;dirty()}}bar()};
+  inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fin(true)}else if(e.key==='Escape'){e.preventDefault();fin(false)}};
+  inp.onkeyup=e=>e.stopPropagation();inp.onclick=e=>e.stopPropagation();inp.ondblclick=e=>e.stopPropagation();inp.onblur=()=>fin(true)}
+
+/* ---- シーンバー ---- */
+function bar(){
+  const T=$('scTabs');if(!T)return;
+  T.textContent='';
+  for(const sc of SC.list){
+    const b=document.createElement('button');b.type='button';b.className='sc-tab'+(sc.id===SC.cur?' on':'');b.dataset.id=sc.id;
+    b.setAttribute('role','tab');b.setAttribute('aria-selected',String(sc.id===SC.cur));
+    b.title='シーン「'+sc.name+'」(ダブルクリックで名前を変更)';
+    const n=document.createElement('span');n.className='sc-n';n.textContent=sc.name;
+    b.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>';b.append(n);
+    b.onclick=()=>{if(sc.id!==SC.cur)go(sc.id)};
+    b.ondblclick=()=>{if(sc.id!==SC.cur)go(sc.id);rename(sc.id)};
+    T.append(b)}
+  const on=T.querySelector('.sc-tab.on');if(on&&on.scrollIntoView)try{on.scrollIntoView({block:'nearest',inline:'nearest'})}catch(_){}
+  const i=SC.list.findIndex(s=>s.id===SC.cur);
+  const dis=(id,v)=>{const e=$(id);if(e)e.disabled=!!v};
+  dis('scDel',SC.list.length<=1);dis('scL',i<=0);dis('scR',i<0||i>=SC.list.length-1);
+  const c=$('scCount');if(c)c.textContent=SC.list.length+'曲'}
+
+/* ---- 保存(.bgmnp / JSON): 今のシーンが従来どおりの本体、全シーンの一覧を "scenes" に入れる(古い版は無視して1曲として開く) ---- */
+function saveText(){
+  park();SC.list.forEach(s=>{if(s.id===SC.cur){s.undo=undo;s.redo=redo}});
+  const cur=curSc(),base=cur?cur.json:snap();
+  const ent=SC.list.map(s=>s.id===SC.cur?'{"id":'+JSON.stringify(s.id)+',"name":'+JSON.stringify(s.name)+',"cur":1}':'{"id":'+JSON.stringify(s.id)+',"name":'+JSON.stringify(s.name)+',"data":'+s.json+'}');
+  return base.slice(0,-1)+',"scenes":['+ent.join(',')+']}'}
+function fromFile(o){
+  const had=SC.list.length>1,top=Object.assign({},o);delete top.scenes;
+  const topStr=JSON.stringify(top),sc=Array.isArray(o.scenes)?o.scenes:null,list=[],used=new Set();
+  const mk=(e,json)=>{let id=String(e&&e.id||'').replace(/[^\w-]/g,'').slice(0,24)||newId();while(used.has(id))id+='x';used.add(id);return{id,name:cleanName(e&&e.name)||('曲 '+(list.length+1)),json,sig:null,undo:[],redo:[]}};
+  let curI=-1;
+  if(sc)for(const e of sc.slice(0,50)){
+    if(!e||typeof e!=='object')continue;
+    if(e.cur&&curI<0){curI=list.length;list.push(mk(e,topStr))}
+    else if(e.data&&e.data.v===1&&Array.isArray(e.data.tracks)&&e.data.tracks.length)list.push(mk(e,JSON.stringify(e.data)))}
+  if(curI<0){list.unshift(mk({name:'曲 1'},topStr));curI=0}
+  SC.list=list;SC.cur=list[curI].id;
+  if(had||sc||list.length>1){undo=[];redo=[]}
+  const cur=list[curI];cur.undo=undo;cur.redo=redo;
+  bar();return topStr}
+
+/* ---- 音エディターへ渡す: 曲を音(PCM)にする ---- */
+function toPcm(buf,spBeat,lenBeats,bpm){
+  const ch=[];for(let i=0;i<buf.numberOfChannels;i++)ch.push(buf.getChannelData(i).slice());
+  const sr=buf.sampleRate,minLen=Math.min(buf.length,Math.ceil(lenBeats*60/bpm*sr));
+  let last=0;for(const c of ch){for(let i=c.length-1;i>=last;i--){if(Math.abs(c[i])>1e-4){last=i;break}}}
+  const n=Math.max(1,Math.min(buf.length,Math.max(minLen,last+Math.round(sr*.05))));
+  return{sampleRate:sr,channels:ch.map(c=>n===c.length?c:c.slice(0,n))}}
+async function waitBoot(){const t0=Date.now();while(!__bootDone&&Date.now()-t0<20000)await new Promise(r=>setTimeout(r,80))}
+async function render(id,sr){
+  await waitBoot();
+  const sc=find(id);if(!sc)throw Error('その曲(シーン)が見つかりません');
+  sr=+sr||44100;
+  const finish=async()=>{
+    const bpm=S.bpm||120,len=S.len;
+    if(len*60/bpm>590)throw Error('曲が長すぎます。音エディターは10分までの音しか扱えません');
+    let buf;try{buf=await renderMix(sr)}catch(e){if(e&&e.cancel)throw Error(e.message==='書き出す音符がありません'?'この曲には音符がありません。先に作曲エディターで音符を置いてください':e.message);throw e}
+    const th=thumbOf(JSON.parse(snap()));
+    return{id:sc.id,name:sc.name,sig:sigOfLive(),th,pcm:toPcm(buf,0,len,bpm)}};
+  if(id===SC.cur){syncBuf();return await finish()}
+  if(SC_BUSY)throw Error('別の曲を変換中です。終わってからもう一度お試しください');
+  // 表示していないシーンは、いったん差し替えて書き出し、終わったら必ず元に戻す(変換中は画面を操作できないようにする)
+  SC_BUSY=true;const ov=$('scBusy');if(ov)ov.hidden=false;
+  const keep={S,sel,EP,bufObj,NC,AC,ADC,selNote,sSel,EA,EQ,eaId,eqId};
+  try{
+    try{stop(true)}catch(_){}
+    syncBuf();
+    S=JSON.parse(sc.json);normS();sel=Math.max(0,Math.min(sel,S.tracks.length-1));NC=null;AC=null;ADC=new Map();
+    try{await loadAudioFiles()}catch(_){}
+    return await finish()
+  }finally{
+    S=keep.S;sel=keep.sel;EP=keep.EP;bufObj=keep.bufObj;NC=null;AC=null;ADC=new Map();selNote=keep.selNote;sSel=keep.sSel;EA=keep.EA;EQ=keep.EQ;eaId=keep.eaId;eqId=keep.eqId;
+    SC_BUSY=false;if(ov)ov.hidden=true;try{draw()}catch(_){}}}
+function info(){
+  return SC.list.map(s=>{
+    let bpm=0,len=0;
+    if(s.id===SC.cur){bpm=S.bpm;len=S.len}else{try{const o=JSON.parse(s.json);bpm=o.bpm;len=o.len}catch(_){}}
+    return{id:s.id,name:s.name,sig:sigOf(s),bpm,bars:Math.round((len||0)/4),cur:s.id===SC.cur}})}
+
+/* ---- 親ページ(EditorS)との通信 ---- */
+const post=(type,extra,transfer)=>{try{if(window.parent&&window.parent!==window)window.parent.postMessage(Object.assign({ns:NS,v:1,type},extra||{}),'*',transfer||[])}catch(_){}};
+const RPC={
+  list:()=>info(),
+  go:a=>{if(!find(a.id))throw Error('その曲(シーン)が見つかりません');if(a.id!==SC.cur)go(a.id);return true},
+  render:async a=>{const r=await render(a.id,a.sr);return{value:r,transfer:r.pcm.channels.map(c=>c.buffer)}},
+  ping:()=>true};
+addEventListener('message',async e=>{
+  if(e.source!==window.parent||window.parent===window)return;
+  const m=e.data;if(!m||typeof m!=='object'||m.ns!==NS||m.v!==1||m.type!=='rpc')return;
+  const reply=(ok,value,transfer)=>post('rpc-result',{id:m.id,ok,value:ok?value:undefined,error:ok?undefined:String(value&&value.message||value)},transfer);
+  try{const f=RPC[m.method];if(!f)throw Error('未対応の呼び出しです');const r=await f(m.args||{});
+    if(r&&r.transfer)reply(true,r.value,r.transfer);else reply(true,r)}
+  catch(err){reply(false,err)}});
+
+/* ---- 初期化 ---- */
+function init(){
+  const first={id:newId(),name:'曲 1',json:null,sig:null,undo:undo,redo:redo};
+  SC.list=[first];SC.cur=first.id;first.json=snap();
+  const nav=$('scbar');
+  if(EMBED_AUTO||RP_EMBED){if(nav)nav.hidden=true;return}
+  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
+  on('scAdd',add);on('scDup',dup);on('scDel',()=>del());on('scRen',()=>rename());on('scL',()=>move(-1));on('scR',()=>move(1));
+  on('scSend',()=>{const sc=curSc();if(sc)post('send-song',{id:sc.id})});
+  bar()}
+window.__SC={list:()=>SC.list.map(s=>({id:s.id,name:s.name,cur:s.id===SC.cur})),info,add,dup,del,go,rename,move,saveText,fromFile,render,sig:()=>sigOfLive(),get state(){return SC}};
+init();
 })();
 ;

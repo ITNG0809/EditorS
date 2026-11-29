@@ -1044,3 +1044,9 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
   #sound-editor .se-header h1,#video-extract .ve-header h1,#composer .cp-header h1,#scn .sc-top b.sc-title{display:none}
   :is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav{border-left:0;padding-left:0;margin-left:0}
 }
+
+/* ===== アニメーション: ステージモニターのチェックボックス（animation.js 第6部）===== */
+#scn .mrow{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+#scn .mrow>.sb-script,#scn .vrow>.sb-script{min-width:0}
+#scn .mon-cb{flex:none;width:20px;height:20px;margin:0;accent-color:#855cd6;cursor:pointer}
+#scn .mon-cb:disabled{opacity:.4;cursor:default}

@@ -101,7 +101,7 @@ SCN.redraw=redraw;SCN.drawNow=()=>{drawStage();drawInfo()};
 /* ---------- 保存(自動保存・プロジェクト連携・JSON) ---------- */
 function packObj(o){if(alive(o))syncRef(o);return{id:o.id,name:o.name,ref:o.ref,stage:!!o.stage,x:rnd(o.x),y:rnd(o.y),size:rnd(o.size),dir:rnd(o.dir),rot:o.rot||undefined,vis:!!o.vis,ghost:rnd(o.ghost),sc:o.sc,vars:o.vars,lists:o.lists||{}}}
 const vFps=v=>{v=Math.round(Number(v));return Number.isFinite(v)&&v>=1&&v<=250?v:30};
-const packScene=s=>({id:s.id,n:s.n,bg:s.bg,fps:vFps(s.fps),msgs:s.msgs,gvars:s.gvars,glists:s.glists||{},defs:s.defs||[],objs:s.objs.map(packObj)});
+const packScene=s=>({id:s.id,n:s.n,bg:s.bg,fps:vFps(s.fps),msgs:s.msgs,gvars:s.gvars,glists:s.glists||{},defs:s.defs||[],mons:s.mons||[],objs:s.objs.map(packObj)});
 SCN.pack=()=>{reindex();const o={v:1,cur:S.cur,scenes:S.scenes.map(packScene)},x=H.exPack?H.exPack():[];if(x.length)o.exts=x;return o};
 let _sv=0,_svWarn=0;function touch(){if(H.liveSync)H.liveSync();clearTimeout(_sv);_sv=setTimeout(()=>{try{localStorage.setItem('ced_scn',JSON.stringify(SCN.pack()))}catch(e){if(!_svWarn){_svWarn=1;toast('シーンの自動保存に失敗しました(容量不足の可能性)。JSONで書き出してください')}}},500)}
 SCN.touch=touch;
@@ -110,7 +110,7 @@ const vLists=v=>{const o={};if(v&&typeof v=='object'&&!Array.isArray(v))Object.k
 const vVars=v=>{const o={};if(v&&typeof v=='object'&&!Array.isArray(v))Object.keys(v).slice(0,200).forEach(k=>{const x=v[k];if(k&&k.length<=40&&(typeof x=='number'&&Number.isFinite(x)||typeof x=='string'||typeof x=='boolean'))o[k]=typeof x=='string'?x.slice(0,200):x});return o};
 function vScripts(a,W){if(!Array.isArray(a)||!H.vBlocks)return[];const out=[];for(const s of a.slice(0,300)){if(!s||typeof s!='object'||!Array.isArray(s.b)){W.drop++;continue}const b=H.vBlocks(s.b,W);if(b.length)out.push({id:uid(),x:clamp(nz(s.x),-1e5,1e5),y:clamp(nz(s.y),-1e5,1e5),b})}return out}
 function vScene(r,W){if(!r||typeof r!='object')throw Error('シーンのデータが不正です');if(!Array.isArray(r.objs))throw Error('オブジェクトの一覧がありません');if(r.objs.length>500)throw Error('オブジェクトが多すぎます(上限500)');
-const s={id:uid(),n:String(r.n||'シーン').slice(0,60),bg:/^#[0-9a-f]{3,8}$/i.test(r.bg)?r.bg:'#ffffff',objs:[],fps:vFps(r.fps),gvars:vVars(r.gvars),glists:vLists(r.glists),defs:vDefs(r.defs),msgs:Array.isArray(r.msgs)?r.msgs.filter(m=>typeof m=='string'&&m&&m.length<=40).slice(0,100):[]};if(!s.msgs.length)s.msgs=['メッセージ1'];
+const s={id:uid(),n:String(r.n||'シーン').slice(0,60),bg:/^#[0-9a-f]{3,8}$/i.test(r.bg)?r.bg:'#ffffff',objs:[],fps:vFps(r.fps),gvars:vVars(r.gvars),glists:vLists(r.glists),defs:vDefs(r.defs),mons:vMons(r.mons),msgs:Array.isArray(r.msgs)?r.msgs.filter(m=>typeof m=='string'&&m&&m.length<=40).slice(0,100):[]};if(!s.msgs.length)s.msgs=['メッセージ1'];
 const names=new Set();r.objs.forEach((p,i)=>{if(!p||typeof p!='object'){W.drop++;return}let nm=String(p.name||'オブジェクト'+(i+1)).slice(0,60),b=nm,k=2;while(names.has(nm))nm=b+(k++);names.add(nm);
 s.objs.push({id:uid(),name:nm,ref:vRef(p.ref),stage:!!p.stage,c:null,x:clamp(nz(p.x),-1e5,1e5),y:clamp(nz(p.y),-1e5,1e5),size:clamp(nz(p.size,100),0,1e4),dir:normDir(nz(p.dir,90)),rot:p.rot=='lr'||p.rot=='none'?p.rot:undefined,vis:p.vis!==false,ghost:clamp(nz(p.ghost),0,100),sc:vScripts(p.sc,W),vars:vVars(p.vars),lists:vLists(p.lists)})});return s}
 SCN.vScene=vScene;
@@ -127,7 +127,7 @@ const uniqScene=n=>{const used=new Set(S.scenes.map(s=>s.n));if(!used.has(n))ret
 const uniqName=(b,skip)=>{const used=new Set(SC().objs.filter(o=>o!==skip).map(o=>o.name));if(!used.has(b))return b;const m=b.match(/^(.*?)(\d+)$/),s=m?m[1]:b;let k=m?+m[2]+1:2;while(used.has(s+k))k++;return s+k};
 SCN.uniqName=uniqName;
 /* ---------- シーン・オブジェクト操作 ---------- */
-const newScene=n=>({id:uid(),n:n||'シーン1',bg:'#ffffff',fps:30,objs:[],gvars:{},glists:{},defs:[],msgs:['メッセージ1']});
+const newScene=n=>({id:uid(),n:n||'シーン1',bg:'#ffffff',fps:30,objs:[],gvars:{},glists:{},defs:[],mons:[],msgs:['メッセージ1']});
 const newObj=(c,name)=>{const o={id:uid(),name:name||'',ref:null,c:c||null,x:0,y:0,size:100,dir:90,vis:true,ghost:0,sc:[],vars:{},lists:{}};if(c)syncRef(o);return o};
 SCN.newScene=newScene;
 const stopRun=()=>{if(H.reset)H.reset()};
@@ -135,7 +135,7 @@ function addObj(c,name){stopRun();const s=SC(),o=newObj(c,uniqName(name||c.n||'�
 SCN.addObj=addObj;
 function dupObj(o){stopRun();const s=SC(),p=newObj(o.c,uniqName(o.name));Object.assign(p,{ref:o.ref?{...o.ref}:null,x:o.x+20,y:o.y-20,size:o.size,dir:o.dir,rot:o.rot,vis:o.vis,ghost:o.ghost,vars:{...o.vars},lists:JSON.parse(JSON.stringify(o.lists||{})),sc:JSON.parse(JSON.stringify(o.sc)).map(z=>({...z,id:uid()}))});
 s.objs.splice(s.objs.indexOf(o)+1,0,p);S.sel=p.id;touch();refreshAll();return p}
-async function delObj(o){if(!o)return;if(!await uiConfirm('オブジェクト「'+o.name+'」を削除しますか?\n(このオブジェクトのブロックも消えます。元のコスチュームは消えません)'))return;stopRun();const s=SC(),i=s.objs.indexOf(o);if(i<0)return;s.objs.splice(i,1);S.sel=s.objs.length?s.objs[Math.min(i,s.objs.length-1)].id:null;touch();refreshAll()}
+async function delObj(o){if(!o)return;if(!await uiConfirm('オブジェクト「'+o.name+'」を削除しますか?\n(このオブジェクトのブロックも消えます。元のコスチュームは消えません)'))return;stopRun();const s=SC(),i=s.objs.indexOf(o);if(i<0)return;s.objs.splice(i,1);s.mons=(s.mons||[]).filter(m=>m.t!==o.name);S.sel=s.objs.length?s.objs[Math.min(i,s.objs.length-1)].id:null;touch();refreshAll()}
 function zmove(o,m){stopRun();const L=SC().objs,i=L.indexOf(o);if(i<0)return;L.splice(i,1);const j=m=='front'?L.length:m=='back'?0:m=='up'?Math.min(L.length,i+1):Math.max(0,i-1);L.splice(j,0,o);touch();refreshAll()}
 Object.assign(SCN,{dupObj,delObj,zmove});
 /* ---------- 小さなダイアログ ---------- */
@@ -218,7 +218,7 @@ P.cost=el('div','cost');P.cvs=el('canvas');P.cvs.width=72;P.cvs.height=54;P.cnam
 P.vis=el('input');P.vis.type='checkbox';P.vis.setAttribute('aria-label','表示');
 P.form.append(row(lab('名前',P.name),lab('表示',P.vis)),row(lab('X',num('x',-1e5,1e5)),lab('Y',num('y',-1e5,1e5)),lab('大きさ%',num('size',0,1e4)),lab('向き°',num('dir',-360,360)),lab('透明度%',num('ghost',0,100))),row(P.cost));
 pr.append(P.none,P.form);
-P.name.onchange=()=>{const o=OBJ();if(!o)return;stopRun();const v=P.name.value.trim();if(!v){P.name.value=o.name;return}o.name=uniqName(v.slice(0,60),o);P.name.value=o.name;touch();renderList();if(H.renderWS)H.renderWS()};
+P.name.onchange=()=>{const o=OBJ();if(!o)return;stopRun();const v=P.name.value.trim();if(!v){P.name.value=o.name;return}const oldN=o.name;o.name=uniqName(v.slice(0,60),o);P.name.value=o.name;(SC().mons||[]).forEach(m=>{if(m.t===oldN)m.t=o.name});touch();renderList();if(H.renderWS)H.renderWS()};
 P.name.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter'){e.preventDefault();P.name.blur()}};
 P.vis.onchange=()=>{const o=OBJ();if(!o)return;stopRun();o.vis=P.vis.checked;touch();renderList();redraw()};
 ['x','y','size','dir','ghost'].forEach(k=>{P[k].oninput=()=>{const o=OBJ();if(!o||P[k].value==='')return;stopRun();let v=nz(P[k].value);if(k=='size')v=clamp(v,0,1e4);else if(k=='ghost')v=clamp(v,0,100);else if(k=='dir'){}else v=clamp(v,-1e5,1e5);o[k]=v;touch();redraw();thumbCur()};
@@ -242,8 +242,8 @@ SCN.refreshAll=refreshAll;SCN.refreshProps=refreshProps;SCN.renderList=renderLis
 /* ---------- ステージ操作(編集モード) ---------- */
 function stagePt(e){const r=R.cv.getBoundingClientRect();return[(e.clientX-r.left)*480/r.width,(e.clientY-r.top)*360/r.height]}
 let DR=null;
-function wire(){const cv=R.cv;
-cv.addEventListener('pointerdown',e=>{if(e.button>0||DR)return;const[X,Y]=stagePt(e);
+function wire(){const cv=R.cv;if(H.monWire)H.monWire(cv);
+cv.addEventListener('pointerdown',e=>{if(e.button>0||DR)return;const[X,Y]=stagePt(e);if(H.monDown&&H.monDown(e,X,Y))return;
 if(H.rt&&H.rt()){if(H.click)H.click(X,Y);e.preventDefault();return}
 const o=OBJ(),sc=cv.clientWidth/480||1,hr=16/sc;
 if(o){const g=selGeo(o);if(Math.hypot(X-g.rot[0],Y-g.rot[1])<=hr){DR={t:'rot',id:e.pointerId,o};cv.setPointerCapture(e.pointerId);e.preventDefault();return}
@@ -630,7 +630,7 @@ function renderWS(){if(!WS.wsc)return;const o=OBJ(),wsc=WS.wsc;wsc.innerHTML='';
 if(!o){const t=el('div',null,'オブジェクトを選ぶと、ここにブロックを組み立てられます。');t.style.cssText='padding:20px;opacity:.7';wsc.append(t);return}
 let mx=0,my=0;o.sc.forEach(s=>{const e=renderScript(s,false);e.style.left=s.x+'px';e.style.top=s.y+'px';wsc.append(e)});
 wsc.querySelectorAll(':scope > .sb-script').forEach(e=>{mx=Math.max(mx,e._s.x+e.offsetWidth);my=Math.max(my,e._s.y+e.offsetHeight)});WS.cw=DG?Math.max(WS.cw,mx+300):mx+300;WS.ch=DG?Math.max(WS.ch,my+300):my+300;applyZoom();markRunning()}
-function renderPal(){const p=WS.pal;if(!p)return;const o=OBJ(),cat=WS.cat;p.innerHTML='';if(PALX[cat])PALX[cat](p,o);(PAL[cat]||[]).forEach(op=>{if(op=='msg_send'&&0)return;const b=mkBlock(op,palPre(op,o));const sc=renderScript({b:[b]},true);p.append(sc)});p.scrollTop=0}
+function renderPal(){const p=WS.pal;if(!p)return;const o=OBJ(),cat=WS.cat;p.innerHTML='';if(PALX[cat])PALX[cat](p,o);(PAL[cat]||[]).forEach(op=>{if(op=='msg_send'&&0)return;const b=mkBlock(op,palPre(op,o));const sc=renderScript({b:[b]},true);p.append(H.monRow&&H.monOk(op)?H.monRow(op,b,sc):sc)});p.scrollTop=0}
 const PALX={};H.PALX=PALX;
 PALX.msg=(p)=>{const b=el('button','sc-b','新しいメッセージ');b.type='button';b.onclick=async()=>{const t=await askText('新しいメッセージの名前','');if(!t)return;const v=t.slice(0,40);if(!SC().msgs.includes(v)){SC().msgs.push(v);touch()}renderPal()};p.append(b)};
 function renderCats(){const c=WS.cats;c.innerHTML='';CATS.forEach(k=>{if(!(PAL[k.id]&&PAL[k.id].length)&&!PALX[k.id])return;const b=el('button',k.id==WS.cat?'on':'','<i></i><span></span>');b.type='button';b.style.setProperty('--c',k.c);b.lastChild.textContent=k.n;b.onclick=()=>{WS.cat=k.id;renderCats();renderPal()};c.append(b)});
@@ -853,8 +853,8 @@ const setVar=(T,n,v)=>{if(T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n)
 def('var_get','var','r','',{VAR:['s','']},(T,A)=>getVar(T,String(A.VAR)),{pal:false});
 def('var_set','var','stack','[VAR]を[V]にする',{VAR:['m','var'],V:['s',0]},(T,A)=>{setVar(T,String(A.VAR),A.V)});
 def('var_change','var','stack','[VAR]を[V]ずつ変える',{VAR:['m','var'],V:['n',1]},(T,A)=>{const n=String(A.VAR),o=getVar(T,n);setVar(T,n,toNum(o)+toNum(A.V))});
-def('var_show','var','stack','変数[VAR]を表示する',{VAR:['m','var']},(T,A)=>{if(!RT)return;const n=String(A.VAR),loc=T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n);if(!loc&&!Object.prototype.hasOwnProperty.call(RT.g,n))return;RT.mon[(loc?T.id:'')+'|'+n]={name:n,T:loc?T:null}});
-def('var_hide','var','stack','変数[VAR]を隠す',{VAR:['m','var']},(T,A)=>{if(!RT)return;const n=String(A.VAR),loc=T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n);delete RT.mon[(loc?T.id:'')+'|'+n]});
+def('var_show','var','stack','変数[VAR]を表示する',{VAR:['m','var']},(T,A)=>{if(!RT)return;const n=String(A.VAR),loc=T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n);if(!loc&&!Object.prototype.hasOwnProperty.call(RT.g,n))return;RT.mon[(loc?T.id:'')+'|'+n]={name:n,T:loc?T:null};if(RT.mh)RT.mh.delete('v|'+(loc?T.name:'')+'|'+n)});
+def('var_hide','var','stack','変数[VAR]を隠す',{VAR:['m','var']},(T,A)=>{if(!RT)return;const n=String(A.VAR),loc=T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n);delete RT.mon[(loc?T.id:'')+'|'+n];(RT.mh||(RT.mh=new Set())).add('v|'+(loc?T.name:'')+'|'+n)});
 const varNames=o=>{const out=[];Object.keys(SC().gvars).forEach(n=>out.push([n,false]));if(o)Object.keys(o.vars).forEach(n=>out.push([n,true]));return out};
 menuDefs.var=o=>varNames(o).map(([n,l])=>[n,n+(l?'(このオブジェクトのみ)':'')]).concat([['__newvar__','新しい変数…']]);
 
@@ -1170,14 +1170,14 @@ function walk(arr,f){for(const b of arr){f(b);if(b.in)for(const k in b.in)if(b.i
 const VAROPS=['var_get','var_set','var_change','var_show','var_hide'];
 function renameVar(name,local,o){return askText('「'+name+'」の新しい名前',name,'変更').then(n=>{if(!n||n===name)return;const s=SC();if(n in s.gvars||s.objs.some(x=>n in x.vars)){toast('同じ名前の変数がすでにあります');return}stopRun();
 const objs=local?[o]:s.objs;if(local){const v={};Object.keys(o.vars).forEach(k=>v[k==name?n:k]=o.vars[k]);o.vars=v}else{const v={};Object.keys(s.gvars).forEach(k=>v[k==name?n:k]=s.gvars[k]);s.gvars=v}
-objs.forEach(x=>x.sc.forEach(sc=>walk(sc.b,b=>{if(VAROPS.includes(b.op)&&b.in.VAR===name)b.in.VAR=n})));touch();renderPal();renderWS()})}
+objs.forEach(x=>x.sc.forEach(sc=>walk(sc.b,b=>{if(VAROPS.includes(b.op)&&b.in.VAR===name)b.in.VAR=n})));(s.mons||[]).forEach(m=>{if(m.k=='v'&&m.name===name&&(local?m.t===o.name:!m.t))m.name=n});touch();renderPal();renderWS();redraw()})}
 function purge(arr){for(let i=arr.length-1;i>=0;i--){const b=arr[i];if(b.in)for(const k in b.in)if(b.in[k]&&typeof b.in[k]=='object')b.in[k]=null;if(b.c)for(const k in b.c)purge(b.c[k])}}
 async function deleteVar(name,local,o){if(!await uiConfirm('変数「'+name+'」を削除しますか?\n(この変数を使うブロックは無効になります)'))return;stopRun();const s=SC();if(local)delete o.vars[name];else delete s.gvars[name];
-const objs=local?[o]:s.objs;objs.forEach(x=>{const rm=arr=>{for(let i=arr.length-1;i>=0;i--){const b=arr[i];if(VAROPS.includes(b.op)&&b.op!='var_get'&&b.in.VAR===name){arr.splice(i,1);continue}if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(v.op=='var_get'&&v.in.VAR===name)b.in[k]=0;else rm2(v)}}if(b.c)for(const k in b.c)rm(b.c[k])}},rm2=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(v.op=='var_get'&&v.in.VAR===name)b.in[k]=0;else rm2(v)}}};x.sc.forEach(sc=>{rm(sc.b);if(sc.b[0]&&sc.b[0].op=='var_get'&&sc.b[0].in.VAR===name)sc.b.length=0});x.sc=x.sc.filter(z=>z.b.length)});touch();renderPal();renderWS()}
+const objs=local?[o]:s.objs;objs.forEach(x=>{const rm=arr=>{for(let i=arr.length-1;i>=0;i--){const b=arr[i];if(VAROPS.includes(b.op)&&b.op!='var_get'&&b.in.VAR===name){arr.splice(i,1);continue}if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(v.op=='var_get'&&v.in.VAR===name)b.in[k]=0;else rm2(v)}}if(b.c)for(const k in b.c)rm(b.c[k])}},rm2=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(v.op=='var_get'&&v.in.VAR===name)b.in[k]=0;else rm2(v)}}};x.sc.forEach(sc=>{rm(sc.b);if(sc.b[0]&&sc.b[0].op=='var_get'&&sc.b[0].in.VAR===name)sc.b.length=0});x.sc=x.sc.filter(z=>z.b.length)});s.mons=(s.mons||[]).filter(m=>!(m.k=='v'&&m.name===name&&(local?m.t===o.name:!m.t)));touch();renderPal();renderWS();redraw()}
 PALX.var=(p,o)=>{const b=el('button','sc-b','変数を作る');b.type='button';b.onclick=async()=>{const n=await H.newVar();if(n){renderPal();renderWS()}};p.append(b);
 const L=varNames(o);if(!L.length){const t=el('div',null,'変数がありません');t.style.cssText='font-size:12px;opacity:.7;margin:6px 0';p.append(t)}
-L.forEach(([n,loc])=>{const row=el('div','vrow'),e=renderScript({b:[mkBlock('var_get',{VAR:n})]},true);e.title=loc?'このオブジェクトのみの変数':'すべてのオブジェクトで共有する変数';const m=el('button','sc-b','⋯');m.type='button';m.title='名前の変更・削除';m.style.minWidth='34px';
-m.onclick=ev=>{const r=m.getBoundingClientRect();menuAt(r.left,r.bottom,[['名前を変更',()=>renameVar(n,loc,o)],['削除',()=>deleteVar(n,loc,o),'danger']])};row.append(e,m);p.append(row)});
+L.forEach(([n,loc])=>{const row=el('div','vrow'),e=renderScript({b:[mkBlock('var_get',{VAR:n})]},true);e.title=loc?'このオブジェクトのみの変数':'すべてのオブジェクトで共有する変数';const m=el('button','sc-b','⋯');m.type='button';m.title='名前の変更・削除・スライダー表示';m.style.minWidth='34px';
+m.onclick=ev=>{const r=m.getBoundingClientRect();menuAt(r.left,r.bottom,(H.monVarMenu?H.monVarMenu(n,loc,o):[]).concat([['名前を変更',()=>renameVar(n,loc,o)],['削除',()=>deleteVar(n,loc,o),'danger']]))};row.append(H.monCheck?H.monCheck({k:'v',name:n,t:loc&&o?o.name:''}):'',e,m);p.append(row)});
 const h=el('div',null,'※変数名の横の「⋯」で変更・削除。ブロックを置いたあと、変数の選択欄からも選べます');h.style.cssText='font-size:11px;opacity:.65;margin:4px 0 8px';p.append(h)};
 
 /* ============================================================
@@ -1687,10 +1687,90 @@ else plan.entries.push(e)}}
 for(const x of exts){if(x=='stretch')plan.extensionURLs.stretch='https://extensions.turbowarp.org/stretch.js'}
 plan.extensions=[...exts];
 return plan};
-/* ---------- 変数モニター(ステージ表示) ---------- */
-H.drawMon=x=>{if(!RT)return;let i=0;for(const k in RT.mon){const m=RT.mon[k],v=m.T?m.T.vars[m.name]:RT.g[m.name],lab=(m.T?m.T.name+': ':'')+m.name,val=toStr(v===undefined?0:v);x.save();x.font='bold 11px system-ui,sans-serif';x.textBaseline='middle';
-const w1=x.measureText(lab).width+10,w2=Math.max(30,x.measureText(val).width+10),y=5+i*22;x.fillStyle='#e6f0ff';x.strokeStyle='#c9d0d9';x.lineWidth=1;x.beginPath();x.roundRect?x.roundRect(5,y,w1+w2+4,19,4):x.rect(5,y,w1+w2+4,19);x.fill();x.stroke();
-x.fillStyle='#575e75';x.fillText(lab,10,y+10);x.fillStyle='#ff8c1a';x.beginPath();x.roundRect?x.roundRect(5+w1+2,y+2,w2,15,3):x.rect(5+w1+2,y+2,w2,15);x.fill();x.fillStyle='#fff';x.textAlign='center';x.fillText(val,5+w1+2+w2/2,y+10);x.restore();i++}};
+/* ============================================================
+   第6部: ステージモニター（Scratchのチェックボックス＋スライダー）
+   ・演算以外の「入れ子にできるブロック」(X座標・タイマー・変数など)のパレットに、左のチェックボックスを付ける
+   ・チェックを付けると、ステージの左上に「ラベル＋値」の表示(変数と同じ見た目。値の色はカテゴリーの色)が出る
+   ・変数の表示は、スライダー表示にもできる(パレットの変数の「⋯」、またはステージ上で右クリック)。ステージ上でつまみを動かすと値が変わる
+   ・表示の設定はシーンに保存する(scene.mons)。実行中は実際の値、編集中は今の値(タイマーは0)を表示
+   ============================================================ */
+const MON_MAX=40,MON_BOUND=new Set(['sense_x','sense_y','sense_size','sense_dir','sense_distance','sound_volume']);
+const monHas=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+const monOk=op=>{const d=BK[op];return !!d&&d.kind=='r'&&d.cat!='op'&&!d.gen&&Object.values(d.inp).every(sp=>sp[0]=='m')};
+const monBound=op=>op.startsWith('motion_')||(op.startsWith('looks_')&&op!='looks_backdropnn')||MON_BOUND.has(op);
+const monKey=m=>m.k+'|'+(m.k=='v'?m.name:m.op+JSON.stringify(m.a||{}))+'|'+(m.t||'');
+const monId=m=>m.k=='v'?'v|'+(m.t||'')+'|'+m.name:monKey(m);
+function vMons(a){const out=[];if(!Array.isArray(a))return out;for(const r of a.slice(0,MON_MAX)){if(!r||typeof r!='object')continue;
+const t=String(r.t||'').slice(0,60);
+if(r.k=='v'){const name=String(r.name||'').slice(0,40);if(!name)continue;const mn=Number.isFinite(r.min)?clamp(r.min,-1e9,1e9):0,mx=Number.isFinite(r.max)?clamp(r.max,-1e9,1e9):100;out.push({k:'v',name,t,mode:r.mode=='s'?'s':'n',min:mn<mx?mn:0,max:mn<mx?mx:100})}
+else if(r.k=='r'&&typeof r.op=='string'&&monOk(r.op)){const a2={};if(r.a&&typeof r.a=='object')for(const k of Object.keys(BK[r.op].inp))if(typeof r.a[k]=='string'||typeof r.a[k]=='number')a2[k]=typeof r.a[k]=='string'?r.a[k].slice(0,80):r.a[k];out.push({k:'r',op:r.op,a:a2,t})}}
+return out}
+const monFind=m=>{const key=monKey(m);return(SC().mons||[]).find(x=>monKey(x)==key)};
+function monToggle(m,on){const s=SC(),L=s.mons||(s.mons=[]),key=monKey(m),i=L.findIndex(x=>monKey(x)==key);
+if(on&&i<0){if(L.length>=MON_MAX){toast('ステージに出せる表示は'+MON_MAX+'個までです');return false}L.push(m)}else if(!on&&i>=0)L.splice(i,1);touch();redraw();return true}
+/* 実行中はそのオブジェクトの実体(T)、編集中は今のオブジェクトの値から作った仮の実体で値を読む */
+function monTarget(m){const s=SC(),name=m.t,o=name?s.objs.find(x=>x.name===name):null,T=RT&&name?RT.list.find(t=>!t.isClone&&t.name===name):null;return{o,T}}
+function monPseudo(o){return{id:'mon',name:o.name,src:o,stage:!!o.stage,isClone:false,x:o.x,y:o.y,size:o.size,dir:o.dir,rot:o.rot,vis:o.vis,ghost:o.ghost,c:o.c,vars:o.vars||{},lists:o.lists||{},stx:100,sty:100,volume:100,sc:[],hats:{},dead:false}}
+function monValue(m){const s=SC();
+if(m.k=='v'){const{o,T}=monTarget(m);if(m.t){const V=T?T.vars:o&&o.vars;return monHas(V,m.name)?V[m.name]:undefined}const G=RT?RT.g:s.gvars;return monHas(G,m.name)?G[m.name]:undefined}
+const d=BK[m.op];if(!d)return undefined;let{o,T}=monTarget(m);
+if(m.t&&!o)return undefined;
+if(!T){const oo=o||OBJ()||s.objs[0];T=RT&&RT.list[0]&&!o?RT.list.find(t=>!t.isClone)||RT.list[0]:oo?monPseudo(oo):monPseudo({name:'',x:0,y:0,size:100,dir:90,vis:true,ghost:0,c:null})}
+try{const v=d.fn(T,m.a||{},{});return v===undefined?'':v}catch(e){return''}}
+const monColor=m=>m.k=='v'?'#ff8c1a':((CATS.find(c=>c.id==BK[m.op].cat)||{}).c||'#855cd6');
+function monLabel(m){if(m.k=='v')return(m.t?m.t+': ':'')+m.name;const d=BK[m.op];let t='';
+for(const p of d.parts){if(p.t){t+=p.t;continue}const v=(m.a||{})[p.i],sp=d.inp[p.i];let lab=String(v==null?'':v);try{const f=sp&&menuDefs[sp[1]];const it=f&&f(OBJ()).find(z=>String(z[0])===lab);if(it)lab=String(it[1]).replace(/\(.*\)$/,'')}catch(e){}t+=lab}
+return(monBound(m.op)&&m.t?m.t+': ':'')+t}
+const monInt=m=>Number.isInteger(m.min)&&Number.isInteger(m.max);
+const monShow=(m,v)=>{if(m.k=='r'&&typeof v=='number'&&Number.isFinite(v))v=Math.round(v*1000)/1000;return toStr(v)};
+function monEntries(){const s=SC(),out=[],seen=new Set(),hid=RT&&RT.mh;
+for(const m of(s.mons||[])){const v=monValue(m);if(v===undefined)continue;if(m.k=='v'&&hid&&hid.has(monId(m)))continue;seen.add(monId(m));out.push({m,v,col:monColor(m),label:monLabel(m),pers:true})}
+if(RT)for(const k in RT.mon){const r=RT.mon[k],id='v|'+(r.T?r.T.name:'')+'|'+r.name;if(seen.has(id))continue;const v=r.T?r.T.vars[r.name]:RT.g[r.name];out.push({m:{k:'v',name:r.name,t:r.T?r.T.name:'',mode:'n'},v:v===undefined?0:v,col:'#ff8c1a',label:(r.T?r.T.name+': ':'')+r.name,pers:false})}
+return out}
+const MC=document.createElement('canvas').getContext('2d');let MONL=[];
+function monLayout(x){const L=[];x.save();x.font='bold 11px system-ui,sans-serif';let cx=5,cy=5,colW=0;
+for(const e of monEntries()){const sl=e.m.k=='v'&&e.m.mode=='s',val=monShow(e.m,e.v),w1=x.measureText(e.label).width+10,w2=Math.max(30,x.measureText(val).width+10);let w=w1+w2+4,h=19;if(sl){w=Math.max(w,124);h=36}
+if(cy+h>356&&cy>5){cx+=colW+8;cy=5;colW=0}
+L.push({e,x:cx,y:cy,w,h,w1,w2,sl,val});cy+=h+3;colW=Math.max(colW,w)}
+x.restore();return L}
+const rrect=(x,a,b,w,h,r)=>{x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h)};
+H.drawMon=x=>{const L=monLayout(x);MONL=L;
+for(const q of L){const{e}=q;x.save();x.font='bold 11px system-ui,sans-serif';x.textBaseline='middle';
+x.fillStyle='#e6f0ff';x.strokeStyle='#c9d0d9';x.lineWidth=1;rrect(x,q.x,q.y,q.w,q.h,4);x.fill();x.stroke();
+x.fillStyle='#575e75';x.textAlign='left';x.fillText(e.label,q.x+5,q.y+10);
+const bx=q.sl?q.x+q.w-q.w2-2:q.x+q.w1+2;x.fillStyle=e.col;rrect(x,bx,q.y+2,q.w2,15,3);x.fill();x.fillStyle='#fff';x.textAlign='center';x.fillText(q.val,bx+q.w2/2,q.y+10);
+if(q.sl){const m=e.m,sx=q.x+8,sw=q.w-16,sy=q.y+27,n=toNum(e.v),t=m.max>m.min?clamp((n-m.min)/(m.max-m.min),0,1):0;
+x.fillStyle='#c9d0d9';rrect(x,sx,sy-2,sw,4,2);x.fill();x.fillStyle=e.col;rrect(x,sx,sy-2,Math.max(0,sw*t),4,2);x.fill();
+x.beginPath();x.arc(sx+sw*t,sy,5.5,0,7);x.fillStyle=e.col;x.fill();x.lineWidth=1.5;x.strokeStyle='#fff';x.stroke()}
+x.restore()}};
+/* ----- スライダーの操作(ステージ上でつまみをドラッグ) ----- */
+let MD=null,MW=null;
+function monSetVar(m,val){const s=SC();if(m.t){const{o,T}=monTarget(m),V=T?T.vars:o&&o.vars;if(V&&monHas(V,m.name))V[m.name]=val}else{const G=RT?RT.g:s.gvars;if(G&&monHas(G,m.name))G[m.name]=val}}
+function monDrag(X){if(!MD)return;const{q}=MD,m=q.e.m,t=clamp((X-(q.x+8))/(q.w-16),0,1);let v=m.min+t*(m.max-m.min);v=(monInt(m)?Math.round(v):Math.round(v*100)/100)||0;monSetVar(m,v);redraw()}
+function monHit(X,Y){for(const q of monLayout(MC))if(X>=q.x&&X<=q.x+q.w&&Y>=q.y&&Y<=q.y+q.h)return q;return null}
+H.monDown=(e,X,Y)=>{for(const q of monLayout(MC)){if(!q.sl)continue;if(X>=q.x&&X<=q.x+q.w&&Y>=q.y+18&&Y<=q.y+q.h+2){MD={q,id:e.pointerId};try{R.cv.setPointerCapture(e.pointerId)}catch(_){}monDrag(X);e.preventDefault();return true}}return false};
+function monMenu(m,x,y){const L=[];
+if(m.k=='v'){if(m.mode=='s'){L.push(['標準表示にする',()=>{m.mode='n';touch();redraw()}]);L.push(['スライダーの範囲…',()=>monRange(m)])}else L.push(['スライダー表示にする',()=>{m.mode='s';touch();redraw()}])}
+L.push(['ステージに表示しない',()=>{monToggle(m,false);renderPal()},'danger']);menuAt(x,y,L)}
+async function monRange(m){const r=await askText('スライダーの範囲(最小値,最大値)',m.min+','+m.max,'決定');if(r==null||r==='')return;const p=String(r).split(/[,、\s]+/).map(Number).filter(Number.isFinite);if(p.length<2||!(p[0]<p[1])){toast('「最小値,最大値」の形で、最小値が小さくなるように入力してください(例: 0,100)');return}m.min=clamp(p[0],-1e9,1e9);m.max=clamp(p[1],-1e9,1e9);touch();redraw()}
+H.monWire=cv=>{if(MW===cv)return;MW=cv;
+cv.addEventListener('pointermove',e=>{if(MD&&MD.id===e.pointerId)monDrag(stagePt(e)[0])});
+const end=e=>{if(!MD||MD.id!==e.pointerId)return;MD=null;if(!RT)touch()};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+cv.addEventListener('contextmenu',e=>{const[X,Y]=stagePt(e),q=monHit(X,Y);if(!q||!q.e.pers)return;e.preventDefault();monMenu(q.e.m,e.clientX,e.clientY)})};
+/* ----- パレット: 左のチェックボックス ----- */
+function monCheck(spec){const cb=el('input','mon-cb');cb.type='checkbox';cb.title='ステージに表示する';cb.setAttribute('aria-label','ステージに表示する');
+const o=OBJ();if(spec.t===''&&spec.k=='r'&&monBound(spec.op)&&!o){cb.disabled=true}
+cb.checked=!!monFind(spec);
+cb.onchange=()=>{const m=monFind(spec)||Object.assign(spec,spec.k=='v'?{mode:'n',min:0,max:100}:{});if(!monToggle(m,cb.checked))cb.checked=false};return cb}
+function monRow(op,b,sc){const row=el('div','mrow'),o=OBJ();
+const spec={k:'r',op,a:{...b.in},t:monBound(op)&&o?o.name:''};
+if((monBound(op)&&!o)||Object.keys(BK[op].inp).some(k=>b.in[k]===undefined||b.in[k]==='')){const cb=monCheck(spec);cb.disabled=true;cb.title='表示できる項目がありません';row.append(cb,sc);return row}
+row.append(monCheck(spec),sc);return row}
+function monVarMenu(n,loc,o){const m=monFind({k:'v',name:n,t:loc&&o?o.name:''}),spec={k:'v',name:n,t:loc&&o?o.name:'',mode:'n',min:0,max:100},L=[];
+const ensure=()=>{let x=monFind(spec);if(!x){x=spec;if(!monToggle(x,true))return null}return x};
+if(m&&m.mode=='s'){L.push(['標準表示にする',()=>{m.mode='n';touch();redraw();renderPal()}]);L.push(['スライダーの範囲…',()=>monRange(m)])}
+else L.push(['スライダー表示にする',()=>{const x=ensure();if(x){x.mode='s';touch();redraw();renderPal()}}]);return L}
+Object.assign(H,{monOk,monRow,monCheck,monVarMenu,monEntries,monValue,monLayout:()=>monLayout(MC)});
 
 /* ---------- 起動 ---------- */
 window.PaintAudio.installRuntime(SCN);

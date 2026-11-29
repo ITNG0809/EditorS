@@ -212,6 +212,7 @@
             <span class="se-status" role="status" aria-live="polite"></span>
             ${button("cancel", "処理をキャンセル", "")}
             ${button("save-project", "音を含めてプロジェクト保存", "save")}
+            ${button("save-slots", "サイトに保存・読み込み", "save")}
           </footer>
         </main>
       </div>`;
@@ -1344,6 +1345,7 @@
         );
     },
     "save-project": () => dl(new Blob([ser()], { type: "application/json" }), "project.costume"),
+    "save-slots": () => global.EditorSlots?.open(),
     "delete-sound": async () => {
       if (!state.record || state.busy) return;
       const r = state.record;

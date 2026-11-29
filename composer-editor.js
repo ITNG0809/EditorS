@@ -246,6 +246,7 @@
     ready,
     scenes,
     renderScene,
+    call,
     on(type, fn) {
       (listeners[type] ||= []).push(fn);
     },

@@ -4148,6 +4148,9 @@ const RPC={
   // 変換中は1秒ごとに「動いています」と親へ知らせる(長い曲でも、止まったと誤判定されて途中で打ち切られないように)
   render:async(a,m)=>{const t0=Date.now(),hb=setInterval(()=>post('rpc-progress',{id:m.id,sec:Math.round((Date.now()-t0)/1000)}),1000);
     try{const r=await render(a.id,a.sr);return{value:r,transfer:r.pcm.channels.map(c=>c.buffer)}}finally{clearInterval(hb)}},
+  // サイト内の保存スペース用: 作曲エディターの曲(全シーン)を文字にして渡す / 文字から復元する
+  saveText:()=>window.__SC.saveText(),
+  loadText:async a=>{await waitBoot();const o=JSON.parse(a.text);pushUndo();bgmProjectHandle=null;restore(window.__SC.fromFile(o));try{await loadAudioFiles()}catch(_){}try{await libEnsureForProject()}catch(_){}return true},
   ping:()=>true};
 addEventListener('message',async e=>{
   if(e.source!==window.parent||window.parent===window)return;

@@ -1656,7 +1656,7 @@ const lab={undo:'戻す',redo:'進む',tp:'パネル',pvw:'確認',flt:'補正',
 M.innerHTML='<b class="mt">コスチュームエディター</b>';const menus=[],closeM=()=>menus.forEach(([b,p])=>{p.hidden=true;b.classList.remove('on');b.setAttribute('aria-expanded','false')});
 function addMenu(id,label,build){const w=document.createElement('span');w.className='mw';const b=document.createElement('button');b.className='mbtn';b.id=id;b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.textContent=label+' ▾';const p=document.createElement('div');p.className='mpop';p.id=id+'_p';p.hidden=true;p.setAttribute('role','menu');w.append(b,p);M.append(w);build(p);
 b.onclick=e=>{e.stopPropagation();const open=p.hidden;closeM();if(open){p.hidden=false;b.classList.add('on');b.setAttribute('aria-expanded','true')}};p.addEventListener('click',e=>{if(e.target.closest('button.mi'))closeM()});menus.push([b,p])}
-const FM=[[['sv','プロジェクトを保存(JSON)'],['ld','プロジェクトを読み込む'],['bk','自動バックアップを復元']],[['impb','画像を読み込む(原寸)'],['svi','SVGを図形として読み込む'],['s3i','.sprite3 / .sb3を読み込む(Scratch)']],[['s3o','現在のスプライトを.sprite3で書き出す(Scratch)'],['sb3o','全体を.sb3で書き出す(Scratch)']]];
+const FM=[[['sv','プロジェクトを保存(JSON)'],['ld','プロジェクトを読み込む'],['slots','サイトに保存・読み込み(3か所)'],['bk','自動バックアップを復元']],[['impb','画像を読み込む(原寸)'],['svi','SVGを図形として読み込む'],['s3i','.sprite3 / .sb3を読み込む(Scratch)']],[['s3o','現在のスプライトを.sprite3で書き出す(Scratch)'],['sb3o','全体を.sb3で書き出す(Scratch)']]];
 addMenu('m_file','ファイル',p=>{FM.forEach((grp,k)=>{if(k)p.append(document.createElement('hr'));grp.forEach(([i,l])=>{const e=$('#'+i);e.classList.add('mi');e.dataset.l=l;p.append(e);const n=e.nextElementSibling;if(n&&n.tagName=='INPUT'&&n.type=='file')p.append(n)})})});
 const SW=[['#ffffff','白'],['#f0f0f0','明るい灰色'],['#bdbdbd','灰色'],['#424242','濃い灰色'],['#000000','黒'],['#fff4c2','クリーム'],['#cfe8ff','空色'],['#d4f5d4','うす緑'],['#ffd6e7','ピンク']];
 addMenu('m_view','表示',p=>{p.innerHTML='<div class="mh">編集画面の背景色(書き出しには影響しません)</div><div class="sws" id="sws"></div><label class="mrow">自由な色<input type="color" id="bgc" aria-label="背景色を選ぶ"></label><label class="mrow"><input type="checkbox" id="bgk">市松模様で透明部分を示す</label><button class="mi" id="bgr" style="padding:0 10px"><small>背景を初期状態(白+市松模様)に戻す</small></button>';
@@ -1991,4 +1991,310 @@ n.addEventListener('input',()=>{if(n.value==='')return;opacity(n.value,false)});
 BL.wire=wire;
 BL.api={add,dup,del,rename,move,moveTo,toggle,pick,opacity,mergeDown,mergeVisible,flatten,split,useLayers};/* 動作確認(テスト)用 */
 if(document.readyState!='loading')wire();else document.addEventListener('DOMContentLoaded',wire);
+})();
+
+/* ======================================================================
+   サイト内の保存スペース(3つ)
+   好きなタイミングで、今のプロジェクトを「このサイト(ブラウザの保存領域 IndexedDB)」へ保存・読み込みする。
+   ・保存する中身は、ファイル>「プロジェクトを保存(JSON)」と同じ(コスチューム・音・アニメーションのシーン)。作曲エディターを開いていれば曲も一緒に保存
+   ・スペースは3つ。空きに保存 / 使用中は確認してから上書き / 読み込み(今の内容は置き換わる) / 削除
+   ・ブラウザのデータ(サイトデータ)を消したり、別のブラウザ・端末に移ったりすると消えるので、大事なものは「JSONで保存」も併用する
+   ・開き方: EditorSlots.open()（ファイルメニュー「サイトに保存・読み込み」、音エディターの下のボタン）
+   ====================================================================== */
+(function () {
+  "use strict";
+  const N = 3,
+    DBN = "editors_slots",
+    STN = "slots";
+  let dbp = null;
+  const db = () =>
+    dbp ||
+    (dbp = new Promise((res, rej) => {
+      if (!window.indexedDB) return rej(Error("このブラウザでは、サイト内の保存領域を使えません"));
+      const r = indexedDB.open(DBN, 1);
+      r.onupgradeneeded = () => {
+        if (!r.result.objectStoreNames.contains(STN)) r.result.createObjectStore(STN);
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error || Error("保存領域を開けませんでした"));
+      r.onblocked = () => rej(Error("保存領域が別のタブで使われています。ほかのタブを閉じてからお試しください"));
+    }).catch((e) => {
+      dbp = null;
+      throw e;
+    }));
+  const run = (mode, fn) =>
+    db().then(
+      (d) =>
+        new Promise((res, rej) => {
+          const t = d.transaction(STN, mode);
+          let out;
+          fn(t.objectStore(STN), (v) => (out = v));
+          t.oncomplete = () => res(out);
+          t.onerror = (ev) => rej((ev && ev.target && ev.target.error) || t.error || Error("保存に失敗しました"));
+          t.onabort = () => rej(t.error || Error("保存に失敗しました"));
+        }),
+    );
+  const readMetas = () =>
+    run("readonly", (s, set) => {
+      const a = [];
+      for (let i = 0; i < N; i++) {
+        const q = s.get("m" + i);
+        q.onsuccess = () => {
+          a[i] = q.result || null;
+          if (i === N - 1) set(a);
+        };
+      }
+    });
+  const readSlot = (i) =>
+    run("readonly", (s, set) => {
+      const a = s.get("d" + i),
+        b = s.get("s" + i);
+      b.onsuccess = () => set({ text: a.result, songs: b.result || null });
+    });
+  const writeSlot = (i, meta, text, songs) =>
+    run("readwrite", (s) => {
+      s.put(meta, "m" + i);
+      s.put(text, "d" + i);
+      s.put(songs, "s" + i);
+    });
+  const clearSlot = (i) =>
+    run("readwrite", (s) => {
+      s.delete("m" + i);
+      s.delete("d" + i);
+      s.delete("s" + i);
+    });
+  const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const fmtDate = (t) => {
+    try {
+      return new Date(t).toLocaleString("ja-JP", { dateStyle: "medium", timeStyle: "short" });
+    } catch (_) {
+      return String(t);
+    }
+  };
+  const errMsg = (e) =>
+    e && (e.name === "QuotaExceededError" || /quota/i.test(e.message || ""))
+      ? "保存できる容量が足りません。ほかのスペースを削除するか、JSONで保存してください"
+      : (e && e.message) || String(e);
+  const composer = () => {
+    const c = window.PaintComposer;
+    return c && c.call && c.state && c.state.loaded ? c : null;
+  };
+
+  let ov = null,
+    box = null,
+    metas = [null, null, null],
+    busy = false,
+    note = "",
+    noteErr = false,
+    prevFocus = null;
+  const css = document.createElement("style");
+  css.textContent = `
+#slots-ov{position:fixed;inset:0;z-index:100000;background:rgba(20,24,40,.5);display:flex;align-items:center;justify-content:center;padding:12px;touch-action:manipulation}
+#slots-ov .sl-box{background:#fff;color:#2b2f45;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);width:min(560px,100%);max-height:100%;overflow:auto;padding:16px 18px;font:14px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+#slots-ov h2{margin:0 0 4px;font-size:17px}
+#slots-ov .sl-sub{margin:0 0 12px;font-size:12px;color:#6a6f87;line-height:1.5}
+#slots-ov .sl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid #d9dcea;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#f7f8fd}
+#slots-ov .sl-row.used{background:#fff;border-color:#b9a3e8}
+#slots-ov .sl-no{font-weight:700;color:#855cd6;min-width:3.2em}
+#slots-ov .sl-info{flex:1;min-width:150px}
+#slots-ov .sl-name{font-weight:600;word-break:break-all}
+#slots-ov .sl-meta{font-size:12px;color:#6a6f87}
+#slots-ov .sl-btns{display:flex;gap:6px;flex-wrap:wrap}
+#slots-ov button{min-height:38px;min-width:64px;padding:0 12px;border:1px solid #b9a3e8;border-radius:8px;background:#fff;color:#4b3a8c;font:600 13px inherit;font-family:inherit;cursor:pointer}
+#slots-ov button.pri{background:#855cd6;border-color:#855cd6;color:#fff}
+#slots-ov button.dng{color:#b3324f;border-color:#e3a5b4}
+#slots-ov button:disabled{opacity:.45;cursor:default}
+#slots-ov .sl-note{min-height:1.5em;margin:6px 0 10px;font-size:13px;color:#2f7a3b}
+#slots-ov .sl-note.err{color:#bd3c60}
+#slots-ov .sl-foot{display:flex;justify-content:flex-end}`;
+  document.head.append(css);
+
+  async function refresh() {
+    try {
+      metas = await readMetas();
+    } catch (e) {
+      metas = [null, null, null];
+      note = "保存領域を読み込めませんでした: " + errMsg(e);
+      noteErr = true;
+    }
+    render();
+  }
+  function render() {
+    if (!box) return;
+    box.replaceChildren();
+    const h = document.createElement("h2");
+    h.textContent = "サイトに保存・読み込み";
+    const sub = document.createElement("p");
+    sub.className = "sl-sub";
+    sub.textContent =
+      "今のプロジェクト（コスチューム・音・アニメーションのシーン。作曲エディターを開いていれば曲も）を、このサイトの中に3か所まで保存できます。ブラウザのサイトデータを消すと一緒に消えるので、大事なものはJSONでも保存してください。";
+    box.append(h, sub);
+    for (let i = 0; i < N; i++) {
+      const m = metas[i],
+        row = document.createElement("div");
+      row.className = "sl-row" + (m ? " used" : "");
+      const no = document.createElement("span");
+      no.className = "sl-no";
+      no.textContent = "スペース" + (i + 1);
+      const info = document.createElement("div");
+      info.className = "sl-info";
+      const nm = document.createElement("div");
+      nm.className = "sl-name";
+      nm.textContent = m ? m.name : "（空き）";
+      const mt = document.createElement("div");
+      mt.className = "sl-meta";
+      mt.textContent = m ? fmtDate(m.at) + " ・ " + fmtSize(m.size) + (m.songs ? " ・ 曲あり" : "") : "まだ何も保存されていません";
+      info.append(nm, mt);
+      const bt = document.createElement("div");
+      bt.className = "sl-btns";
+      const mk = (label, cls, fn, off) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        if (cls) b.className = cls;
+        b.disabled = busy || !!off;
+        b.onclick = fn;
+        bt.append(b);
+      };
+      mk("保存", "pri", () => save(i));
+      mk("読み込む", "", () => loadSlot(i), !m);
+      mk("削除", "dng", () => del(i), !m);
+      row.append(no, info, bt);
+      box.append(row);
+    }
+    const nt = document.createElement("div");
+    nt.className = "sl-note" + (noteErr ? " err" : "");
+    nt.setAttribute("role", "status");
+    nt.setAttribute("aria-live", "polite");
+    nt.textContent = note;
+    const ft = document.createElement("div");
+    ft.className = "sl-foot";
+    const cl = document.createElement("button");
+    cl.type = "button";
+    cl.textContent = "閉じる";
+    cl.onclick = close;
+    ft.append(cl);
+    box.append(nt, ft);
+  }
+  const say = (t, err) => {
+    note = t || "";
+    noteErr = !!err;
+    render();
+  };
+  async function save(i) {
+    if (busy) return;
+    const old = metas[i];
+    if (old && !(await uiConfirm("スペース" + (i + 1) + "「" + old.name + "」を、今の内容で上書き保存しますか？\n前の内容は消えます。", "上書きする"))) return;
+    let name = prompt("保存の名前", old ? old.name : "保存" + (i + 1));
+    if (name === null) return;
+    name = name.trim().slice(0, 40) || "保存" + (i + 1);
+    busy = true;
+    say("保存中…（音や画像が多いと少し時間がかかります）");
+    try {
+      await new Promise((r) => setTimeout(r, 30)); // 「保存中」の表示を先に出す
+      const text = window.ser();
+      let songs = null,
+        songNote = "";
+      const cp = composer();
+      if (cp) {
+        try {
+          songs = await cp.call("saveText", {}, 20000);
+        } catch (e) {
+          songNote = "（作曲エディターの曲は保存できませんでした）";
+        }
+      }
+      const size = text.length + (songs ? songs.length : 0);
+      await writeSlot(i, { name, at: Date.now(), size, songs: !!songs }, text, songs);
+      try {
+        navigator.storage && navigator.storage.persist && navigator.storage.persist();
+      } catch (_) {}
+      busy = false;
+      metas = await readMetas();
+      say("スペース" + (i + 1) + "に「" + name + "」を保存しました（" + fmtSize(size) + "）。" + songNote);
+    } catch (e) {
+      busy = false;
+      say("保存できませんでした: " + errMsg(e), true);
+    }
+  }
+  async function loadSlot(i) {
+    if (busy || !metas[i]) return;
+    if (!(await uiConfirm("スペース" + (i + 1) + "「" + metas[i].name + "」を読み込みますか？\n今の内容は置き換わります（先にほかのスペースかJSONへ保存しておくと安心です）。", "読み込む"))) return;
+    busy = true;
+    say("読み込み中…");
+    let rec;
+    try {
+      rec = await readSlot(i);
+      if (typeof rec.text !== "string" || !rec.text) throw Error("保存データが見つかりません");
+    } catch (e) {
+      busy = false;
+      say("読み込めませんでした: " + errMsg(e), true);
+      return;
+    }
+    busy = false;
+    close();
+    try {
+      if (window.PaintNav && PaintNav.go) PaintNav.go("costume"); // ほかの画面が古いデータを持ったままにならないよう、コスチューム画面へ戻してから読み込む
+    } catch (_) {}
+    await load(rec.text);
+    if (rec.songs) {
+      try {
+        const cp = window.PaintComposer;
+        if (!cp || !cp.call) throw Error("作曲エディターを使えません");
+        await cp.call("loadText", { text: rec.songs }, 60000);
+      } catch (e) {
+        alert("プロジェクトは読み込みましたが、作曲エディターの曲は読み込めませんでした: " + e.message);
+      }
+    }
+  }
+  async function del(i) {
+    if (busy || !metas[i]) return;
+    if (!(await uiConfirm("スペース" + (i + 1) + "「" + metas[i].name + "」を削除しますか？\n元に戻せません。", "削除する"))) return;
+    try {
+      await clearSlot(i);
+      metas = await readMetas();
+      say("スペース" + (i + 1) + "を削除しました。");
+    } catch (e) {
+      say("削除できませんでした: " + errMsg(e), true);
+    }
+  }
+  function close() {
+    if (!ov) return;
+    ov.remove();
+    ov = box = null;
+    try {
+      prevFocus && prevFocus.isConnected && prevFocus.focus();
+    } catch (_) {}
+  }
+  function open() {
+    if (ov) return;
+    prevFocus = document.activeElement;
+    ov = document.createElement("div");
+    ov.id = "slots-ov";
+    box = document.createElement("div");
+    box.className = "sl-box";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", "サイトに保存・読み込み");
+    ov.append(box);
+    for (const t of ["keydown", "keyup"])
+      ov.addEventListener(t, (e) => {
+        e.stopPropagation();
+        if (t === "keydown" && e.key === "Escape" && !busy) close();
+      });
+    ov.addEventListener("pointerdown", (e) => {
+      if (e.target === ov && !busy) close();
+    });
+    document.body.append(ov);
+    note = "";
+    noteErr = false;
+    render();
+    refresh().then(() => box && box.querySelector("button")?.focus());
+  }
+  window.EditorSlots = { open, close };
+  const hook = () => {
+    const b = document.getElementById("slots");
+    if (b) b.onclick = open;
+  };
+  if (document.readyState !== "loading") hook();
+  else document.addEventListener("DOMContentLoaded", hook);
 })();

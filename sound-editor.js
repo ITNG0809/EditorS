@@ -1009,6 +1009,19 @@
     if (!state.open || state.busy || state.record?.meta !== meta || !meta.song) return;
     if (songStale(meta) && !meta.song.edited) syncSong(meta, state.owner, { auto: true }).catch(() => {});
   }
+  // 曲を音に変換している間の表示（経過秒数。軽くするために音質を下げたときはそれも知らせる）
+  const songProgress = (m) =>
+    status(
+      m.retry
+        ? "うまく変換できなかったため、軽くして作り直しています…"
+        : `曲を音に変換中… ${m.sec}秒経過${m.sr < 44100 ? `（軽くするため ${m.sr}Hz で変換）` : ""}（長い曲は少し時間がかかります）`,
+    );
+  const songNote = (info) => {
+    const notes = [];
+    if (info.sr && info.sr < 44100) notes.push(`長い曲のため ${info.sr}Hz で変換しました`);
+    if (info.warn) notes.push(info.warn);
+    return notes.length ? " " + notes.join("。") + "。" : "";
+  };
   async function syncSong(meta, owner = state.owner, { auto = false } = {}) {
     if (state.busy) throw Error("音エディターが処理中です。終わってからもう一度お試しください");
     if (!meta.song) throw Error("曲の音ではありません");
@@ -1019,7 +1032,7 @@
     renderList();
     status(auto ? "曲が変更されていたため、最新の曲に更新しています…" : "曲を音に変換中…（長い曲は少し時間がかかります）");
     try {
-      const info = await global.PaintComposer.renderScene(meta.song.id);
+      const info = await global.PaintComposer.renderScene(meta.song.id, { onProgress: songProgress });
       if (generation !== state.generation || !state.open) return false;
       audio.validate(info.pcm);
       const r = await recordFor(owner, meta);
@@ -1036,8 +1049,8 @@
       select(0, frames(info.pcm));
       status(
         auto
-          ? `曲「${info.name}」の最新の状態に更新しました。`
-          : `曲「${info.name}」から音を作り直しました（元に戻す操作が使えます）。`,
+          ? `曲「${info.name}」の最新の状態に更新しました。` + songNote(info)
+          : `曲「${info.name}」から音を作り直しました（元に戻す操作が使えます）。` + songNote(info),
       );
       return true;
     } catch (error) {
@@ -1079,7 +1092,7 @@
     renderList();
     status("曲を音に変換中…（長い曲は少し時間がかかります）");
     try {
-      const info = await global.PaintComposer.renderScene(sceneId);
+      const info = await global.PaintComposer.renderScene(sceneId, { onProgress: songProgress });
       if (generation !== state.generation || !state.open) return null;
       audio.validate(info.pcm);
       const target = state.owner === owner ? owner : state.owner,
@@ -1101,7 +1114,7 @@
       }
       state.record = r;
       ownerOptions();
-      status(`曲「${info.name}」を音「${name}」として追加しました。波形の編集は他の音と同じようにできます。`);
+      status(`曲「${info.name}」を音「${name}」として追加しました。波形の編集は他の音と同じようにできます。` + songNote(info));
       return meta;
     } catch (error) {
       if (generation === state.generation) status("曲を音にできませんでした: " + error.message, true);

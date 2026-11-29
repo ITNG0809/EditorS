@@ -145,6 +145,7 @@
     }
     return promise;
   }
+  const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
   function encode(pcm) {
     validate(pcm);
     const channels = pcm.channels.length,
@@ -167,6 +168,21 @@
     v.setUint16(34, 16, true);
     text(36, "data");
     v.setUint32(40, bytes.length - 44, true);
+    if (LITTLE_ENDIAN) {
+      // 長い音でも速いように、型付き配列へ直接書き込む（結果は下の従来方式と同じ）
+      const out = new Int16Array(bytes.buffer, 44, length * channels);
+      for (let c = 0; c < channels; c++) {
+        const ch = pcm.channels[c];
+        for (let i = 0, p = c; i < length; i++, p += channels) {
+          let x = ch[i];
+          if (x - x !== 0) x = 0;
+          else if (x > 1) x = 1;
+          else if (x < -1) x = -1;
+          out[p] = Math.round(x * (x < 0 ? 32768 : 32767));
+        }
+      }
+      return bytes;
+    }
     for (let i = 0, p = 44; i < length; i++)
       for (const channel of pcm.channels) {
         const value = Math.max(-1, Math.min(1, Number.isFinite(channel[i]) ? channel[i] : 0));

@@ -22,14 +22,26 @@
   let rpcSeq = 0,
     loadWaiters = [];
   const listeners = { close: [] };
-  const rpc = (method, args, ms = 30000) =>
+  // ms: 「何の連絡もない」状態がこれだけ続いたら失敗にする（変換中は枠から1秒ごとに連絡が来るので、その都度リセット）
+  // maxMs: 連絡が来ていても、これを超えたら失敗にする（動かなくなったままの待ちぼうけを防ぐ）
+  const rpc = (method, args, ms = 30000, onProgress, maxMs = 0) =>
     new Promise((resolve, reject) => {
       const id = ++rpcSeq;
-      const timer = setTimeout(() => {
+      const w = { resolve, reject, timer: 0, maxTimer: 0, onProgress };
+      const fail = (msg) => {
         rpcWait.delete(id);
-        reject(Error("作曲エディターから返事がありません。もう一度お試しください"));
-      }, ms);
-      rpcWait.set(id, { resolve, reject, timer });
+        clearTimeout(w.timer);
+        clearTimeout(w.maxTimer);
+        // 枠はまだ変換を続けているかもしれないので、こちらから重ねて変換し直さない（fatal）
+        reject(Object.assign(Error(msg), { fatal: true }));
+      };
+      w.arm = () => {
+        clearTimeout(w.timer);
+        w.timer = setTimeout(() => fail("作曲エディターから返事がありません。もう一度お試しください"), ms);
+      };
+      w.arm();
+      if (maxMs) w.maxTimer = setTimeout(() => fail("曲の変換に時間がかかりすぎました"), maxMs);
+      rpcWait.set(id, w);
       post("rpc", { id, method, args });
     });
   // 画面を出さずに、枠だけ読み込んで使えるようにする（音エディターから曲を取り込むときなど）
@@ -52,9 +64,29 @@
       });
     });
   }
-  async function call(method, args, ms) {
-    await ready();
-    return rpc(method, args, ms);
+  // 画面を離れている間も、変換中は枠を「見えないだけ」で残す（display:none だと、ブラウザによっては処理が極端に遅くなったり止まったりするため）
+  let pending = 0;
+  const parkRoot = () => {
+    if (state.open || !root) return;
+    if (pending > 0) {
+      root.hidden = false;
+      root.classList.add("cp-bg");
+    } else {
+      root.classList.remove("cp-bg");
+      root.hidden = true;
+    }
+  };
+  async function call(method, args, ms, onProgress, maxMs) {
+    build();
+    pending++;
+    parkRoot();
+    try {
+      await ready();
+      return await rpc(method, args, ms, onProgress, maxMs);
+    } finally {
+      pending--;
+      parkRoot();
+    }
   }
   window.addEventListener("message", (e) => {
     if (!frame || e.source !== frame.contentWindow) return;
@@ -65,7 +97,15 @@
       if (!w) return;
       rpcWait.delete(m.id);
       clearTimeout(w.timer);
-      m.ok ? w.resolve(m.value) : w.reject(Error(m.error || "作曲エディターでエラーが起きました"));
+      clearTimeout(w.maxTimer);
+      m.ok ? w.resolve(m.value) : w.reject(Object.assign(Error(m.error || "作曲エディターでエラーが起きました"), { fatal: !!m.fatal }));
+    } else if (m.type === "rpc-progress") {
+      const w = rpcWait.get(m.id);
+      if (!w) return;
+      w.arm();
+      try {
+        w.onProgress?.(m);
+      } catch (_) {}
     } else if (m.type === "send-song") {
       // 作曲エディターの「音エディターへ」: 曲を音にして音エディターで開く
       const SE = global.PaintSoundEditor;
@@ -123,6 +163,7 @@
       global.PaintAudio?.stop();
     } catch (_) {}
     state.open = true;
+    root.classList.remove("cp-bg");
     root.hidden = false;
     if (!frame.getAttribute("src")) {
       note.hidden = false;
@@ -146,7 +187,7 @@
     if (!state.open) return;
     post("hide");
     state.open = false;
-    root.hidden = true;
+    parkRoot();
     for (const f of listeners.close) {
       try {
         f();
@@ -156,7 +197,36 @@
   // 作曲エディターにあるシーン(曲)の一覧: [{ id, name, sig, bpm, bars, cur }]
   const scenes = () => call("list", {}, 15000);
   // 曲を音(PCM)にして返す: { id, name, sig, th, pcm: { sampleRate, channels } }
-  const renderScene = (id) => call("render", { id, sr: 44100 }, 180000);
+  // 長い曲ほど軽く作る: 曲の長さで最初の音質（サンプルレート）を決め、失敗したら一段ずつ軽くして必ず最後までやり直す
+  //   opts.onProgress({ sec, sr, attempt }) … 変換中の経過（秒）を知らせる
+  async function renderScene(id, opts = {}) {
+    let secs = 0;
+    try {
+      const sc = (await scenes()).find((s) => s.id === id);
+      if (sc && sc.bpm > 0) secs = ((sc.bars * 4) * 60) / sc.bpm;
+    } catch (_) {}
+    const ladder = secs > 300 ? [22050] : secs > 120 ? [32000, 22050] : [44100, 32000, 22050];
+    let lastErr;
+    for (let i = 0; i < ladder.length; i++) {
+      const sr = ladder[i];
+      try {
+        const r = await call(
+          "render",
+          { id, sr },
+          90000,
+          (m) => opts.onProgress?.({ sec: m.sec || 0, sr, attempt: i }),
+          420000,
+        );
+        r.sr = sr;
+        return r;
+      } catch (e) {
+        lastErr = e;
+        if (e.fatal || i === ladder.length - 1) throw e;
+        opts.onProgress?.({ sec: 0, sr: ladder[i + 1], attempt: i + 1, retry: true });
+      }
+    }
+    throw lastErr;
+  }
   // メニューバーに「作曲」ボタンを追加（音エディターのボタンの隣）
   (function () {
     const anchor = document.querySelector("#sound_open") || document.querySelector("#scn_open");

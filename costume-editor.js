@@ -1099,7 +1099,8 @@ const te=s=>new TextEncoder().encode(s),td=b=>new TextDecoder().decode(b);
 function md5(d){const K=[],S=[7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)>>>0;
 const n=d.length,L=((n+8>>6)+1)<<6,b=new Uint8Array(L);b.set(d);b[n]=128;const v=new DataView(b.buffer);v.setUint32(L-8,n<<3>>>0,true);v.setUint32(L-4,Math.floor(n/536870912),true);
 let a0=1732584193,b0=4023233417,c0=2562383102,d0=271733878;
-for(let o=0;o<L;o+=64){const M=[];for(let i=0;i<16;i++)M[i]=v.getUint32(o+i*4,true);let A=a0,B=b0,C=c0,D=d0;
+const M=new Uint32Array(16);
+for(let o=0;o<L;o+=64){for(let i=0;i<16;i++)M[i]=v.getUint32(o+i*4,true);let A=a0,B=b0,C=c0,D=d0;
 for(let i=0;i<64;i++){let F,g;if(i<16){F=(B&C)|(~B&D);g=i}else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16}else if(i<48){F=B^C^D;g=(3*i+5)%16}else{F=C^(B|~D);g=7*i%16}
 F=(F+A+K[i]+M[g])>>>0;A=D;D=C;C=B;const s=S[(i>>4)*4+(i&3)];B=(B+((F<<s)|(F>>>(32-s))))>>>0}
 a0=(a0+A)>>>0;b0=(b0+B)>>>0;c0=(c0+C)>>>0;d0=(d0+D)>>>0}

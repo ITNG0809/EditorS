@@ -817,11 +817,13 @@ function zip(name,u8){
   c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);c.setUint32(20,n,true);c.setUint32(24,n,true);c.setUint16(28,nb.length,true);new Uint8Array(c.buffer).set(nb,46);
   const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,1,true);e.setUint16(10,1,true);e.setUint32(12,c.byteLength,true);e.setUint32(16,30+nb.length+n,true);
   return new Blob([l.buffer,u8,c.buffer,e.buffer],{type:'application/zip'})}
-async function renderMix(sr){ // 既存のオフライン描画(再生と同じ voice / チャンネル / エフェクト / オートメーション)を AudioBuffer として返す
+async function renderMix(sr,opts){ // 既存のオフライン描画(再生と同じ voice / チャンネル / エフェクト / オートメーション)を AudioBuffer として返す
   const sp=60/S.bpm,dur=S.len*sp+3;
   if(!songNotes().some(e=>audible(e.t))&&!AT().some(tr=>tr.clips.length&&audA(tr)))throw Object.assign(new Error('書き出す音符がありません'),{cancel:true});
   const missSF=S.tracks.filter(t=>t.sf&&!sfRes(t)&&songNotes().some(e=>e.t===t));
-  if(missSF.length&&!confirm('音源(SF2)が読み込まれていないトラックがあります: '+missSF.map(t=>t.name).join(', ')+'\nこのまま書き出すと、そのトラックは内蔵シンセの音になります。続けますか?'))throw Object.assign(new Error('書き出しを中止しました'),{cancel:true});
+  if(missSF.length){ // 音エディターへ渡すとき(silent)は、画面が隠れていて確認画面を出せないので、確認せずに続けて、あとで知らせる
+    if(opts&&opts.silent){if(opts.warn)opts.warn.push('音源(SF2)が未読込のトラックは内蔵シンセの音になりました: '+missSF.map(t=>t.name).join(', '))}
+    else if(!confirm('音源(SF2)が読み込まれていないトラックがあります: '+missSF.map(t=>t.name).join(', ')+'\nこのまま書き出すと、そのトラックは内蔵シンセの音になります。続けますか?'))throw Object.assign(new Error('書き出しを中止しました'),{cancel:true})}
   await sfEnsureAll();
   const sv={ctx,master,an,CH,FXN,AG};let p;
   try{
@@ -833,7 +835,7 @@ async function renderMix(sr){ // 既存のオフライン描画(再生と同じ 
     const svL=AUTOLIVE,svF=FXLIVE;AUTOLIVE=new Set();FXLIVE=new Set();
     try{for(let b=0;b<S.len-1e-9;b+=SNAP)schedAuto(b,.05+b*sp,sp)}finally{AUTOLIVE=svL}
     if([...autoIdx().keys()].some(k=>k[0]==='f')){ // エフェクトのオートメーション: 一定間隔で処理を止めて値を更新
-      const OCH=CH,OFX=FXN,OM=master,OL=FXLIVE,qn=128/sr,used=new Set(),step=SNAP/2;
+      const OCH=CH,OFX=FXN,OM=master,OL=FXLIVE,qn=128/sr,used=new Set(),step=Math.max(SNAP/2,S.len/480); // 長い曲でも一時停止の回数が増えすぎないようにする(約480回まで)
       const at=bb=>{const k={ctx,master,an,CH,FXN,FL:FXLIVE};ctx=oc;master=OM;an=null;CH=OCH;FXN=OFX;FXLIVE=OL;try{applyFxAuto(bb)}catch(er){console.warn(er)}finally{ctx=k.ctx;master=k.master;an=k.an;CH=k.CH;FXN=k.FXN;FXLIVE=k.FL}};
       at(0);for(let b=step;b<S.len-1e-9;b+=step){const qi=Math.ceil((.05+b*sp)/qn);if(used.has(qi))continue;used.add(qi);const bb=b;oc.suspend(qi*qn).then(()=>{at(bb);oc.resume()}).catch(()=>{})}}
     FXLIVE=svF;
@@ -4109,16 +4111,17 @@ function toPcm(buf,spBeat,lenBeats,bpm){
 async function waitBoot(){const t0=Date.now();while(!__bootDone&&Date.now()-t0<20000)await new Promise(r=>setTimeout(r,80))}
 async function render(id,sr){
   await waitBoot();
-  const sc=find(id);if(!sc)throw Error('その曲(シーン)が見つかりません');
+  const fatal=m=>Object.assign(new Error(m),{fatal:true}); // 作り直しても同じ結果になる(曲側の問題)エラー。音を軽くして再挑戦しても意味がない
+  const sc=find(id);if(!sc)throw fatal('その曲(シーン)が見つかりません');
   sr=+sr||44100;
   const finish=async()=>{
     const bpm=S.bpm||120,len=S.len;
-    if(len*60/bpm>590)throw Error('曲が長すぎます。音エディターは10分までの音しか扱えません');
-    let buf;try{buf=await renderMix(sr)}catch(e){if(e&&e.cancel)throw Error(e.message==='書き出す音符がありません'?'この曲には音符がありません。先に作曲エディターで音符を置いてください':e.message);throw e}
+    if(len*60/bpm>590)throw fatal('曲が長すぎます。音エディターは10分までの音しか扱えません');
+    const warn=[];let buf;try{buf=await renderMix(sr,{silent:true,warn})}catch(e){if(e&&e.cancel)throw fatal(e.message==='書き出す音符がありません'?'この曲には音符がありません。先に作曲エディターで音符を置いてください':e.message);throw e}
     const th=thumbOf(JSON.parse(snap()));
-    return{id:sc.id,name:sc.name,sig:sigOfLive(),th,pcm:toPcm(buf,0,len,bpm)}};
+    return{id:sc.id,name:sc.name,sig:sigOfLive(),th,pcm:toPcm(buf,0,len,bpm),warn:warn.join(' / ')}};
   if(id===SC.cur){syncBuf();return await finish()}
-  if(SC_BUSY)throw Error('別の曲を変換中です。終わってからもう一度お試しください');
+  if(SC_BUSY)throw fatal('別の曲を変換中です。終わってからもう一度お試しください');
   // 表示していないシーンは、いったん差し替えて書き出し、終わったら必ず元に戻す(変換中は画面を操作できないようにする)
   SC_BUSY=true;const ov=$('scBusy');if(ov)ov.hidden=false;
   const keep={S,sel,EP,bufObj,NC,AC,ADC,selNote,sSel,EA,EQ,eaId,eqId};
@@ -4142,13 +4145,15 @@ const post=(type,extra,transfer)=>{try{if(window.parent&&window.parent!==window)
 const RPC={
   list:()=>info(),
   go:a=>{if(!find(a.id))throw Error('その曲(シーン)が見つかりません');if(a.id!==SC.cur)go(a.id);return true},
-  render:async a=>{const r=await render(a.id,a.sr);return{value:r,transfer:r.pcm.channels.map(c=>c.buffer)}},
+  // 変換中は1秒ごとに「動いています」と親へ知らせる(長い曲でも、止まったと誤判定されて途中で打ち切られないように)
+  render:async(a,m)=>{const t0=Date.now(),hb=setInterval(()=>post('rpc-progress',{id:m.id,sec:Math.round((Date.now()-t0)/1000)}),1000);
+    try{const r=await render(a.id,a.sr);return{value:r,transfer:r.pcm.channels.map(c=>c.buffer)}}finally{clearInterval(hb)}},
   ping:()=>true};
 addEventListener('message',async e=>{
   if(e.source!==window.parent||window.parent===window)return;
   const m=e.data;if(!m||typeof m!=='object'||m.ns!==NS||m.v!==1||m.type!=='rpc')return;
-  const reply=(ok,value,transfer)=>post('rpc-result',{id:m.id,ok,value:ok?value:undefined,error:ok?undefined:String(value&&value.message||value)},transfer);
-  try{const f=RPC[m.method];if(!f)throw Error('未対応の呼び出しです');const r=await f(m.args||{});
+  const reply=(ok,value,transfer)=>post('rpc-result',{id:m.id,ok,value:ok?value:undefined,error:ok?undefined:String(value&&value.message||value),fatal:ok?undefined:!!(value&&value.fatal)},transfer);
+  try{const f=RPC[m.method];if(!f)throw Error('未対応の呼び出しです');const r=await f(m.args||{},m);
     if(r&&r.transfer)reply(true,r.value,r.transfer);else reply(true,r)}
   catch(err){reply(false,err)}});
 

@@ -981,6 +981,7 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 /* ===== 作曲エディター（composer-editor.js。中身は composer.html / composer-app.js）===== */
 #composer{--cp-border:#dce0eb;position:fixed;inset:0;z-index:75;display:flex;flex-direction:column;background:#f5f6fb;color:#4b526b;font:14px system-ui,sans-serif}
 #composer[hidden]{display:none}
+#composer.cp-bg{visibility:hidden;pointer-events:none}
 #composer .cp-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 16px;min-height:56px;background:#855cd6;color:#fff;flex:none}
 #composer .cp-header h1{font-size:16px;font-weight:700;margin:0 4px 0 2px}
 #composer .cp-sp{flex:1}

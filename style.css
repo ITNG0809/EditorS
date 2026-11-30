@@ -724,7 +724,7 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 .sc-stbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 6px}
 .sc-stbar .sc-sp{flex:1}.sc-stbar label{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .sc-stbar input[type=color]{width:40px;height:32px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none}
-.sc-stbox{position:relative;display:flex;align-items:center;justify-content:center;padding:4px;min-height:120px}
+.sc-stbox{position:relative;display:flex;align-items:center;justify-content:center;padding:4px 0;min-height:120px}
 #scs{display:block;background:#fff;border:1px solid var(--bd);touch-action:none;max-width:100%}
 .sc-info{font-size:12px;opacity:.85;padding:0 8px 4px;min-height:18px}
 .p-objs{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--pn)}
@@ -1219,4 +1219,97 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #sound-editor .se-wave-card.song .se-wave-tools {
   background: linear-gradient(90deg, #fff7f0, #fff0f6);
   border-bottom-color: #f6dccb;
+}
+
+/* ===== アニメーションエディター: 実行ボタンをステージ上のバーへ(Scratch風) ===== */
+#scn .sc-stbar{gap:2px;padding:4px 6px;align-items:center}
+#scn .sc-stbar .sc-grp{display:flex;align-items:center;gap:2px}
+#scn .sc-stbar .sc-b{min-height:36px;min-width:36px;padding:0 6px;border:0;background:transparent;color:var(--tx);border-radius:8px}
+#scn .sc-stbar .sc-b:hover{background:var(--pn2)}
+#scn .sc-stbar .sc-b.flag,#scn .sc-stbar .sc-b.stop{background:transparent;border:0}
+#scn .sc-stbar .sc-b.flag.on{background:#4cbf5640}
+#scn .sc-stbar .sc-b.flag:hover,#scn .sc-stbar .sc-b.stop:hover{background:#4cbf5626}
+#scn .sc-stbar .sc-b.on:not(.flag){background:var(--pn2);color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+#scn .sc-stbar .sc-b.rst svg{opacity:.8}
+#scn .sc-stbar .sc-fps{margin-left:6px;color:var(--tx);font-weight:600}
+#scn .sc-stbar .sc-fps input{width:48px;min-height:30px;box-sizing:border-box;text-align:center;border-radius:6px;border:1px solid var(--bd);background:var(--in);color:var(--tx);font:inherit;padding:0 2px;-moz-appearance:textfield}
+#scn .sc-stbar .sc-fps input::-webkit-outer-spin-button,#scn .sc-stbar .sc-fps input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+/* 狭い画面で上のバーに置くとき・全画面バー: 旗と停止は白地に */
+#scn .sc-top .sc-b.flag,#scn .sc-top .sc-b.stop,#scn .sc-fsbar .sc-b.flag,#scn .sc-fsbar .sc-b.stop{background:#fff;border-color:#fff}
+#scn .sc-top .sc-b.flag.on{background:#d6f3d9}
+#scn .sc-top .sc-b.rst span{display:none}
+
+/* ===== 小さい画面用レイアウト(スマホ・狭い画面) =====
+   条件は costume-editor.js 末尾の判定と同じ。機能は減らさず、すべて残したまま、置き方だけを変える:
+   ・メニューバー: 1行。移動ボタンは文字を外してアイコンだけ
+   ・ツールバー(#top)・ツール(#tools)・設定(#prop): それぞれ1行の横スクロール(端の色の薄れは「続きがある」合図)
+   ・スプライト一覧とコスチューム一覧: 「素材」ボタンで下から開くシート(#dock)。閉じると描く場所が広がる
+   ・カラーピッカー: 下から出る小さめのシート。画面幅いっぱいには広げない */
+#dock{display:contents}
+#dockh,#dockb{display:none}
+@media (max-width:700px),(max-height:520px) and (pointer:coarse){
+  @supports (height:100dvh){html,body{height:100dvh}}
+  #app{grid-template:"menu" auto "top" auto "main" minmax(0,1fr) "tools" auto "prop" auto/minmax(0,1fr);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  /* --- メニューバー --- */
+  #mbar{flex-wrap:nowrap;min-height:44px;padding:calc(2px + env(safe-area-inset-top)) 6px 2px calc(6px + env(safe-area-inset-left))}
+  #mbar .mbtn,#mbar #hlp{padding:0 10px;font-size:14px;flex:none}
+  #mbar .mbtn svg{width:20px;height:20px}
+  #mbar #scn_open{margin-left:4px}
+  .mpop{position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top,0px) + 44px);min-width:0;max-width:none;max-height:calc(100vh - 60px - env(safe-area-inset-top,0px))}
+  @supports (height:100dvh){.mpop{max-height:calc(100dvh - 60px - env(safe-area-inset-top,0px))}}
+  /* --- 横スクロールの1行(ツールバー・ツール・設定) --- */
+  #top,#prop,#tools{flex-direction:row;flex-wrap:nowrap;align-items:center;overflow-x:auto;overflow-y:hidden;gap:3px;padding:3px 26px 3px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+  #top::-webkit-scrollbar,#prop::-webkit-scrollbar,#tools::-webkit-scrollbar{display:none}
+  #top>*,#prop>*,#tools>*{flex:none}
+  #top input[type=range],#prop input[type=range]{touch-action:none}
+  #top .grp,#prop .grp{flex-wrap:nowrap;flex:none}
+  #top .sep,#prop .sep,#tools .tsep{flex:none}
+  #tools .tsep{width:1px;height:32px;margin:0 3px}
+  #top button,#prop button{min-width:42px;min-height:46px}
+  #tools{grid-area:tools;border:0;border-top:1px solid #c9d0d9;background:#fff}
+  #tools button{flex:none;min-width:52px;min-height:50px;padding:0 4px}
+  #prop{grid-area:prop;min-height:52px}
+  #cname{width:116px}
+  #onion{margin-left:6px}
+  /* --- 素材(スプライト・コスチューム)シート --- */
+  #dockb{display:inline-flex}
+  #dock{display:none;position:fixed;left:0;right:0;bottom:0;z-index:28;flex-direction:column;max-height:62vh;overflow-x:hidden;overflow-y:auto;background:#e9e4fb;border-top:2px solid #855cd6;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px #0004;padding-bottom:env(safe-area-inset-bottom)}
+  @supports (height:100dvh){#dock{max-height:62dvh}}
+  body.dock-open #dock{display:flex}
+  #dockh{display:flex;flex:none;align-items:center;justify-content:space-between;padding:0 4px 0 14px;font-size:13px;color:#4a2fa0;background:#e9e4fb;position:sticky;top:0;z-index:2}
+  #dockh button{min-height:40px;min-width:40px;border:0;background:transparent}
+  #dock #spbar{flex:none;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px;padding:2px 8px 6px;border:0;border-bottom:1px solid #c9d0d9;overflow:visible}
+  #dock #spname{order:0;flex:1 1 130px;width:auto;min-width:0}
+  #dock #spbtns{order:1;flex:none}
+  #dock #spbtns button{flex:none;min-width:56px;min-height:42px;padding:0 6px}
+  #dock #spl{order:2;flex:1 1 100%;flex-direction:row;overflow-x:auto;overflow-y:hidden;min-height:0;padding:2px 0}
+  #dock #lcol{flex:none;display:flex;flex-direction:column;overflow:visible;border:0;background:#d9e3f2}
+  #dock #lhead{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:4px;padding:6px 8px}
+  #dock #lhead button{flex:0 0 auto;width:auto;min-width:0;min-height:42px;padding:0 12px;flex-direction:row;gap:6px}
+  #dock #lhead button small{font-size:12px}
+  #dock #lvn{justify-content:flex-start;gap:6px;padding:2px 8px}
+  #dock #lvn span{display:inline}
+  #dock #list{flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;min-height:150px;padding:6px 8px;gap:6px}
+  /* --- カラーピッカー(下から出るシート) --- */
+  #cp{left:50%!important;right:auto;top:auto!important;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100vw - 8px));max-height:72vh;padding:6px 8px;gap:4px}
+  @supports (height:100dvh){#cp{max-height:72dvh}}
+  #cp_svw{height:clamp(84px,18vh,130px)}
+  #cp .cp-sl{height:24px}
+  #cp .cp-in{gap:4px}
+  #cp .cp-in label{min-width:0}
+  #cp .cp-in input{min-height:34px;font-size:13px}
+  #cp .cp-sw{gap:5px}
+  #cp .cp-sw button{width:34px;height:34px}
+  #cp button{min-height:36px;min-width:36px}
+  /* --- 数値指定・レイヤー・詳細などの浮かぶ窓は、下から出して操作バーにかぶりにくく --- */
+  #side{left:6px;right:6px;width:auto;top:auto;bottom:6px;max-height:50%}
+  #more{max-height:60%;overflow:auto}
+  #shpp{max-height:60%}
+  #fpop{left:8px!important;right:8px;width:auto}
+}
+@media (max-width:560px){
+  #mbar .mbtn>span{display:none}
+  #mbar .mbtn:has(>svg){padding:0 9px;min-width:40px;justify-content:center}
+  #mbar #hlp small{display:none}
+  #mbar #scn_open{margin-left:2px}
 }

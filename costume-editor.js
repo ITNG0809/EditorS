@@ -930,7 +930,8 @@ function cpSel(){const st=toStr(cpCur());document.querySelectorAll('#cp_rec butt
 function cpLists(){for(const[id,arr]of[['cp_rec',pal.recent],['cp_cus',pal.custom]]){const e=$('#'+id);if(!e)continue;e.innerHTML='';arr.forEach((c,i)=>{const b=document.createElement('button');b.className='ck';b.style.setProperty('--c',c);b.title=c;b.setAttribute('aria-label',(id=='cp_cus'?'マイカラー ':'履歴 ')+c);b.onclick=()=>{if(id=='cp_cus'&&CP.del){pal.custom.splice(i,1);savePal();cpLists();return}setHSVfrom(parseC(c),false)};e.append(b)})}cpSel()}
 function cpTargets(){const v=C().k=='v',T=v?[['fc','塗り','fillon'],['sc','線','strokeon']].concat(gm!='s'?[['fc2','2色目','grad2']]:[]):[['sc','ブラシ','brush']];const e=$('#cp_tg');e.innerHTML='';
 T.forEach(([id,n,ico])=>{const b=document.createElement('button');setB(b,ico,n+'の色を編集');b.insertAdjacentHTML('beforeend',`<i class="chip ck" style="--c:${col(id)}"></i>`);b.style.flexDirection='row';b.style.gap='4px';b.className=CP.t==id?'on':'';b.onclick=()=>{cpCommit();cpLoad(id);cpTargets();cpPaint()};e.append(b)})}
-function cpPos(){const e=$('#cp');if(innerWidth<=700){e.style.left=e.style.top='';return}const r=(CP.anchor||$('#cf')).getBoundingClientRect(),w=e.offsetWidth,h=e.offsetHeight;e.style.left=clamp(r.left,4,innerWidth-w-4)+'px';e.style.top=Math.max(4,r.top-h-6)+'px'}
+const CPT_MQ=matchMedia('(max-width:700px), (max-height:520px) and (pointer:coarse)');
+function cpPos(){const e=$('#cp');if(CPT_MQ.matches||innerWidth<=700){e.style.left=e.style.top='';return}const r=(CP.anchor||$('#cf')).getBoundingClientRect(),w=e.offsetWidth,h=e.offsetHeight;e.style.left=clamp(r.left,4,innerWidth-w-4)+'px';e.style.top=Math.max(4,r.top-h-6)+'px'}
 function openCP(t,btn){CP.open=1;CP.anchor=btn||CP.anchor;$('#cp').hidden=false;cpLoad(t);cpTargets();cpLists();cpPaint();cpPos()}
 function closeCP(){if(!CP.open)return;cpCommit();CP.open=0;$('#cp').hidden=true;dirty=0;pickMode=null;$('#cp').classList.remove('hid');pickState()}
 [['cf','fc'],['cs','sc'],['c2','fc2']].forEach(([b,id])=>{$('#'+b).onclick=e=>CP.open&&CP.t==id?closeCP():openCP(id,e.currentTarget)});
@@ -2297,4 +2298,58 @@ if(document.readyState!='loading')wire();else document.addEventListener('DOMCont
   };
   if (document.readyState !== "loading") hook();
   else document.addEventListener("DOMContentLoaded", hook);
+})();
+
+
+/* ======================================================================
+   小さい画面(スマホ・狭い画面)用レイアウトの部品
+   ・スプライト一覧とコスチューム一覧を「#dock」にまとめ、小さい画面では下から開くシートにする(ツールバーの「素材」ボタンで開閉)。
+     画面が広いときは #dock を display:contents にしているので、見た目も動きも従来どおり。
+   ・見た目は style.css 末尾の「小さい画面用レイアウト」。判定は CSS の @media と同じ条件(幅700px以下、または背の低い横向きのタッチ端末)
+   ====================================================================== */
+(function () {
+  "use strict";
+  const mq = matchMedia("(max-width:700px), (max-height:520px) and (pointer:coarse)");
+  const spbar = document.getElementById("spbar"),
+    lcol = document.getElementById("lcol"),
+    top = document.getElementById("top");
+  if (!spbar || !lcol || !top) return;
+  Object.assign(IC, {
+    dock: '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>',
+  });
+  const dock = document.createElement("div");
+  dock.id = "dock";
+  dock.setAttribute("role", "region");
+  dock.setAttribute("aria-label", "スプライトとコスチューム");
+  const head = document.createElement("div");
+  head.id = "dockh";
+  head.innerHTML = "<b>スプライト・コスチューム</b>";
+  const x = document.createElement("button");
+  x.id = "dockx";
+  x.type = "button";
+  setB(x, "close", "閉じる");
+  head.append(x);
+  spbar.before(dock);
+  dock.append(head, spbar, lcol);
+
+  const b = document.createElement("button");
+  b.id = "dockb";
+  b.type = "button";
+  setB(b, "dock", "スプライト・コスチュームの一覧を開く/閉じる", "素材");
+  b.setAttribute("aria-expanded", "false");
+  top.prepend(b);
+  const set = (on) => {
+    document.body.classList.toggle("dock-open", !!on);
+    b.classList.toggle("on", !!on);
+    b.setAttribute("aria-expanded", on ? "true" : "false");
+  };
+  b.onclick = () => set(!document.body.classList.contains("dock-open"));
+  x.onclick = () => set(false);
+  const onMq = () => {
+    if (!mq.matches) set(false);
+  };
+  mq.addEventListener ? mq.addEventListener("change", onMq) : mq.addListener(onMq);
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("dock-open") && !document.querySelector(".dlg,#uidlg,#cp:not([hidden])")) set(false);
+  });
 })();

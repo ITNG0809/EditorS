@@ -176,24 +176,35 @@ function build(){if(R.root)return;const root=el('div');root.id='scn';root.hidden
 const top=el('div','sc-top');R.back=EDNAV.make('anim','sc-b');
 R.sel=el('select');R.sel.title='シーンを切り替え';R.sel.setAttribute('aria-label','シーン');R.sname=el('input');R.sname.type='text';R.sname.maxLength=60;R.sname.setAttribute('aria-label','シーン名(Enterで確定)');R.sname.title='シーン名を変更';R.sname.style.width='120px';
 R.snew=BTN('plus','','新しいシーンを追加');R.sdup=BTN('dup','','シーンを複製');R.sdel=BTN('del','','シーンを削除');
-const g1=el('span','sc-grp');g1.append(R.sel,R.sname,R.snew,R.sdup,R.sdel);const sp=el('span','sc-sp'),g2=el('span','sc-grp');R.run=el('span','sc-grp');
-R.bigb=BTN('sc_big','','ステージを大きく表示(切り替え)');R.exp=BTN('save','書き出し','シーンをJSONで書き出し');R.imp=BTN('load','読み込み','シーンのJSONを読み込み');R.file=el('input');R.file.type='file';R.file.accept='.json,.scene,application/json';R.file.hidden=true;g2.append(R.bigb,R.exp,R.imp,R.file);
+const g1=el('span','sc-grp');g1.append(R.sel,R.sname,R.snew,R.sdup,R.sdel);const sp=el('span','sc-sp'),g2=el('span','sc-grp');R.run=el('span','sc-grp');R.top=top;R.topSp=sp;R.g2=g2;
+R.bigb=BTN('sc_big','','ステージを大きく表示(切り替え)');R.exp=BTN('save','','シーンをJSONで書き出し');R.imp=BTN('load','','シーンのJSONを読み込み');R.file=el('input');R.file.type='file';R.file.accept='.json,.scene,application/json';R.file.hidden=true;g2.append(R.bigb,R.exp,R.imp,R.file);
 top.append(el('b','sc-title','アニメーションエディター'),R.back,g1,sp,R.run,g2);
 const body=el('div','sc-body');R.code=H.buildCode?H.buildCode():el('div','p-code');if(!H.buildCode){R.code.hidden=true;body.classList.add('nc')}
-const right=el('div','sc-right'),ps=el('div','p-stage'),bar=el('div','sc-stbar');R.gd=BTN('sc_grid','ガイド','中心線(座標0,0)の表示切り替え');const s2=el('span','sc-sp');R.fsb=BTN('sc_fs','全画面','ステージを画面いっぱいに表示(全画面)。Escまたは右上の「戻す」で戻ります');bar.append(R.gd,s2,R.fsb);
+const right=el('div','sc-right'),ps=el('div','p-stage'),bar=el('div','sc-stbar');R.gd=BTN('sc_grid','','ガイド: 中心線(座標0,0)の表示切り替え');const s2=el('span','sc-sp');R.fsb=BTN('sc_fs','','全画面: ステージを画面いっぱいに表示。Escまたは右上の「戻す」で戻ります');R.bar=bar;R.stSp=s2;bar.append(R.gd,s2,R.fsb);
 const sb=el('div','sc-stbox');R.cv=el('canvas');R.cv.id='scs';R.cv.width=480;R.cv.height=360;R.cv.tabIndex=0;R.cv.setAttribute('aria-label','ステージ(480×360)');sb.append(R.cv);R.info=el('div','sc-info');ps.append(bar,sb,R.info);R.stbox=sb;R.ps=ps;buildFs(ps);
 const po=el('div','p-objs'),oh=el('div','sc-oh');R.oadd=BTN('plus','追加','スプライトからオブジェクトを追加');R.odup=BTN('dup','','選択中のオブジェクトを複製');R.odel=BTN('del','','選択中のオブジェクトを削除');
 R.ofr=BTN('sc_front','','最前面へ');R.obk=BTN('sc_back','','最背面へ');R.oup=BTN('arrU','','1つ前面へ');R.odn=BTN('arrD','','1つ背面へ');oh.append(R.oadd,R.odup,R.odel,el('span','sc-sp'),R.ofr,R.oup,R.odn,R.obk);
 R.ol=el('div','sc-ol');R.ol.setAttribute('role','listbox');R.pr=el('div','sc-pr');po.append(oh,R.ol,R.pr);right.append(ps,po);body.append(R.code,right);
 const tabs=el('div','sc-tabs');[['code','sc_code','ブロック'],['stage','sc_stage','ステージ'],['objs','sc_objs','オブジェクト']].forEach(([k,i,l])=>{if(k=='code'&&!H.buildCode)return;const b=el('button','sc-b',ic(i,22)+'<span>'+l+'</span>');b.type='button';b.dataset.p=k;b.onclick=()=>setPanel(k);tabs.append(b)});R.tabs=tabs;
-root.append(top,body,tabs);document.body.append(root);if(H.buildRunUI)H.buildRunUI(R.run);buildProps();wire();new ResizeObserver(()=>{if(S.open){fitStage();redraw()}}).observe(body)}
+root.append(top,body,tabs);document.body.append(root);if(H.buildRunUI)H.buildRunUI(R.run);
+/* 実行ボタン(旗・停止・リセット・FPS)と、拡大・全画面・書き出し・読み込みは、画面が広いときはステージ上のバーに、狭いとき(ブロック画面からも押せるよう)は上のバーに置く */
+const mq=matchMedia('(max-width:900px)');placeRun(mq.matches);mq.addEventListener?mq.addEventListener('change',e=>placeRun(e.matches)):mq.addListener(e=>placeRun(e.matches));
+buildProps();wire();new ResizeObserver(()=>{if(S.open){fitStage();redraw()}}).observe(body)}
+function placeRun(narrow){if(!R.bar)return;
+if(narrow){R.g2.append(R.bigb,R.exp,R.imp,R.file);R.top.append(R.topSp,R.run,R.g2);R.bar.replaceChildren(R.gd,R.stSp,R.fsb)}
+else R.bar.replaceChildren(R.run,R.stSp,R.gd,R.bigb,R.fsb,R.exp,R.imp,R.file);
+R.root.classList.toggle('run-top',!!narrow);setTimeout(()=>{if(S.open){fitStage();redraw()}},0)}
 function setPanel(k){S.panel=k;R.root.dataset.panel=k;R.tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p==k));fitStage();redraw();if(k=='code'&&H.renderWS)H.renderWS()}
-function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:8,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pd;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy)w=Math.min(mw,Math.max(220,(R.root.clientHeight-130)*.5*4/3));w=Math.max(S.fs?40:160,Math.floor(w));const h=Math.round(w*.75),d=devicePixelRatio||1,k=Math.min(S.fs?4:1e9,Math.max(1,Math.round(w*d)/480));cv.style.width=w+'px';cv.style.height=h+'px';
+function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:2,pv=S.fs?0:10,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pv;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy)w=Math.min(517,Math.max(297,(R.root.clientHeight-130)*.5*4/3));w=Math.max(S.fs?40:160,Math.floor(w));
+/* 通常の2列表示では、右の列の幅をステージの幅にぴったり合わせる(ステージの左右に空白ができない。余った幅はコード側へ) */
+if(!flexy)R.root.style.setProperty('--rw',(w+3)+'px');else R.root.style.removeProperty('--rw');const h=Math.round(w*.75),d=devicePixelRatio||1,k=Math.min(S.fs?4:1e9,Math.max(1,Math.round(w*d)/480));cv.style.width=w+'px';cv.style.height=h+'px';
 const W=Math.round(480*k),Hh=Math.round(360*k);if(cv.width!=W||cv.height!=Hh){cv.width=W;cv.height=Hh}}
 
 /* ---------- 全画面(ステージを画面いっぱいに拡大。4:3のまま最大に広げる) ---------- */
+/* Scratchふうの旗(緑)と停止(赤い八角形) */
+const SCR_FLAG='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 22V3" stroke="#3d9f46" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M5 4.5c3-2 6 2 9.5.5 1.5-.7 3-1.4 4.5-1v9.5c-1.5-.4-3 .3-4.5 1C11 16.5 8 12.5 5 14.5z" fill="#4cbf56" stroke="#3d9f46" stroke-width="1.6" stroke-linejoin="round"/></svg>',SCR_STOP='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8" fill="#ec5959" stroke="#c94444" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function buildFs(ps){const b=el('div','sc-fsbar');R.fsbar=b;
-const fl=BTN('sc_flag','','緑の旗(実行を開始)','flag'),st=BTN('sc_stop','','停止','stop'),ex=BTN('sc_fsx','戻す','全画面を終了(Esc)');
+const fl=BTN('sc_flag','','緑の旗(実行を開始)','flag'),st=BTN('sc_stop','','停止','stop'),ex=BTN('sc_fsx','戻す','全画面を終了(Esc)');fl.innerHTML=SCR_FLAG;st.innerHTML=SCR_STOP;
 fl.onclick=()=>{if(SCN.flag)SCN.flag()};st.onclick=()=>{if(SCN.stopAll)SCN.stopAll()};ex.onclick=()=>fsOff();
 b.append(fl,st,ex);ps.append(b);let t=0;
 const wake=()=>{if(!S.fs)return;b.classList.remove('idle');clearTimeout(t);t=setTimeout(()=>b.classList.add('idle'),2800)};
@@ -816,7 +827,7 @@ function markRunning(){if(!WS.wsc)return;const o=OBJ();WS.wsc.querySelectorAll('
 setInterval(()=>{if(S.open&&RT)markRunning()},200);
 /* ---------- 実行ボタン ---------- */
 let RB={};
-H.buildRunUI=c=>{RB.flag=BTN('sc_flag','','緑の旗(実行を開始。全オブジェクトの「緑の旗が押されたとき」を動かす)','flag');RB.stop=BTN('sc_stop','','停止(すべてのスクリプトとクローンを止める。見た目はそのまま)','stop');RB.reset=BTN('sc_reset','リセット','リセット(編集時の状態に戻し、クローンと変数も初期化)');
+H.buildRunUI=c=>{RB.flag=BTN('sc_flag','','緑の旗(実行を開始。全オブジェクトの「緑の旗が押されたとき」を動かす)','flag');RB.stop=BTN('sc_stop','','停止(すべてのスクリプトとクローンを止める。見た目はそのまま)','stop');RB.reset=BTN('sc_reset','','リセット(編集時の状態に戻し、クローンと変数も初期化)','rst');RB.flag.innerHTML=SCR_FLAG;RB.stop.innerHTML=SCR_STOP;
 RB.flag.onclick=flag;RB.stop.onclick=stopAll;RB.reset.onclick=reset;
 /* FPS(1秒あたりの実行回数)。数値で変更。シーンごとに保存され、実行中でもすぐ反映 */
 const fl=el('label','sc-fps'),fs=el('span',null,'FPS'),fi=el('input');fi.type='number';fi.min=1;fi.max=250;fi.step=1;fi.inputMode='numeric';fi.title='1秒あたりの実行回数(1〜250)。実行中でも変えられます。Scratchは30、TurboWarpは30〜60が一般的';fi.setAttribute('aria-label','FPS');RB.fpsIn=fi;fl.append(fs,fi);

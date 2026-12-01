@@ -689,7 +689,7 @@ $('#g_bpen').hidden=v||!['brush','eras','brect','bell','bline','bsel'].includes(
 if(v&&s0){if(s0.t!='img')SJ=jn(s0);if(s0.t!='txt'){$('#fo').checked=!!s0.f;$('#so').checked=!!s0.s||s0.sw===0}if(s0.f){if(typeof s0.f=='string'){gm='s';setCol('fc',s0.f)}else{gm=s0.f.g;setCol('fc',s0.f.c1);setCol('fc2',s0.f.c2)}}if(s0.s)setCol('sc',s0.s);$('#sw').value=s0.sw!=null?s0.sw:4;if(s0.t=='rect')$('#rr').value=s0.rr||0;
 if(s0.t=='txt'){const i=FL.findIndex(f=>f.css==s0.fn);if(i>=0)$('#fn').value=i}}
 $('#sjm').className=SJ=='miter'?'on':'';$('#sjr').className=SJ=='miter'?'':'on';$('#sjm').setAttribute('aria-pressed',SJ=='miter');$('#sjr').setAttribute('aria-pressed',SJ!='miter');dis('undo',!c.u.length);dis('redo',!c.r.length);
-['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
+['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length;const sb=$('#s2s');if(sb)sb.disabled=!sel.some(s2sOK)}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
 function ap(){const c=C();if(c.k!='v'||!sel.length)return;if(!dirty){hist();dirty=1;dis('undo',0);dis('redo',1)}sel.forEach(s=>{const y=sty();if(s.t=='txt'){s.f=fv();s.s=y.s;s.sw=Math.max(1,y.sw/2)}else if(s.t=='img'){}else{s.f=s.t=='line'?null:y.f;s.s=y.s||(s.t=='line'?col('fc'):null);s.sw=s.t=='line'&&!(y.sw>0)?1:y.sw}});draw();thumbs()}
 ['fc','fc2','sc','fo','so'].forEach(i=>{$('#'+i).addEventListener('input',ap);$('#'+i).addEventListener('change',()=>{ap();dirty=0})});
 {const e=$('#sw');e.addEventListener('input',ap);e.addEventListener('change',()=>{swNorm();ap();dirty=0})}
@@ -1565,6 +1565,57 @@ const o={t:'path',bz:1,cmp:1,cl:1,x:0,y:0,r:0,w:1,h:1,pts,f:src.t=='line'?src.s:
 async function offsetApply(){if(!sel.length)return;await offsetPreview();const R=OFS.prev;if(!R||!R.some(x=>x.loops&&x.loops.length))return;const c=C();hist();const made=[];
 for(const r of R){if(!r.loops||!r.loops.length)continue;const o=loopsToShape(r.loops,r.s.t=='txt'?{f:r.s.f,s:r.s.s,sw:r.s.sw,sj:r.s.sj}:r.s);if(!o)continue;if(r.s.t=='txt'&&!r.s.f)o.f=r.s.s;const k=c.sh.indexOf(r.s);if(OFS.keep)c.sh.splice(k+1,0,o);else c.sh.splice(k,1,o);made.push(o)}
 if(!made.length){return}sel=made;OFS.prev=null;fin();OFS.msg='オフセットパスを作成しました('+made.length+'個)';ofsUI();ofsSoon()}
+// ===== 縁を図形に: 線(パス・直線)や図形の縁を、塗りの図形(パス)に変換する =====
+//   ・縁の帯 = 「縁の太さの半分だけ外へ広げた形」から「同じだけ内へ縮めた形」を引いた領域。開いた線は両端を丸めた帯(縁の端は丸)
+//   ・角の形(丸/角)は縁の設定どおり。結果は編集できるベジェのパス(色は縁の色)
+//   ・塗りのある図形は、塗りの図形をそのまま残し(縁だけ外す)、その上に縁の図形を重ねる。塗りのない線・縁だけの図形は、縁の図形に置き換える
+const s2sOK=s=>!!s&&!s.lk&&['rect','ell','path','pd','line'].includes(s.t)&&!!s.s&&s.sw>0;
+/* 描画と同じ経路(dOf)から、ワールド座標のサブパス列を作る。closed=閉じた経路 */
+function strokeSubs(s){const tol=.01,sx=s.t=='pd'?s.w/s.w0:1,sy=s.t=='pd'?s.h/s.h0:1,out=[];
+for(const sb of parseD(dOf(s))){const q=sb.pts,n=q.length;if(n<2)continue;const P=[],cnt=sb.closed?n:n-1;
+for(let i=0;i<cnt;i++){const A=q[i],B=q[(i+1)%n],p0=[A[0]*sx,A[1]*sy],p3=[B[0]*sx,B[1]*sy];P.push(p0);
+if(A[4]||A[5]||B[2]||B[3]){const T=[];GEO.flattenCubic(p0,[p0[0]+A[4]*sx,p0[1]+A[5]*sy],[p3[0]+B[2]*sx,p3[1]+B[3]*sy],p3,tol,T);T.pop();T.forEach(t=>P.push(t))}}
+if(!sb.closed)P.push([q[n-1][0]*sx,q[n-1][1]*sy]);
+out.push({P:P.map(p=>l2w(s,p[0],p[1])),closed:!!sb.closed})}return out}
+/* 折れ線の「縁の帯」を作る。戻り値は多角形(ループ)の列で、「0でない所」を領域にすると帯になる。
+   ・片側ずつ、元の線から縁の太さの半分だけ離した線(オフセット線)を作る。外側の角は縁の設定(丸/角/面取り)、内側の角は頂点を通す
+   ・開いた線: 片側+丸い端+反対側+丸い端 を1つのループにする(描画も常に丸い端)
+   ・閉じた形: 左側のループと、右側のループ(逆向き)の2つ。縁が図形より太い・自分と交差する形でも、描画と同じ領域になる */
+function strokeBand(Q0,h,jt,closed){let Q=[];for(const p of Q0){const q=Q[Q.length-1];if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>1e-9)Q.push(p)}
+if(closed&&Q.length>1&&Math.hypot(Q[0][0]-Q[Q.length-1][0],Q[0][1]-Q[Q.length-1][1])<1e-9)Q.pop();
+if(Q.length<2||(closed&&Q.length<3))return null;
+const st=Math.max(.02,Math.min(Math.PI/18,2*Math.acos(Math.max(0,1-.008/h))||Math.PI/18)),arc=(c,a0,da)=>{const k=Math.max(1,Math.ceil(Math.abs(da)/st)),o=[];for(let i=1;i<k;i++){const a=a0+da*i/k;o.push([c[0]+Math.cos(a)*h,c[1]+Math.sin(a)*h])}return o};
+const side=P=>{const n=P.length,m=closed?n:n-1,U=[],N=[];for(let i=0;i<m;i++){const q=P[(i+1)%n],dx=q[0]-P[i][0],dy=q[1]-P[i][1],L=Math.hypot(dx,dy);U.push([dx/L,dy/L]);N.push([-dy/L*h,dx/L*h])}
+const o=[];if(!closed)o.push([P[0][0]+N[0][0],P[0][1]+N[0][1]]);
+for(let i=closed?0:1;i<(closed?n:n-1);i++){const v=P[i],j=(i+m-1)%m,u1=U[j],u2=U[i%m],n1=N[j],n2=N[i%m],cr=u1[0]*u2[1]-u1[1]*u2[0],dt=u1[0]*u2[0]+u1[1]*u2[1],A=[v[0]+n1[0],v[1]+n1[1]],B=[v[0]+n2[0],v[1]+n2[1]];
+if(Math.abs(cr)<1e-9&&dt>0){o.push(A);continue}
+if(cr>0){o.push(A,[v[0],v[1]],B);continue}
+const a0=Math.atan2(n1[1],n1[0]);
+if(Math.abs(cr)<1e-9){if(jt=='round')o.push(A,...arc(v,a0,-Math.PI),B);else o.push(A,B);continue}
+if(jt=='round')o.push(A,...arc(v,a0,Math.atan2(cr,dt)),B);
+else if(jt=='miter'){const k=1+dt;if(k>1e-9&&1/Math.sqrt(k/2)<=10)o.push([v[0]+(n1[0]+n2[0])/k,v[1]+(n1[1]+n2[1])/k]);else o.push(A,B)}
+else o.push(A,B)}
+if(!closed)o.push([P[n-1][0]+N[n-2][0],P[n-1][1]+N[n-2][1]]);return o};
+const R=Q.slice().reverse(),A=side(Q),B=side(R);
+if(closed)return[A,B];
+const e=Q[Q.length-1],s0=Q[0],la=A[A.length-1],lb=B[B.length-1];
+return[[...A,...arc(e,Math.atan2(la[1]-e[1],la[0]-e[0]),-Math.PI),...B,...arc(s0,Math.atan2(lb[1]-s0[1],lb[0]-s0[0]),-Math.PI)]]}
+/* 縁の帯(領域)を、多角形の列で返す。サブパスごとに作って1つにまとめる(線は塗りのルールに関係なく、全部のサブパスに引かれる) */
+async function strokeRing(s){const h=s.sw/2,jt=jn(s),parts=[];
+for(const{P,closed}of strokeSubs(s)){const L=strokeBand(P,h,jt,closed);if(!L)continue;
+const R=GEO.region(L.map(p=>({pts:p,set:0})),w=>w[0]!=0);R.forEach(l=>parts.push(l))}
+if(!parts.length)return[];
+return GEO.region(parts.map(p=>({pts:p,set:0})),w=>w[0]>0)}
+async function strokeToShape(list){const c=C();if(!c||c.k!='v')return;const L=(list||[]).filter(s2sOK);
+if(!L.length){toast('縁(線)のある図形を選んでください(線・パス・四角・楕円・多角形など。文字は先に「図形化」してください)');return}
+const done=[];let fail=0;
+try{for(const s of L){const R=await strokeRing(s),o=R&&R.length?loopsToShape(R,{f:s.s,s:null,sw:1,g:s.g}):null;if(o){if(s.hid)o.hid=s.hid;done.push([s,o])}else fail++}}
+catch(e){alert('縁の図形化に失敗しました。元の図形は変えていません。\n'+e.message);return}
+if(!done.length){toast('縁を図形にできませんでした(線が細すぎるか、形が空です)');return}
+hist();const made=[];
+for(const[s,o]of done){const k=c.sh.indexOf(s);if(k<0)continue;if(s.f){s.s=null;c.sh.splice(k+1,0,o)}else c.sh.splice(k,1,o);made.push(o)}
+if(!made.length)return;sel=made;fin();
+toast(made.length+'個の縁を図形にしました'+(fail?'('+fail+'個は変換できませんでした)':''))}
 function ofsUI(){const p=$('#ofp');if(!p)return;$('#ofd').value!=String(OFS.dist)&&document.activeElement!==$('#ofd')&&($('#ofd').value=OFS.dist);if(document.activeElement!==$('#ofr'))$('#ofr').value=Math.min(+$('#ofr').max,OFS.dist);$('#ofi').className=OFS.dir=='in'?'':'on';$('#ofo').className=OFS.dir=='out'?'on':'';$('#ofi').setAttribute('aria-pressed',OFS.dir=='in');$('#ofo').setAttribute('aria-pressed',OFS.dir=='out');$('#ofj').value=OFS.join;$('#ofmw').hidden=!(OFS.join=='miter'||OFS.join=='orig');$('#ofk').checked=OFS.keep;$('#ofm').textContent=OFS.busy?'計算中…':OFS.msg;$('#ofa').disabled=OFS.busy||!OFS.prev||!OFS.prev.some(x=>x.loops&&x.loops.length)}
 (()=>{const css=document.createElement('style');css.textContent=`#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:#333c;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;max-width:90vw}#toast.show{opacity:1}
 #ofp{position:absolute;left:6px;bottom:6px;width:min(360px,calc(100% - 12px));background:#fff;border:1px solid #c9d0d9;border-radius:10px;padding:8px;box-shadow:0 2px 10px #0003;z-index:7;display:flex;flex-direction:column;gap:6px}#ofp[hidden]{display:none}#ofp .rw{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}#ofp button{min-height:44px;min-width:0;padding:0 10px;font-size:13px;flex-direction:row}#ofp input[type=number]{width:76px;min-height:40px}#ofp input[type=range]{flex:1;min-width:120px;min-height:40px}#ofp select{min-height:40px;font-size:13px}#ofm{font-size:12px;color:#575e75;min-height:16px}#ofp h4{margin:0;font-size:13px}`;document.head.append(css);
@@ -1797,7 +1848,8 @@ const gb=mkG(B.map(b=>b[0]),'g_bool');
 const m1=$('#m1');if(m1){const h=m1.previousElementSibling;if(h&&h.tagName=='H4')h.remove();m1.remove()}
 [['addf','追加'],['sysf','システム'],['te','編集']].forEach(([i,l])=>$('#'+i).dataset.l=l);const ft=mkG(['addf','ff','sysf','te','t2p','p2t'],'g_ftt');
 const nd=mkG(['nl','nu','nd','nr'],'g_ndt');const rs_=$('#g_rsh');rs_.querySelectorAll('button').forEach(b=>{const l={delpt:'点削除',ptm:'角/曲線'}[b.id];if(l)b.dataset.l=l});[['bfh','左右反転'],['bfv','上下反転']].forEach(([i,l])=>$('#'+i).dataset.l=l);
-Object.assign(IC,{offset:'<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 2.5"/>'});const ob=document.createElement('button');ob.id='ofb';ob.dataset.i='offset';ob.dataset.l='オフセット';ob.dataset.t='オフセットパス: 選択した図形の輪郭を、内側または外側へ一定距離ずらした新しいパスを作ります。';ob.setAttribute('aria-haspopup','dialog');ob.onclick=()=>ofsToggle();const go=document.createElement('span');go.className='grp';go.id='g_ofs';go.append(ob);
+Object.assign(IC,{s2s:'<path d="M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5zM8 8v8h8V8z" fill="currentColor" fill-rule="evenodd" stroke-width="1"/>'});Object.assign(IC,{offset:'<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 2.5"/>'});const ob=document.createElement('button');ob.id='ofb';ob.dataset.i='offset';ob.dataset.l='オフセット';ob.dataset.t='オフセットパス: 選択した図形の輪郭を、内側または外側へ一定距離ずらした新しいパスを作ります。';ob.setAttribute('aria-haspopup','dialog');ob.onclick=()=>ofsToggle();const go=document.createElement('span');go.className='grp';go.id='g_ofs';go.append(ob);
+const sb2=document.createElement('button');sb2.id='s2s';sb2.dataset.i='s2s';sb2.dataset.l='縁→図形';sb2.dataset.t='縁を図形に: 選択した線・パス・図形の縁(線)を、塗りの図形(パス)に変換します。線の太さと角の形がそのまま形になります。塗りがある図形は、塗りはそのまま残して縁だけを別の図形にします。';sb2.onclick=()=>strokeToShape(sel);go.append(sb2);
 const sp=T.querySelector('.fill');[gb,go,ft,rs_,$('#g_bo'),nd].forEach(g=>T.insertBefore(g,sp));
 $('#prop').append($('#onion'));
 // コスチューム表示数

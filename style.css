@@ -1238,6 +1238,12 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #scn .sc-top .sc-b.flag,#scn .sc-top .sc-b.stop,#scn .sc-fsbar .sc-b.flag,#scn .sc-fsbar .sc-b.stop{background:#fff;border-color:#fff}
 #scn .sc-top .sc-b.flag.on{background:#d6f3d9}
 #scn .sc-top .sc-b.rst span{display:none}
+/* 一時停止ボタン(旗と停止のあいだ)。止めている間は、アイコンが再開(緑の三角)に変わり、黄色の面で示す */
+#scn .sc-stbar .sc-b.pause{background:transparent;border:0}
+#scn .sc-stbar .sc-b.pause:hover{background:#ffab1926}
+#scn .sc-stbar .sc-b.pause.on{background:#ffab1940;box-shadow:inset 0 0 0 1px #cf8b17;color:inherit}
+#scn .sc-top .sc-b.pause,#scn .sc-fsbar .sc-b.pause{background:#fff;border-color:#fff}
+#scn .sc-top .sc-b.pause.on,#scn .sc-fsbar .sc-b.pause.on{background:#ffe3a8;border-color:#ffe3a8}
 
 /* ===== 小さい画面用レイアウト(スマホ・狭い画面) =====
    条件は costume-editor.js 末尾の判定と同じ。機能は減らさず、すべて残したまま、置き方だけを変える:

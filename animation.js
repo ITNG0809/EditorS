@@ -21,7 +21,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),nz=(v,d)=>{v=+v;return Number.isF
 const normDir=d=>{d=((d%360)+360)%360;return d>180?d-360:d};
 let _id=1;const uid=()=>'i'+(_id++).toString(36)+Math.random().toString(36).slice(2,6);
 SCN.uid=uid;SCN.clamp=clamp;SCN.nz=nz;SCN.el=el;
-Object.assign(IC,{sc_flag:'<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',sc_stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',sc_reset:'<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/>',
+Object.assign(IC,{sc_flag:'<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',sc_stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',sc_pause:'<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>',sc_play:'<path d="M8 5l11 7-11 7z"/>',sc_reset:'<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/>',
 sc_film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v4M13 5v4M18 5v4"/>',sc_big:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',sc_fs:'<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/><rect x="8" y="8" width="8" height="8" rx="1"/>',sc_fsx:'<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',sc_eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 sc_code:'<rect x="4" y="4" width="9" height="5" rx="1"/><rect x="8" y="10" width="12" height="5" rx="1"/><rect x="4" y="16" width="9" height="4" rx="1"/>',sc_stage:'<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="12" cy="12" r="3"/>',sc_objs:'<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
 sc_front:'<rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5h10"/>',sc_back:'<rect x="4" y="4" width="11" height="11" rx="1"/><path d="M9 20h11V9"/>',sc_grid:'<path d="M4 4h16v16H4zM12 4v16M4 12h16"/>',sc_ext:'<path d="M10 4a2 2 0 1 1 4 0v2h4a1 1 0 0 1 1 1v4h-2a2 2 0 1 0 0 4h2v4a1 1 0 0 1-1 1h-4v-2a2 2 0 1 0-4 0v2H6a1 1 0 0 1-1-1v-4h2a2 2 0 1 0 0-4H5V7a1 1 0 0 1 1-1h4z"/>'});
@@ -202,11 +202,11 @@ const W=Math.round(480*k),Hh=Math.round(360*k);if(cv.width!=W||cv.height!=Hh){cv
 
 /* ---------- 全画面(ステージを画面いっぱいに拡大。4:3のまま最大に広げる) ---------- */
 /* Scratchふうの旗(緑)と停止(赤い八角形) */
-const SCR_FLAG='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 22V3" stroke="#3d9f46" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M5 4.5c3-2 6 2 9.5.5 1.5-.7 3-1.4 4.5-1v9.5c-1.5-.4-3 .3-4.5 1C11 16.5 8 12.5 5 14.5z" fill="#4cbf56" stroke="#3d9f46" stroke-width="1.6" stroke-linejoin="round"/></svg>',SCR_STOP='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8" fill="#ec5959" stroke="#c94444" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const SCR_FLAG='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 22V3" stroke="#3d9f46" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M5 4.5c3-2 6 2 9.5.5 1.5-.7 3-1.4 4.5-1v9.5c-1.5-.4-3 .3-4.5 1C11 16.5 8 12.5 5 14.5z" fill="#4cbf56" stroke="#3d9f46" stroke-width="1.6" stroke-linejoin="round"/></svg>',SCR_STOP='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8" fill="#ec5959" stroke="#c94444" stroke-width="1.6" stroke-linejoin="round"/></svg>',SCR_PAUSE='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="5" y="3.5" width="5" height="17" rx="1.6" fill="#ffab19" stroke="#cf8b17" stroke-width="1.6" stroke-linejoin="round"/><rect x="14" y="3.5" width="5" height="17" rx="1.6" fill="#ffab19" stroke="#cf8b17" stroke-width="1.6" stroke-linejoin="round"/></svg>',SCR_PLAY='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="#4cbf56" stroke="#3d9f46" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function buildFs(ps){const b=el('div','sc-fsbar');R.fsbar=b;
-const fl=BTN('sc_flag','','緑の旗(実行を開始)','flag'),st=BTN('sc_stop','','停止','stop'),ex=BTN('sc_fsx','戻す','全画面を終了(Esc)');fl.innerHTML=SCR_FLAG;st.innerHTML=SCR_STOP;
-fl.onclick=()=>{if(SCN.flag)SCN.flag()};st.onclick=()=>{if(SCN.stopAll)SCN.stopAll()};ex.onclick=()=>fsOff();
-b.append(fl,st,ex);ps.append(b);let t=0;
+const fl=BTN('sc_flag','','緑の旗(実行を開始)','flag'),st=BTN('sc_stop','','停止','stop'),pz=BTN('sc_pause','','一時停止','pause'),ex=BTN('sc_fsx','戻す','全画面を終了(Esc)');fl.innerHTML=SCR_FLAG;st.innerHTML=SCR_STOP;pz.innerHTML=SCR_PAUSE;R.fsPause=pz;
+fl.onclick=()=>{if(SCN.flag)SCN.flag()};st.onclick=()=>{if(SCN.stopAll)SCN.stopAll()};pz.onclick=()=>{if(SCN.togglePause)SCN.togglePause()};ex.onclick=()=>fsOff();
+b.append(fl,pz,st,ex);ps.append(b);let t=0;
 const wake=()=>{if(!S.fs)return;b.classList.remove('idle');clearTimeout(t);t=setTimeout(()=>b.classList.add('idle'),2800)};
 ps.addEventListener('pointermove',wake);ps.addEventListener('pointerdown',wake);R.fsWake=wake}
 function fsNative(){return document.fullscreenElement||document.webkitFullscreenElement}
@@ -330,7 +330,9 @@ const E={rd:0,ic:0,lim:64,t0:0,lc:0};
 const RDC={motion:1,looks:1,pen:1};
 /* 見えているオブジェクトが変化した時(または隠す/ペン操作の時)だけ、画面更新を要求する */
 const rdMark=(T,d)=>{if(RDC[d.cat]&&(T.vis||d.cat=='pen'||d.op=='looks_hide'||(T.pen&&T.pen.down)))E.rd=1};
-const now=()=>performance.now();
+/* 一時停止中は時計も止める(「〜秒待つ」・タイマー・動きの秒数が、止めている間に進まない) */
+const PAU={t:0,off:0,ac:null};
+const now=()=>(PAU.t||performance.now())-PAU.off;
 const costList=T=>{const m=T.c&&ownerOf(T.c);return m?m.s.cs:[]};
 function hatIndex(sc){const h={flag:[],click:[],clone:[],msg:[],key:[],gt:[],bd:[],ex:[],xe:[]};sc.forEach(s=>{const f=s.b[0],d=f&&BK[f.op];if(!d||d.kind!='hat')return;if(f.op=='event_whenflag')h.flag.push(s);else if(f.op=='event_whenclicked')h.click.push(s);else if(f.op=='event_whenbroadcast')h.msg.push(s);else if(f.op=='event_whenkey')h.key.push(s);else if(f.op=='event_whengt')h.gt.push(s);else if(f.op=='event_whenbackdrop')h.bd.push(s);else if(f.op=='control_startasclone')h.clone.push(s);else if(d.ex)(d.ex.ev?h.xe:h.ex).push(s)});return h}
 function mkTarget(o){const sc=JSON.parse(JSON.stringify(o.sc));return{id:uid(),name:o.name,src:o,stage:!!o.stage,isClone:false,x:o.x,y:o.y,size:o.size,dir:o.dir,rot:o.rot,vis:o.vis,ghost:o.ghost,c:alive(o)?o.c:null,vars:JSON.parse(JSON.stringify(o.vars)),lists:JSON.parse(JSON.stringify(o.lists||{})),sc,hats:hatIndex(sc),dead:false}}
@@ -467,7 +469,7 @@ try{const n=Object.keys(HPC);return new Function('K',...n,'return function'+(syn
 /* スクリプト(先頭のハットを除く本体)を動かすジェネレータを返す。コンパイル済みならそれ、だめならインタプリタ */
 function scriptGen(s,T,th){if(ENG.compile===false)return runList(s.b.slice(1),T,th);let f=CJ.get(s);if(f===undefined){f=cjBuild(s.b.slice(1));CJ.set(s,f)}return f?f(T,th):runList(s.b.slice(1),T,th)}
 H.scriptGen=scriptGen;
-function ensureLoop(){if(!RT||RT.raf)return;RT.next=now();RT.raf=requestAnimationFrame(loop)}
+function ensureLoop(){if(!RT||RT.raf||RT.pause)return;RT.next=now();RT.raf=requestAnimationFrame(loop)}
 /* 1フレーム分の実行(Scratchの Sequencer.stepThreads と同じ):
    全スレッドを1周 → まだ動けるスレッドがあり、画面更新が要求されておらず、時間に余裕があれば、もう1周。 */
 function tickAll(){const t0=now();E.rd=0;E.t0=t0;E.lc=t0;E.ic=0;const st=ENG.st;st.ticks++;let pc=0,nx=1,lt=t0;
@@ -480,15 +482,25 @@ if(!act||E.rd||!L.length)break;
 if(pc>=nx){const n=now();if(n-t0>=ENG.workMs)break;const per=(n-lt)/pc;lt=n;pc=0;nx=per<0.02?Math.min(256,Math.max(1,Math.floor(2/Math.max(per,1e-4)))):per<0.5?4:1}}
 cmpT(RT.threads);/* この周で止まったスレッドは、フレームの終わりに必ず取り除く */const dt=now()-t0;st.ms+=dt;if(dt>st.max)st.max=dt}
 function cmpT(L){let k=0;for(let i=0;i<L.length;i++){const t=L[i];if(t.dead){if(RT.tmap.get(t.key)===t)RT.tmap.delete(t.key)}else L[k++]=t}L.length=k}
-function loop(){if(!RT)return;RT.raf=-1;/* 実行中は予約済み扱い(tick中にスレッドが始まっても二重に予約しない) */const t=now(),fi=1000/ENG.fps;
+function loop(){if(!RT)return;if(RT.pause){RT.raf=0;return}RT.raf=-1;/* 実行中は予約済み扱い(tick中にスレッドが始まっても二重に予約しない) */const t=now(),fi=1000/ENG.fps;
 if(t>=RT.next-1){tickAll();RT.next+=fi;if(RT.next<t-fi)RT.next=t;SCN.drawNow()}
 if(!RT)return;RT.raf=0;if(RT.threads.length||(!RT.halt&&RT.list.some(T=>(T.hats.gt&&T.hats.gt.length)||(T.hats.ex&&T.hats.ex.length))))RT.raf=requestAnimationFrame(loop);else updateRunUI()}
-function flag(){if(!S.open)return;if(H.stopSound)H.stopSound();if(!RT)buildRT();else killAll();RT.halt=0;RT.t0=now();RT.list.forEach(T=>{(T.hats.gt||[]).forEach(s=>{s._on=false});T.xon=null});for(const T of RT.list.slice())for(const s of T.hats.flag)startScript(T,s);ensureLoop();SCN.drawNow();updateRunUI()}
+function flag(){if(!S.open)return;unpause();if(H.stopSound)H.stopSound();if(!RT)buildRT();else killAll();RT.halt=0;RT.t0=now();RT.list.forEach(T=>{(T.hats.gt||[]).forEach(s=>{s._on=false});T.xon=null});for(const T of RT.list.slice())for(const s of T.hats.flag)startScript(T,s);ensureLoop();SCN.drawNow();updateRunUI()}
 function killAll(){if(!RT)return;RT.threads.forEach(t=>{t.dead=true;t.stop=true});RT.threads=[];RT.tmap.clear();const L=RT.list.filter(t=>!t.isClone);RT.list.forEach(t=>{if(t.isClone)t.dead=true});RT.list=L;RT.clones=0}
-function stopAll(){if(H.stopSound)H.stopSound();if(!RT)return;RT.halt=1;killAll();SCN.drawNow();updateRunUI()}
-function reset(){micStop();if(H.stopSound)H.stopSound();if(!RT){updateRunUI();return}killAll();if(RT.raf)cancelAnimationFrame(RT.raf);RT=null;if(R.root){R.root.classList.remove('run');updateRunUI();SCN.drawNow();if(H.renderWS)H.renderWS();refreshProps()}}
+function stopAll(){unpause();if(H.stopSound)H.stopSound();if(!RT)return;RT.halt=1;killAll();SCN.drawNow();updateRunUI()}
+/* ---------- 一時停止 ----------
+   ・止めるのは、スクリプト・クローン・時計・音(再生中の音は止めた位置から続く)。画面・クローン・変数はそのまま
+   ・止めている間のクリック・キーでは、スクリプトを始めません。もう一度押すと、止めた場所から続きます
+   ・停止・旗・リセットを押すと、一時停止は解除されます */
+function unpause(){if(PAU.t){PAU.off+=performance.now()-PAU.t;PAU.t=0}if(RT)RT.pause=0;if(PAU.ac){const a=PAU.ac;PAU.ac=null;try{a.resume().catch(()=>{})}catch(e){}}}
+function pause(){if(!RT||RT.pause||RT.halt)return;RT.pause=1;PAU.t=performance.now();if(RT.raf>0)cancelAnimationFrame(RT.raf);RT.raf=0;
+try{const A=window.PaintAudio;if(A&&A.activeCount>0){const c=A.audioContext();if(c&&c.state==='running'){PAU.ac=c;c.suspend().catch(()=>{})}}}catch(e){}
+updateRunUI()}
+function resume(){if(!RT||!RT.pause)return;unpause();ensureLoop();exRedraw();updateRunUI()}
+function togglePause(){if(!RT)return;if(RT.pause)resume();else pause()}
+function reset(){unpause();micStop();if(H.stopSound)H.stopSound();if(!RT){updateRunUI();return}killAll();if(RT.raf)cancelAnimationFrame(RT.raf);RT=null;if(R.root){R.root.classList.remove('run');updateRunUI();SCN.drawNow();if(H.renderWS)H.renderWS();refreshProps()}}
 H.reset=reset;
-function click(X,Y){if(!RT)return;const T=pickAt(RT.list,X,Y,false);if(!T)return;for(const s of T.hats.click)startScript(T,s)}
+function click(X,Y){if(!RT||RT.pause)return;const T=pickAt(RT.list,X,Y,false);if(!T)return;for(const s of T.hats.click)startScript(T,s)}
 H.click=click;H.stat=()=>RT?'スレッド '+RT.threads.length+(H.cloneStat?' / '+H.cloneStat():''):'';
 function broadcast(msg){const out=[],m=String(msg).toLowerCase();for(const T of RT.list.slice())for(const s of T.hats.msg){if(String(s.b[0].in.MSG).toLowerCase()===m)out.push(startScript(T,s))}return out}
 Object.assign(H,{startScript,broadcast,stopAll,killAll,hatIndex,ev,runList});
@@ -549,7 +561,7 @@ if(k.length==1&&/[a-z0-9]/i.test(k))s.add(k.toLowerCase());
 else{if(m=/^Key([A-Z])$/.exec(c))s.add(m[1].toLowerCase());else if(m=/^(?:Digit|Numpad)([0-9])$/.exec(c))s.add(m[1]);if(k.length==1&&k!=' ')s.add(k)}
 if(k==' '||c=='Space')s.add('space');
 const n={Enter:'enter',Shift:'shift',Control:'control',Alt:'alt',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[k];if(n)s.add(n);if(c=='NumpadEnter')s.add('enter');return s}
-document.addEventListener('keydown',e=>{if(!S.open||!RT)return;const t=e.target;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.isContentEditable||document.querySelector('.sc-ov,#uidlg'))return;
+document.addEventListener('keydown',e=>{if(!S.open||!RT||RT.pause)return;const t=e.target;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.isContentEditable||document.querySelector('.sc-ov,#uidlg'))return;
 const ids=keyIds(e);if(!ids.size)return;let hit=false;
 for(const T of RT.list.slice())for(const s of T.hats.key){const v=String(s.b[0].in.KEY).toLowerCase();if(v=='any'||ids.has(v)){startScript(T,s);hit=true}}
 if(hit&&!e.ctrlKey&&!e.metaKey&&!e.altKey)e.preventDefault()});
@@ -863,16 +875,18 @@ function markRunning(){if(!WS.wsc)return;const o=OBJ();WS.wsc.querySelectorAll('
 setInterval(()=>{if(S.open&&RT)markRunning()},200);
 /* ---------- 実行ボタン ---------- */
 let RB={};
-H.buildRunUI=c=>{RB.flag=BTN('sc_flag','','緑の旗(実行を開始。全オブジェクトの「緑の旗が押されたとき」を動かす)','flag');RB.stop=BTN('sc_stop','','停止(すべてのスクリプトとクローンを止める。見た目はそのまま)','stop');RB.reset=BTN('sc_reset','','リセット(編集時の状態に戻し、クローンと変数も初期化)','rst');RB.flag.innerHTML=SCR_FLAG;RB.stop.innerHTML=SCR_STOP;
-RB.flag.onclick=flag;RB.stop.onclick=stopAll;RB.reset.onclick=reset;
+H.buildRunUI=c=>{RB.flag=BTN('sc_flag','','緑の旗(実行を開始。全オブジェクトの「緑の旗が押されたとき」を動かす)','flag');RB.stop=BTN('sc_stop','','停止(すべてのスクリプトとクローンを止める。見た目はそのまま)','stop');RB.pause=BTN('sc_pause','','一時停止(実行をその場で止める。もう一度押すと続きから動く)','pause');RB.reset=BTN('sc_reset','','リセット(編集時の状態に戻し、クローンと変数も初期化)','rst');RB.flag.innerHTML=SCR_FLAG;RB.stop.innerHTML=SCR_STOP;RB.pause.innerHTML=SCR_PAUSE;
+RB.flag.onclick=flag;RB.stop.onclick=stopAll;RB.pause.onclick=togglePause;RB.reset.onclick=reset;
 /* FPS(1秒あたりの実行回数)。数値で変更。シーンごとに保存され、実行中でもすぐ反映 */
 const fl=el('label','sc-fps'),fs=el('span',null,'FPS'),fi=el('input');fi.type='number';fi.min=1;fi.max=250;fi.step=1;fi.inputMode='numeric';fi.title='1秒あたりの実行回数(1〜250)。実行中でも変えられます。Scratchは30、TurboWarpは30〜60が一般的';fi.setAttribute('aria-label','FPS');RB.fpsIn=fi;fl.append(fs,fi);
 const setF=(commit)=>{const s=SC();if(!s)return;const n=Math.round(Number(fi.value));if(!Number.isFinite(n)||n<1||n>250){if(commit)fi.value=vFps(s.fps);return}if(s.fps!==n){s.fps=n;if(RT)ENG.fps=n;touch()}if(commit)fi.value=n};
 fi.addEventListener('input',()=>setF(false));fi.addEventListener('change',()=>setF(true));fi.addEventListener('blur',()=>setF(true));fi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')fi.blur()});
-c.append(RB.flag,RB.stop,RB.reset,fl);syncFps()};
+c.append(RB.flag,RB.pause,RB.stop,RB.reset,fl);syncFps();syncPauseUI()};
 function syncFps(){const s=SC();if(RB.fpsIn&&s&&document.activeElement!==RB.fpsIn)RB.fpsIn.value=vFps(s.fps)}
-function updateRunUI(){if(!RB.flag)return;RB.stop.disabled=!RT;RB.reset.disabled=!RT;RB.flag.classList.toggle('on',!!(RT&&RT.threads.length))}
-Object.assign(SCN,{BK,def,flag,stopAll,reset,click,mkBlock,startScript,broadcast,overlap,touchEdge,renderWS,renderPal,markRunning,WS});
+function syncPauseUI(){const can=!!RT&&!RT.halt,p=!!(RT&&RT.pause),t=p?'再開(一時停止を解除して、止めた場所から続ける)':'一時停止(実行をその場で止める。もう一度押すと続きから動く)';
+[RB.pause,R.fsPause].forEach(b=>{if(!b)return;b.disabled=!can;b.classList.toggle('on',p);b.innerHTML=p?SCR_PLAY:SCR_PAUSE;b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-pressed',p?'true':'false')})}
+function updateRunUI(){if(!RB.flag)return;RB.stop.disabled=!RT;RB.reset.disabled=!RT;RB.flag.classList.toggle('on',!!(RT&&RT.threads.length&&!RT.pause));syncPauseUI()}
+Object.assign(SCN,{BK,def,flag,stopAll,pause,resume,togglePause,reset,click,mkBlock,startScript,broadcast,overlap,touchEdge,renderWS,renderPal,markRunning,WS});
 
 Object.defineProperty(SCN,'rt',{get:()=>RT});
 
@@ -1569,9 +1583,9 @@ function exRedraw(){
 E.rd=1;if(exFrame)return;
 exFrame=requestAnimationFrame(()=>{
 exFrame=0;
-if(RT&&!RT.halt)exEmit('BEFORE_EXECUTE');
+if(RT&&!RT.halt&&!RT.pause)exEmit('BEFORE_EXECUTE');
 SCN.drawNow();
-if(RT&&!RT.halt&&S.open&&EX.src.some(s=>(s.ev.BEFORE_EXECUTE||[]).length))exRedraw();
+if(RT&&!RT.halt&&!RT.pause&&S.open&&EX.src.some(s=>(s.ev.BEFORE_EXECUTE||[]).length))exRedraw();
 });
 }
 const EXR=window.createPaintRenderer({

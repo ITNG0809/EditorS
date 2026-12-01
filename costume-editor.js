@@ -139,7 +139,7 @@ IC.fall='<rect x="3" y="3" width="7" height="7" rx="1" fill="currentColor" fill-
 IC.clean='<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 16l8-8M8 12l4-4M12 16l4-4"/>';
 IC.ftol='<path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.4" fill="currentColor"/><circle cx="15" cy="16" r="2.4" fill="currentColor"/>';
 IC.brect=IC.rect;IC.bell=IC.ell;IC.bline=IC.line;IC.copy=IC.dup;IC.gsolid=IC.fillon;IC.eyedrop=IC.pick;
-Object.assign(IC,{joinm:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt"/>',joinr:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="round" stroke-linecap="butt"/>'});
+Object.assign(IC,{strokep:'<path d="M4 6h16"/><path d="M4 12h16" stroke-dasharray="4 3"/><path d="M4 18h16" stroke-dasharray="1 3"/>'});Object.assign(IC,{joinm:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt"/>',joinr:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="round" stroke-linecap="butt"/>'});
 Object.assign(IC,{plus:'<path d="M12 5v14M5 12h14"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',nofill:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M4 20L20 4" stroke="#e33"/>',
 checker:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h8V4M12 20v-8h8" fill="currentColor" fill-opacity=".35"/>',aa:'<path d="M4 19C10 19 14 5 20 5"/><path d="M3 21h4M17 3h4"/>',
 penround:'<circle cx="12" cy="12" r="6" fill="currentColor"/>',pensquare:'<rect x="6" y="6" width="12" height="12" fill="currentColor"/>',penmarker:'<rect x="3" y="8" width="18" height="8" rx="1" fill="currentColor" fill-opacity=".35"/>',
@@ -235,11 +235,38 @@ function tm(s){g.font=`${s.fs}px ${s.fn||'sans-serif'}`;s.w=Math.max(4,g.measure
 function p2d(s){const d=dOf(s);if(s.t!='pd')return new Path2D(d);const p=new Path2D();p.addPath(new Path2D(d),new DOMMatrix().scale(s.w/s.w0,s.h/s.h0));return p}
 function fsty(x,s,f){if(!f||typeof f=='string')return f;const w=s.w/2,h=s.h/2;let G;if(f.g=='h')G=x.createLinearGradient(-w,0,w,0);else if(f.g=='v')G=x.createLinearGradient(0,-h,0,h);else G=x.createRadialGradient(0,0,0,0,0,Math.hypot(w,h));G.addColorStop(0,f.c1);G.addColorStop(1,f.c2);return G}
 const fv=()=>gm=='s'?col('fc'):{g:gm,c1:col('fc'),c2:col('fc2')};
-const jn=s=>s.sj=='miter'?'miter':'round';/* 縁の角タイプ: miter=角(シャープ) / round=丸。未設定(旧データ)は丸 */
+const jn=s=>s.sj=='miter'?'miter':s.sj=='bevel'?'bevel':'round';
+/* ===== 線(Stroke)の拡張設定。すべて SVG 標準の stroke-* 属性に対応する(未設定=従来どおりの見た目)
+   sd=線種(solid/dot/dash/long/dd/ddd/custom) sda=カスタム破線[長さ,間隔,...] slc=線端 sj=角 sml=マイター制限 sdo=破線の開始位置 sop=線の不透明度(0〜1) */
+const SK_PRE={dot:[1,2],dash:[3,2],long:[6,3],dd:[4,2,1,2],ddd:[4,2,1,2,1,2]},SK_KEYS=['sd','sda','slc','sml','sdo','sop'],SKD={};
+const lcOf=s=>s.slc=='butt'||s.slc=='square'?s.slc:'round';
+const mlOf=s=>{const v=+s.sml;return isFinite(v)&&v>=1?v:10};
+const sopOf=s=>{const v=s.sop==null?1:+s.sop;return isFinite(v)?Math.min(1,Math.max(0,v)):1};
+const sdoOf=s=>{const v=+s.sdo;return isFinite(v)?v:0};
+/* 破線の配列(実寸)。プリセットは線幅(最小1)の倍数なので、太さを変えても見た目の比率が保たれる */
+function dashOf(s){const k=s.sd;let a=[];if(k=='custom')a=(Array.isArray(s.sda)?s.sda:[]).map(v=>Math.max(0,+v||0));else if(SK_PRE[k]){const b=Math.max(+s.sw||0,1);a=SK_PRE[k].map(v=>v*b);
+/* 丸/四角の線端は各破線の両端に線幅の半分ずつ伸びるので、その分を破線から引いて間隔へ足す(線端が違っても点線・破線の見た目の長さが同じになる) */
+if(lcOf(s)!='butt')for(let i=0;i+1<a.length;i+=2){const r=Math.min(b,a[i]-.01);if(r>0){a[i]=+(a[i]-r).toFixed(4);a[i+1]=+(a[i+1]+r).toFixed(4)}}}
+return a.length&&a.reduce((p,v)=>p+v,0)>0?a:[]}
+const skExt=s=>Math.max(jn(s)=='miter'?mlOf(s)/2:.5,lcOf(s)=='square'?.7072:.5);/* 線幅に対する、図形の外側へのはみ出し倍率 */
+function skCanvas(x,s){x.lineCap=lcOf(s);x.lineJoin=jn(s);x.miterLimit=mlOf(s);x.setLineDash(dashOf(s));x.lineDashOffset=sdoOf(s);const o=sopOf(s);if(o<1)x.globalAlpha*=o}
+const skDef=()=>{const o={};SK_KEYS.forEach(k=>{if(SKD[k]!=null)o[k]=Array.isArray(SKD[k])?SKD[k].slice():SKD[k]});return o};
+const skCopy=s=>{const o={};SK_KEYS.forEach(k=>{if(s&&s[k]!=null)o[k]=Array.isArray(s[k])?s[k].slice():s[k]});return o};
+function skDefSet(q){for(const k in q){const v=q[k];if(k=='sd'&&v=='solid'||k=='slc'&&v=='round'||k=='sml'&&v==10||k=='sdo'&&!v||k=='sop'&&v>=1)delete SKD[k];else if(SK_KEYS.includes(k))SKD[k]=Array.isArray(v)?v.slice():v}}
+function skDefFrom(s){SK_KEYS.forEach(k=>delete SKD[k]);Object.assign(SKD,skCopy(s))}
+/* SVG の stroke 系属性(辞書 a)から図形の線設定を作る。sw=取り込み後の線幅, sc=変換の拡大率 */
+function skFromSvg(a,sw,sc){const o={},lc=(a['stroke-linecap']||'butt').trim();if(lc=='butt'||lc=='square')o.slc=lc;
+const ml=parseFloat(a['stroke-miterlimit']);if(isFinite(ml)&&ml>=1&&ml!=10)o.sml=ml;
+const so=parseFloat(a['stroke-opacity']);if(isFinite(so)&&so<1)o.sop=Math.max(0,so);
+const da=(a['stroke-dasharray']||'').trim();
+if(da&&da!='none'){let v=da.split(/[\s,]+/).map(parseFloat);if(v.length&&v.every(n=>isFinite(n)&&n>=0)){if(v.length%2)v=v.concat(v);v=v.map(n=>+(n*sc).toFixed(4));
+if(v.reduce((p,n)=>p+n,0)>0){const b=Math.max(sw,1);let k='custom';for(const n in SK_PRE){const q=dashOf({sd:n,sw:sw,slc:o.slc});if(q.length==v.length&&q.every((m,i)=>Math.abs(m-v[i])<=.01+b*.002)){k=n;break}}
+o.sd=k;if(k=='custom')o.sda=v;const d0=parseFloat(a['stroke-dashoffset']);if(isFinite(d0)&&d0)o.sdo=+(d0*sc).toFixed(4)}}}
+return o}/* 縁の角タイプ: miter=角(シャープ) / round=丸。未設定(旧データ)は丸 */
 function dsh(x,s){if(s===TEH&&x===g)return;x.save();x.translate(s.x,s.y);x.rotate(s.r);if(s.mx)x.scale(-1,1);
 if(s.t=='img'){if(s.im&&s.im.complete)x.drawImage(s.im,-s.w/2,-s.h/2,s.w,s.h)}
-else if(s.t=='txt'){x.font=`${s.fs}px ${s.fn||'sans-serif'}`;x.textBaseline='middle';x.textAlign='center';if(s.f){x.fillStyle=fsty(x,s,s.f);x.fillText(s.tx,0,0)}if(s.s){x.strokeStyle=s.s;x.lineWidth=s.sw;x.lineJoin=jn(s);x.miterLimit=10;x.strokeText(s.tx,0,0)}}
-else{const p=p2d(s);if(s.f){x.fillStyle=fsty(x,s,s.f);x.fill(p,s.fr||'evenodd')}if(s.s){x.strokeStyle=s.s;x.lineWidth=s.sw;x.lineCap='round';x.lineJoin=jn(s);x.miterLimit=10;x.stroke(p)}}
+else if(s.t=='txt'){x.font=`${s.fs}px ${s.fn||'sans-serif'}`;x.textBaseline='middle';x.textAlign='center';if(s.f){x.fillStyle=fsty(x,s,s.f);x.fillText(s.tx,0,0)}if(s.s&&(s.sw==null||s.sw>0)){x.strokeStyle=s.s;x.lineWidth=s.sw;skCanvas(x,s);x.strokeText(s.tx,0,0)}}
+else{const p=p2d(s);if(s.f){x.fillStyle=fsty(x,s,s.f);x.fill(p,s.fr||'evenodd')}if(s.s&&(s.sw==null||s.sw>0)){x.strokeStyle=s.s;x.lineWidth=s.sw;skCanvas(x,s);x.stroke(p)}}
 x.restore()}
 /* ===== ベクター → ビットマップ(アンチエイリアス ON/OFF 対応) =====
    ON : 通常のCanvas描画(従来どおり)
@@ -251,8 +278,8 @@ function rasterVecOff(W,H,shapes,k,ox,oy){const out=new Uint8ClampedArray(W*H*4)
 for(const s of shapes){if(s.hid)continue;const L=[];
 if(s.t=='img')L.push({sh:s,col:null,a0:1,sm:false});
 else{if(s.f){const q=solid(s.f);L.push({sh:{...s,s:null,f:q?toStr({...q,a:1}):s.f},col:q?[q.r,q.g,q.b]:null,a0:q?q.a:1})}
-if(s.s&&s.sw>0){const q=solid(s.s);L.push({sh:{...s,f:null,s:q?toStr({...q,a:1}):s.s},col:q?[q.r,q.g,q.b]:null,a0:q?q.a:1})}}
-if(!L.length)continue;const[bx0,by0,bx1,by1]=ubox([s]),m=(s.sw||0)*6+4,rx0=Math.max(0,Math.floor((bx0-m-ox)*k)),ry0=Math.max(0,Math.floor((by0-m-oy)*k)),rx1=Math.min(W,Math.ceil((bx1+m-ox)*k)),ry1=Math.min(H,Math.ceil((by1+m-oy)*k)),rw=rx1-rx0,rh=ry1-ry0;if(rw<=0||rh<=0)continue;
+if(s.s&&s.sw>0){const q=solid(s.s);L.push({sh:{...s,f:null,s:q?toStr({...q,a:1}):s.s,sop:1},col:q?[q.r,q.g,q.b]:null,a0:(q?q.a:1)*sopOf(s)})}}
+if(!L.length)continue;const[bx0,by0,bx1,by1]=ubox([s]),m=(s.sw||0)*Math.max(6,skExt(s)+1)+4,rx0=Math.max(0,Math.floor((bx0-m-ox)*k)),ry0=Math.max(0,Math.floor((by0-m-oy)*k)),rx1=Math.min(W,Math.ceil((bx1+m-ox)*k)),ry1=Math.min(H,Math.ceil((by1+m-oy)*k)),rw=rx1-rx0,rh=ry1-ry0;if(rw<=0||rh<=0)continue;
 for(const l of L){const T=document.createElement('canvas');T.width=rw;T.height=rh;const x=T.getContext('2d',{willReadFrequently:true});x.setTransform(k,0,0,k,-ox*k-rx0,-oy*k-ry0);if(l.sm===false)x.imageSmoothingEnabled=false;dsh(x,l.sh);aoCompose(out,W,H,x.getImageData(0,0,rw,rh).data,rx0,ry0,rw,rh,l.col,l.a0)}}
 return out}
 // 図形列を canvas o に描く。出力座標 = (世界座標 - (ox,oy)) * k。アンチエイリアスの設定(#aa)に従う
@@ -369,7 +396,7 @@ s.pts.splice(i+1,0,[F[0]/w,F[1]/h,(D[0]-F[0])/w,(D[1]-F[1])/h,(E[0]-F[0])/w,(E[1
 const paperOK=()=>{if(typeof paper=='undefined'){alert('Paper.jsを読み込めませんでした。結合・マスク・減算・フィルター・切り取り・ベクター消しゴムはオンライン接続が必要です。');return false}if(!paperOK.i){paper.setup(document.createElement('canvas'));paperOK.i=1}return true};
 const elig=s=>s.t=='rect'||s.t=='ell'||s.t=='pd'||(s.t=='path'&&s.cl);
 function toP(s){const it=paper.PathItem.create(dOf(s));if(s.t=='pd')it.scale(s.w/s.w0,s.h/s.h0,[0,0]);it.rotate(s.r*180/Math.PI,[0,0]);it.translate([s.x,s.y]);return it}
-function fromP(it,t){const b=it.bounds;if(!b||(b.width<.5&&b.height<.5))return null;const cx=b.center.x,cy=b.center.y,w=Math.max(b.width,.01),h=Math.max(b.height,.01);it.translate([-cx,-cy]);return{t:'pd',d:it.pathData,w0:w,h0:h,w,h,x:cx,y:cy,r:0,f:t.f,s:t.s,sw:t.sw,...(t.sj?{sj:t.sj}:{})}}
+function fromP(it,t){const b=it.bounds;if(!b||(b.width<.5&&b.height<.5))return null;const cx=b.center.x,cy=b.center.y,w=Math.max(b.width,.01),h=Math.max(b.height,.01);it.translate([-cx,-cy]);return{t:'pd',d:it.pathData,w0:w,h0:h,w,h,x:cx,y:cy,r:0,f:t.f,s:t.s,sw:t.sw,...(t.sj?{sj:t.sj}:{}),...skCopy(t)}}
 function bool(op){if(!paperOK())return;const c=C(),L=c.sh.filter(s=>sel.includes(s));
 if(L.length<2||!L.every(elig))return alert('閉じた図形(四角・楕円・多角形・図形ライブラリ・結合結果)を2つ以上選んでください。線・ペン・文字・画像は対象外です。');
 hist();const P=L.map(toP),o={insert:false};let r=P[0];
@@ -470,7 +497,7 @@ function swNum(){const v=parseFloat($('#sw').value);if(!isFinite(v))return swLas
 function penLike(){return C().k=='b'||['brush','pen','eras','line'].includes(tool)}
 function swv(){const v=swNum();return v>0?v:1}
 function swNorm(){const e=$('#sw'),v=parseFloat(e.value);if(!isFinite(v))e.value=swLast;else if(v<0)e.value=0;if(penLike()&&!(parseFloat(e.value)>0)){e.value=1;swLast=1}else swLast=Math.max(0,parseFloat(e.value))}
-function sty(){const w=swNum(),pen=penLike();return{f:$('#fo').checked?fv():null,s:$('#so').checked&&(w>0||pen)?col('sc'):null,sw:pen?(w>0?w:1):w,sj:SJ}}
+function sty(){const w=swNum(),pen=penLike();return{f:$('#fo').checked?fv():null,s:$('#so').checked&&(w>0||pen)?col('sc'):null,sw:pen?(w>0?w:1):w,sj:SJ,...skDef()}}
 function box(a,b,sq){let dx=b[0]-a[0],dy=b[1]-a[1];if(sq){const m=Math.max(Math.abs(dx),Math.abs(dy));dx=Math.sign(dx||1)*m;dy=Math.sign(dy||1)*m}return[[a[0],a[1]],[a[0]+dx,a[1]+dy]]}
 function mkS(t,a,b){const w=Math.max(Math.abs(b[0]-a[0]),1),h=Math.max(Math.abs(b[1]-a[1]),1),y=sty(),s={t,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,r:0,w,h,...y};
 if(t=='rect')s.rr=+$('#rr').value;
@@ -479,7 +506,7 @@ function mkC(a,b,kind){const w=Math.max(Math.abs(b[0]-a[0]),1),h=Math.max(Math.a
 if(kind=='poly')Object.assign(s,{t:'path',pts:ngon(Math.max(3,Math.min(24,+$('#ns').value|0)),+$('#ind').value/100),cl:1,sm:0});
 else{const e=SHL[curShape];if(e.pts)Object.assign(s,{t:'path',pts:e.pts,cl:1,sm:0});else Object.assign(s,{t:'pd',d:e.d,w0:1,h0:1})}return s}
 function mkA(a,b){const len=Math.max(Math.hypot(b[0]-a[0],b[1]-a[1]),1);return{t:'path',x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,r:Math.atan2(b[1]-a[1],b[0]-a[0]),w:len,h:Math.max(swNum()*3,18),pts:[[-.5,-.2],[.1,-.2],[.1,-.5],[.5,0],[.1,.5],[.1,.2],[-.5,.2]],cl:1,sm:0,...sty()}}
-function mkP(P,kind){const xs=P.map(q=>q[0]),ys=P.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=Math.max(x1-x0,1),h=Math.max(y1-y0,1),y=sty(),s={t:'path',x:(x0+x1)/2,y:(y0+y1)/2,r:0,w,h,sw:y.sw,sj:SJ,f:null,s:kind=='brush'?col('fc'):kind=='eras'?'rgba(120,120,120,.5)':col('sc'),sm:1};
+function mkP(P,kind){const xs=P.map(q=>q[0]),ys=P.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=Math.max(x1-x0,1),h=Math.max(y1-y0,1),y=sty(),s={t:'path',x:(x0+x1)/2,y:(y0+y1)/2,r:0,w,h,sw:y.sw,sj:SJ,...(kind=='brush'||kind=='eras'?{}:skDef()),f:null,s:kind=='brush'?col('fc'):kind=='eras'?'rgba(120,120,120,.5)':col('sc'),sm:1};
 s.pts=P.map(q=>[(q[0]-s.x)/w,(q[1]-s.y)/h]);if(s.pts.length<2)s.pts.push(s.pts[0]);return s}
 function build(a,b,sq){if(tool=='rect'||tool=='ell'){const q=box(a,b,sq);return mkS(tool,q[0],q[1])}
 if(tool=='line')return mkS('line',snap(a),snap(b));if(tool=='poly'||tool=='shp'){const q=box(a,b,sq);return mkC(q[0],q[1],tool)}
@@ -689,8 +716,8 @@ $('#g_bpen').hidden=v||!['brush','eras','brect','bell','bline','bsel'].includes(
 ['gs:s','gh:h','gv:v','gr:r'].forEach(x=>{const[i,m]=x.split(':');$('#'+i).className=gm==m?'on':''});$('#mu').className=multi?'on':'';
 if(v&&s0){if(s0.t!='img')SJ=jn(s0);if(s0.t!='txt'){$('#fo').checked=!!s0.f;$('#so').checked=!!s0.s||s0.sw===0}if(s0.f){if(typeof s0.f=='string'){gm='s';setCol('fc',s0.f)}else{gm=s0.f.g;setCol('fc',s0.f.c1);setCol('fc2',s0.f.c2)}}if(s0.s)setCol('sc',s0.s);$('#sw').value=s0.sw!=null?s0.sw:4;if(s0.t=='rect')$('#rr').value=s0.rr||0;
 if(s0.t=='txt'){const i=FL.findIndex(f=>f.css==s0.fn);if(i>=0)$('#fn').value=i}}
-$('#sjm').className=SJ=='miter'?'on':'';$('#sjr').className=SJ=='miter'?'':'on';$('#sjm').setAttribute('aria-pressed',SJ=='miter');$('#sjr').setAttribute('aria-pressed',SJ!='miter');dis('undo',!c.u.length);dis('redo',!c.r.length);
-['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length;const sb=$('#s2s');if(sb)sb.disabled=!sel.some(s2sOK)}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
+$('#sjm').className=SJ=='miter'?'on':'';$('#sjr').className=SJ=='round'?'on':'';$('#sjm').setAttribute('aria-pressed',SJ=='miter');$('#sjr').setAttribute('aria-pressed',SJ=='round');dis('undo',!c.u.length);dis('redo',!c.r.length);
+['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();if(window.SKP)SKP.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length;const sb=$('#s2s');if(sb)sb.disabled=!sel.some(s2sOK)}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
 function ap(){const c=C();if(c.k!='v'||!sel.length)return;if(!dirty){hist();dirty=1;dis('undo',0);dis('redo',1)}sel.forEach(s=>{const y=sty();if(s.t=='txt'){s.f=fv();s.s=y.s;s.sw=Math.max(1,y.sw/2)}else if(s.t=='img'){}else{s.f=s.t=='line'?null:y.f;s.s=y.s||(s.t=='line'?col('fc'):null);s.sw=s.t=='line'&&!(y.sw>0)?1:y.sw}});draw();thumbs()}
 ['fc','fc2','sc','fo','so'].forEach(i=>{$('#'+i).addEventListener('input',ap);$('#'+i).addEventListener('change',()=>{ap();dirty=0})});
 {const e=$('#sw');e.addEventListener('input',ap);e.addEventListener('change',()=>{swNorm();ap();dirty=0})}
@@ -775,7 +802,7 @@ return[-s.w/2,-s.h/2,s.w/2,s.h/2]}
 function vecShown(s){return !s.hid&&(s.t!='img'||(s.im&&s.im.complete))}
 function vecBBox(c){const L=c.sh.filter(vecShown);if(!L.length)return null;
 let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
-for(const s of L){const q=vgeo(s),sw=s.t=='img'||!s.s?0:(+s.sw||0),m=sw*(s.sj=='miter'?5:.5)+(s.t=='txt'?(+s.fs||0)*.5:0)+2,co=Math.cos(s.r||0),si=Math.sin(s.r||0);
+for(const s of L){const q=vgeo(s),sw=s.t=='img'||!s.s?0:(+s.sw||0),m=sw*skExt(s)+(s.t=='txt'?(+s.fs||0)*.5:0)+2,co=Math.cos(s.r||0),si=Math.sin(s.r||0);
 for(const[px0,py] of[[q[0]-m,q[1]-m],[q[2]+m,q[1]-m],[q[0]-m,q[3]+m],[q[2]+m,q[3]+m]]){const px=s.mx?-px0:px0,wx=s.x+px*co-py*si,wy=s.y+px*si+py*co;X0=Math.min(X0,wx);X1=Math.max(X1,wx);Y0=Math.min(Y0,wy);Y1=Math.max(Y1,wy)}}
 const W0=X1-X0,H0=Y1-Y0;if(!isFinite(W0+H0)||!(W0>0&&H0>0))return null;
 const k=Math.min(1,2048/Math.max(W0,H0)),ox=Math.floor(X0),oy=Math.floor(Y0),o=document.createElement('canvas');o.width=Math.max(1,Math.ceil((X1-ox)*k));o.height=Math.max(1,Math.ceil((Y1-oy)*k));
@@ -856,14 +883,16 @@ if(m=='fit'){const bb=bmBBox(o);if(bb){const q=document.createElement('canvas');
 o.toBlob(b=>{if(b)dl(b,c.n+'.png')})}
 else dl(new Blob([svg(c,m=='fit'?vecBBox(c):null)],{type:'image/svg+xml'}),c.n+'.svg')}
 $('#expb').onclick=()=>exportCostume();
+const skAttrs=s=>{const c=s.s,q=c&&typeof c=='string'?parseC(c):null,o=sopOf(s);let a;if(!c)a='stroke="none"';else if(q){const al=q.a*o;a=`stroke="#${h2(q.r)}${h2(q.g)}${h2(q.b)}"`+(al<.999?` stroke-opacity="${+al.toFixed(3)}"`:'')}else a=`stroke="${c}"`+(o<.999?` stroke-opacity="${+o.toFixed(3)}"`:'');
+a+=` stroke-width="${s.sw}" stroke-linecap="${lcOf(s)}" stroke-linejoin="${jn(s)}" stroke-miterlimit="${mlOf(s)}"`;const d=c?dashOf(s):[];if(d.length){a+=` stroke-dasharray="${d.map(v=>+v.toFixed(4)).join(' ')}"`;const f=sdoOf(s);if(f)a+=` stroke-dashoffset="${+f.toFixed(4)}"`}return a};
 const ca=(a,c)=>{if(!c)return`${a}="none"`;const q=typeof c=='string'&&parseC(c);return q&&q.a<.999?`${a}="#${h2(q.r)}${h2(q.g)}${h2(q.b)}" ${a}-opacity="${+q.a.toFixed(3)}"`:`${a}="${c}"`};
 const stp=(c,o)=>{const q=parseC(c)||{r:0,g:0,b:0,a:1};return`<stop offset="${o}" stop-color="#${h2(q.r)}${h2(q.g)}${h2(q.b)}" stop-opacity="${+q.a.toFixed(3)}"/>`};
 function svg(c,bb){const df=[],ox=bb?bb[0]:0,oy=bb?bb[1]:0,SW=bb?bb[2]-bb[0]:c.w,SH=bb?bb[3]-bb[1]:c.h,nx=v=>bb?+(v-ox).toFixed(4):v,ny=v=>bb?+(v-oy).toFixed(4):v;const fl=(s,f)=>{if(!f)return'none';if(typeof f=='string')return f;const id='g'+df.length,w=(s.t=='pd'?s.w0:s.w)/2,h=(s.t=='pd'?s.h0:s.h)/2,st=stp(f.c1,0)+stp(f.c2,1);
 df.push(f.g=='r'?`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${Math.hypot(w,h)}">${st}</radialGradient>`:`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f.g=='h'?-w:0}" y1="${f.g=='v'?-h:0}" x2="${f.g=='h'?w:0}" y2="${f.g=='v'?h:0}">${st}</linearGradient>`);return`url(#${id})`};
 let b='';if(c.k=='b')b=`<image href="${flatURL(c)}" width="${c.w}" height="${c.h}"/>`;else c.sh.forEach(s=>{if(s.hid)return;const t=`transform="translate(${nx(s.x)} ${ny(s.y)}) rotate(${s.r*180/Math.PI})${s.mx?' scale(-1 1)':''}"`;
 if(s.t=='img')b+=`<image ${t} href="${s.src}" x="${-s.w/2}" y="${-s.h/2}" width="${s.w}" height="${s.h}"/>`;
-else if(s.t=='txt')b+=`<text ${t} font-family="${esc(s.fn||'sans-serif')}" font-size="${s.fs}" text-anchor="middle" dominant-baseline="central" ${ca('fill',fl(s,s.f))} ${ca('stroke',s.s)} stroke-width="${s.sw}" stroke-linejoin="${jn(s)}" stroke-miterlimit="10">${esc(s.tx)}</text>`;
-else{const pd=s.t=='pd';b+=`<path transform="translate(${nx(s.x)} ${ny(s.y)}) rotate(${s.r*180/Math.PI})${pd?` scale(${s.w/s.w0} ${s.h/s.h0})`:''}"${pd?' vector-effect="non-scaling-stroke"':''} d="${dOf(s)}" ${ca('fill',fl(s,s.f))} fill-rule="${s.fr||'evenodd'}" ${ca('stroke',s.s)} stroke-width="${s.sw}" stroke-linecap="round" stroke-linejoin="${jn(s)}" stroke-miterlimit="10"/>`}});
+else if(s.t=='txt')b+=`<text ${t} font-family="${esc(s.fn||'sans-serif')}" font-size="${s.fs}" text-anchor="middle" dominant-baseline="central" ${ca('fill',fl(s,s.f))} ${skAttrs(s)}>${esc(s.tx)}</text>`;
+else{const pd=s.t=='pd';b+=`<path transform="translate(${nx(s.x)} ${ny(s.y)}) rotate(${s.r*180/Math.PI})${pd?` scale(${s.w/s.w0} ${s.h/s.h0})`:''}"${pd?' vector-effect="non-scaling-stroke"':''} d="${dOf(s)}" ${ca('fill',fl(s,s.f))} fill-rule="${s.fr||'evenodd'}" ${skAttrs(s)}/>`}});
 const ff=fonts.filter(f=>f.data).map(f=>`@font-face{font-family:"${f.n}";src:url(${f.data})}`).join(''),dd=df.join('')+(ff?`<style>${ff}</style>`:'');
 return`<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}">${dd?`<defs>${dd}</defs>`:''}${b}</svg>`}
 
@@ -908,8 +937,8 @@ const col=id=>toStr(getC(id));
 function setCol(id,str,quiet){const c=parseC(str);if(!c)return;$('#'+id).value='#'+h2(c.r)+h2(c.g)+h2(c.b);CA[id]=+c.a.toFixed(3);refChips();if(CP.open&&CP.t==id&&!quiet){cpLoad(id,true);cpPaint()}}
 function refChips(){const cc=C();[['cf','fc'],['cs','sc'],['c2','fc2']].forEach(([b,id])=>{const e=$('#'+b);let ch=e.querySelector('.chip');if(!ch){e.insertAdjacentHTML('beforeend','<i class="chip ck"></i>');ch=e.querySelector('.chip')}ch.style.setProperty('--c',col(id));e.classList.toggle('cur',CP.t==id);ch.classList.toggle('none',(id=='fc'&&!$('#fo').checked)||(id=='sc'&&!$('#so').checked&&!!cc&&cc.k=='v'))});if(CP.open)cpTargets()}
 const savePal=()=>{try{localStorage.setItem('ced_pal',JSON.stringify(pal))}catch(e){}};
-const curState=()=>({fc:col('fc'),fc2:col('fc2'),sc:col('sc'),fo:$('#fo').checked,so:$('#so').checked,gm,aa:$('#aa').checked,penK,sw:swNum(),sj:SJ});
-function applyCur(c){setCol('fc',c.fc);setCol('fc2',c.fc2);SJ=c.sj=='miter'?'miter':'round';setCol('sc',c.sc);$('#fo').checked=c.fo;$('#so').checked=c.so;gm=c.gm||'s';$('#aa').checked=c.aa!==false;penK=c.penK||'round';$('#sw').value=c.sw!=null?c.sw:4;swLast=+$('#sw').value;buildPK();refChips()}
+const curState=()=>({fc:col('fc'),fc2:col('fc2'),sc:col('sc'),fo:$('#fo').checked,so:$('#so').checked,gm,aa:$('#aa').checked,penK,sw:swNum(),sj:SJ,skd:skDef()});
+function applyCur(c){setCol('fc',c.fc);setCol('fc2',c.fc2);SJ=c.sj=='miter'||c.sj=='bevel'?c.sj:'round';skDefFrom(c.skd||{});setCol('sc',c.sc);$('#fo').checked=c.fo;$('#so').checked=c.so;gm=c.gm||'s';$('#aa').checked=c.aa!==false;penK=c.penK||'round';$('#sw').value=c.sw!=null?c.sw:4;swLast=+$('#sw').value;buildPK();refChips()}
 const CP={open:0,t:'fc',h:0,s:0,v:1,a:1,old:'#000',del:0,anchor:null};
 function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;let h=0;if(d){h=M==r?((g-b)/d)%6:M==g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return{h,s:M?d/M:0,v:M}}
 function hsv2rgb(h,s,v){const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;const[r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];return{r:Math.round((r+m)*255),g:Math.round((g+m)*255),b:Math.round((b+m)*255)}}
@@ -1071,7 +1100,7 @@ else if(n=='matrix'&&v.length==6)T=v;else if(n=='skewX')T=[1,0,Math.tan(v[0]*Mat
 const cc=v=>{v=(v||'').trim();if(!v||v=='none')return null;const u=v.match(/^url\(\s*['"]?#([^'")]+)/);if(u){const e=doc.getElementById(u[1]),st=e&&e.querySelector('stop');W.add('グラデーション/パターン塗りは単色(最初の色)に置換');return st?cc(st.getAttribute('stop-color')||(st.getAttribute('style')||'').replace(/.*stop-color:\s*([^;]+).*/,'$1')):'#808080'}
 if(/^url/.test(v)){W.add('外部参照の塗りは無視');return null}X.fillStyle='#000';X.fillStyle=v==='currentColor'?'#000':v;return X.fillStyle},al=(c,a)=>{if(!c||a>=1)return c;const q=parseC(c);return q?toStr({...q,a:q.a*a}):c};
 const sty_=(e,p)=>{const o={...p},g=n=>{const m=(e.getAttribute('style')||'').match(new RegExp('(?:^|;)\\s*'+n+'\\s*:\\s*([^;]+)'));return m?m[1].trim():e.getAttribute(n)};
-['fill','stroke','stroke-width','fill-opacity','stroke-opacity','fill-rule','stroke-linejoin'].forEach(n=>{const v=g(n);if(v!=null&&v!=='')o[n]=v});const op=g('opacity');o.op=p.op*(op!=null&&op!==''?fo(op):1);o.disp=g('display')=='none'||g('visibility')=='hidden';return o};
+['fill','stroke','stroke-width','fill-opacity','stroke-opacity','fill-rule','stroke-linejoin','stroke-linecap','stroke-miterlimit','stroke-dasharray','stroke-dashoffset'].forEach(n=>{const v=g(n);if(v!=null&&v!=='')o[n]=v});const op=g('opacity');o.op=p.op*(op!=null&&op!==''?fo(op):1);o.disp=g('display')=='none'||g('visibility')=='hidden';return o};
 const prim=e=>{const n=e.nodeName,a=x=>num(e.getAttribute(x));
 if(n=='rect'){const x=a('x'),y=a('y'),w=a('width'),h=a('height');let rx=a('rx')||a('ry'),ry=a('ry')||rx;rx=Math.min(rx,w/2);ry=Math.min(ry,h/2);if(!(w>0&&h>0))return'';return rx>0?`M${x+rx} ${y}H${x+w-rx}A${rx} ${ry} 0 0 1 ${x+w} ${y+ry}V${y+h-ry}A${rx} ${ry} 0 0 1 ${x+w-rx} ${y+h}H${x+rx}A${rx} ${ry} 0 0 1 ${x} ${y+h-ry}V${y+ry}A${rx} ${ry} 0 0 1 ${x+rx} ${y}z`:`M${x} ${y}h${w}v${h}h${-w}z`}
 if(n=='circle'||n=='ellipse'){const cx=a('cx'),cy=a('cy'),rx=n=='circle'?a('r'):a('rx'),ry=n=='circle'?a('r'):a('ry');return rx>0&&ry>0?`M${cx-rx} ${cy}A${rx} ${ry} 0 1 0 ${cx+rx} ${cy}A${rx} ${ry} 0 1 0 ${cx-rx} ${cy}z`:''}
@@ -1085,8 +1114,8 @@ const s0=sty_(ch,p);if(s0.disp)continue;const T=mul(M,tf(ch.getAttribute('transf
 if(n=='g'||n=='a'){walk(ch,T,s0,gi||(n=='g'?++gid+Date.now():0));continue}
 const d=prim(ch);if(!d){if(!/^(rect|circle|ellipse|line|polygon|polyline|path)$/.test(n))W.add('<'+n+'>は未対応');continue}
 const subs=parseD(d);if(!subs.length||!subs[0].pts.length)continue;const[,P0]=tD(subs,T,[0,0]),xs=P0.map(q=>q[0]),ys=P0.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),cx=(x0+x1)/2,cy=(y0+y1)/2,[dd]=tD(subs,T,[cx,cy]);
-const f=n=='line'?null:cc(s0.fill),st=cc(s0.stroke),sc=Math.sqrt(Math.abs(T[0]*T[3]-T[1]*T[2]));
-out.push({t:'pd',d:dd,w0:Math.max(x1-x0,.01),h0:Math.max(y1-y0,.01),w:Math.max(x1-x0,.01),h:Math.max(y1-y0,.01),x:cx,y:cy,r:0,f:al(f,s0.op*fo(s0['fill-opacity'])),s:al(st,s0.op*fo(s0['stroke-opacity'])),sw:Math.max(.1,fo(s0['stroke-width'])*sc),fr:s0['fill-rule']=='evenodd'?'evenodd':'nonzero',...(s0['stroke-linejoin']?{sj:/^(round|bevel)$/.test(s0['stroke-linejoin'])?'round':'miter'}:{}),...(gi?{g:gi}:{}),...(ch.id?{nm:ch.id}:{})})}};
+const f=n=='line'?null:cc(s0.fill),st=cc(s0.stroke),sc=Math.sqrt(Math.abs(T[0]*T[3]-T[1]*T[2])),swR=fo(s0['stroke-width']),swv=swR<=0?0:Math.max(.1,swR*sc);
+out.push({t:'pd',d:dd,w0:Math.max(x1-x0,.01),h0:Math.max(y1-y0,.01),w:Math.max(x1-x0,.01),h:Math.max(y1-y0,.01),x:cx,y:cy,r:0,f:al(f,s0.op*fo(s0['fill-opacity'])),s:al(st,s0.op),sw:swv,fr:s0['fill-rule']=='evenodd'?'evenodd':'nonzero',...(s0['stroke-linejoin']?{sj:s0['stroke-linejoin']=='round'?'round':s0['stroke-linejoin']=='bevel'?'bevel':'miter'}:{}),...(st?skFromSvg(s0,swv,sc):{}),...(gi?{g:gi}:{}),...(ch.id?{nm:ch.id}:{})})}};
 walk(R,M0,{fill:'#000',stroke:'none','stroke-width':'1',op:1,'fill-opacity':'1','stroke-opacity':'1','fill-rule':'nonzero'},0);
 const cnt={};out.forEach(s=>s.g&&(cnt[s.g]=(cnt[s.g]||0)+1));out.forEach(s=>{if(s.g&&cnt[s.g]<2)delete s.g});
 if(!out.length)return svgImport.q||alert('読み込める図形がありませんでした'+(W.size?'\n\n・'+[...W].join('\n・'):''));
@@ -1494,7 +1523,7 @@ return{t:'pd',d,w0:w,h0:h,w,h,x:cx,y:cy,r:0,f:col,s:null,sw:1,fr:'nonzero',...ex
 async function txtShapes(s){const co=Math.cos(s.r),si=Math.sin(s.r),mm=s.mx?-1:1,T=p=>[s.x+mm*p[0]*co-p[1]*si,s.y+mm*p[0]*si+p[1]*co],TV=v=>[mm*v[0]*co-v[1]*si,mm*v[0]*si+v[1]*co],out=[],g0=++gid+Date.now();let how='outline';
 let fillL=null;if(s.f){fillL=await textOutlines(s);if(!fillL){how='trace';fillL=rasterOutlines(s,'fill')}}
 if(fillL&&fillL.length)out.push(pdFromLoops(fillL,T,TV,s.f,{}));
-if(s.s&&s.sw>0){let ring;if(how=='outline'||!s.f){const base=fillL||await textOutlines(s);if(base){const tol=Math.max(.02,s.fs*.0005),polys=base.map(l=>anchorsPoly(l,tol)),N=GEO.normalize(polys,'nonzero'),A=GEO.offsetLoops(N,s.sw/2,jn(s),10),B=GEO.offsetLoops(N,-s.sw/2,jn(s),10),R=GEO.region([...A.map(p=>({pts:p,set:0})),...B.map(p=>({pts:p,set:1}))],w=>w[0]>0&&w[1]<=0);ring=R.map(P=>GEO.fitLoop(P,tol*1.5,35)).filter(Boolean)}}
+if(s.s&&s.sw>0){let ring;if(how=='outline'||!s.f){const base=fillL||await textOutlines(s);if(base){const tol=Math.max(.02,s.fs*.0005),polys=base.map(l=>anchorsPoly(l,tol)),N=GEO.normalize(polys,'nonzero'),A=GEO.offsetLoops(N,s.sw/2,jn(s),mlOf(s)),B=GEO.offsetLoops(N,-s.sw/2,jn(s),mlOf(s)),R=GEO.region([...A.map(p=>({pts:p,set:0})),...B.map(p=>({pts:p,set:1}))],w=>w[0]>0&&w[1]<=0);ring=R.map(P=>GEO.fitLoop(P,tol*1.5,35)).filter(Boolean)}}
 if(!ring)ring=rasterOutlines(s,'stroke');if(ring&&ring.length)out.push(pdFromLoops(ring,T,TV,s.s,{}))}
 if(!out.length)throw Error('輪郭を取得できませんでした(空白のみ、またはこのフォントで描画できない文字)');
 const[a,b,e,f]=ubox(out);if(out.length>1)out.forEach(o=>o.g=g0);if(s.nm)out[0].nm=s.nm;const Lst=out[out.length-1];Lst.ot={s:JSON.parse(JSON.stringify(s)),u:[e-a,f-b],o:[s.x-(a+e)/2,s.y-(b+f)/2]};out.how=how;return out}
@@ -1562,7 +1591,7 @@ for(const[tol,vt,deg]of[[.06,.12,12],[.03,.06,12],[.015,.03,12],[.015,.03,6],[.1
 if(!A||A.length<3||A.length>=P.length)continue;straighten(A,vt*.1);{const B=ofsMerge(ofsCopy(A),vt*.3);straighten(B,vt*.1);const d2=ofsSame(B,P,vt);if(d2>=0){OFS_REPORT.fit++;OFS_REPORT.maxDev=Math.max(OFS_REPORT.maxDev,d2);return B}}const d=ofsSame(A,P,vt);if(d>=0){OFS_REPORT.fit++;OFS_REPORT.maxDev=Math.max(OFS_REPORT.maxDev,d);return A}}
 OFS_REPORT.poly++;return P.map(p=>({p,i:[0,0],o:[0,0]}))}
 function loopsToShape(loops,src){const pts=[];OFS_REPORT.fit=0;OFS_REPORT.poly=0;OFS_REPORT.maxDev=0;loops.forEach(P=>{const A=loopToAnchors(P);if(!A||A.length<3)return;A.forEach((a,j)=>{const m=Math.hypot(a.i[0],a.i[1])*Math.hypot(a.o[0],a.o[1]),sm=m>0&&Math.abs(a.i[0]*a.o[1]-a.i[1]*a.o[0])<1e-3*m&&a.i[0]*a.o[0]+a.i[1]*a.o[1]<0?1:0;pts.push([a.p[0],a.p[1],a.i[0],a.i[1],a.o[0],a.o[1],sm,j==0?1:0])})});if(!pts.length)return null;
-const o={t:'path',bz:1,cmp:1,cl:1,x:0,y:0,r:0,w:1,h:1,pts,f:src.t=='line'?src.s:(src.f==null?null:src.f),s:src.s||null,sw:src.sw||1,fr:'nonzero',...(src.sj?{sj:src.sj}:{})};if(src.t=='line'||(src.t=='path'&&!src.cl&&!src.f))o.f=src.s;if(src.g)o.g=src.g;renorm(o);return o}
+const o={t:'path',bz:1,cmp:1,cl:1,x:0,y:0,r:0,w:1,h:1,pts,f:src.t=='line'?src.s:(src.f==null?null:src.f),s:src.s||null,sw:src.sw||1,fr:'nonzero',...(src.sj?{sj:src.sj}:{}),...skCopy(src)};if(src.t=='line'||(src.t=='path'&&!src.cl&&!src.f))o.f=src.s;if(src.g)o.g=src.g;renorm(o);return o}
 async function offsetApply(){if(!sel.length)return;await offsetPreview();const R=OFS.prev;if(!R||!R.some(x=>x.loops&&x.loops.length))return;const c=C();hist();const made=[];
 for(const r of R){if(!r.loops||!r.loops.length)continue;const o=loopsToShape(r.loops,r.s.t=='txt'?{f:r.s.f,s:r.s.s,sw:r.s.sw,sj:r.s.sj}:r.s);if(!o)continue;if(r.s.t=='txt'&&!r.s.f)o.f=r.s.s;const k=c.sh.indexOf(r.s);if(OFS.keep)c.sh.splice(k+1,0,o);else c.sh.splice(k,1,o);made.push(o)}
 if(!made.length){return}sel=made;OFS.prev=null;fin();OFS.msg='オフセットパスを作成しました('+made.length+'個)';ofsUI();ofsSoon()}
@@ -1582,7 +1611,7 @@ out.push({P:P.map(p=>l2w(s,p[0],p[1])),closed:!!sb.closed})}return out}
    ・片側ずつ、元の線から縁の太さの半分だけ離した線(オフセット線)を作る。外側の角は縁の設定(丸/角/面取り)、内側の角は頂点を通す
    ・開いた線: 片側+丸い端+反対側+丸い端 を1つのループにする(描画も常に丸い端)
    ・閉じた形: 左側のループと、右側のループ(逆向き)の2つ。縁が図形より太い・自分と交差する形でも、描画と同じ領域になる */
-function strokeBand(Q0,h,jt,closed){let Q=[];for(const p of Q0){const q=Q[Q.length-1];if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>1e-9)Q.push(p)}
+function strokeBand(Q0,h,jt,closed,ml=10){let Q=[];for(const p of Q0){const q=Q[Q.length-1];if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>1e-9)Q.push(p)}
 if(closed&&Q.length>1&&Math.hypot(Q[0][0]-Q[Q.length-1][0],Q[0][1]-Q[Q.length-1][1])<1e-9)Q.pop();
 if(Q.length<2||(closed&&Q.length<3))return null;
 const st=Math.max(.02,Math.min(Math.PI/18,2*Math.acos(Math.max(0,1-.008/h))||Math.PI/18)),arc=(c,a0,da)=>{const k=Math.max(1,Math.ceil(Math.abs(da)/st)),o=[];for(let i=1;i<k;i++){const a=a0+da*i/k;o.push([c[0]+Math.cos(a)*h,c[1]+Math.sin(a)*h])}return o};
@@ -1594,7 +1623,7 @@ if(cr>0){o.push(A,[v[0],v[1]],B);continue}
 const a0=Math.atan2(n1[1],n1[0]);
 if(Math.abs(cr)<1e-9){if(jt=='round')o.push(A,...arc(v,a0,-Math.PI),B);else o.push(A,B);continue}
 if(jt=='round')o.push(A,...arc(v,a0,Math.atan2(cr,dt)),B);
-else if(jt=='miter'){const k=1+dt;if(k>1e-9&&1/Math.sqrt(k/2)<=10)o.push([v[0]+(n1[0]+n2[0])/k,v[1]+(n1[1]+n2[1])/k]);else o.push(A,B)}
+else if(jt=='miter'){const k=1+dt;if(k>1e-9&&1/Math.sqrt(k/2)<=ml)o.push([v[0]+(n1[0]+n2[0])/k,v[1]+(n1[1]+n2[1])/k]);else o.push(A,B)}
 else o.push(A,B)}
 if(!closed)o.push([P[n-1][0]+N[n-2][0],P[n-1][1]+N[n-2][1]]);return o};
 const R=Q.slice().reverse(),A=side(Q),B=side(R);
@@ -1603,7 +1632,7 @@ const e=Q[Q.length-1],s0=Q[0],la=A[A.length-1],lb=B[B.length-1];
 return[[...A,...arc(e,Math.atan2(la[1]-e[1],la[0]-e[0]),-Math.PI),...B,...arc(s0,Math.atan2(lb[1]-s0[1],lb[0]-s0[0]),-Math.PI)]]}
 /* 縁の帯(領域)を、多角形の列で返す。サブパスごとに作って1つにまとめる(線は塗りのルールに関係なく、全部のサブパスに引かれる) */
 async function strokeRing(s){const h=s.sw/2,jt=jn(s),parts=[];
-for(const{P,closed}of strokeSubs(s)){const L=strokeBand(P,h,jt,closed);if(!L)continue;
+for(const{P,closed}of strokeSubs(s)){const L=strokeBand(P,h,jt,closed,mlOf(s));if(!L)continue;
 const R=GEO.region(L.map(p=>({pts:p,set:0})),w=>w[0]!=0);R.forEach(l=>parts.push(l))}
 if(!parts.length)return[];
 return GEO.region(parts.map(p=>({pts:p,set:0})),w=>w[0]>0)}
@@ -1633,6 +1662,97 @@ $('#ofo').onclick=()=>{OFS.dir='out';ofsUI();ofsSoon()};$('#ofi').onclick=()=>{O
 $('#ofa').onclick=()=>offsetApply();
 const ob=()=>$('#ofb')||{classList:{add(){},remove(){},toggle(){}}};const close=()=>{OFS.open=false;OFS.prev=null;p.hidden=true;ob().classList.remove('on');draw()};$('#ofx').onclick=close;
 window.ofsToggle=()=>{OFS.open=!OFS.open;p.hidden=!OFS.open;ob().classList.toggle('on',OFS.open);if(OFS.open){ofsUI();ofsSoon()}else{OFS.prev=null;draw()}};window.ofsClose=close})();
+/* ===== 線(Stroke)パネル =====
+   図形ごとの線設定(sd=線種 sda=カスタム破線 slc=線端 sj=角 sml=マイター制限 sdo=破線の開始位置 sop=線の不透明度 sw=線幅)を編集する。
+   値はすべて SVG 標準の stroke-* 属性として描画・書き出しされ、SVG 読み込み時にも復元される */
+(()=>{
+const KINDS=[['solid','実線'],['dot','点線'],['dash','破線'],['long','長い破線'],['dd','一点鎖線'],['ddd','二点鎖線'],['custom','カスタム']],
+CAPS=[['butt','Butt','平らな端'],['round','Round','丸い端'],['square','Square','四角く延長された端']],
+JOINS=[['miter','Miter','尖った角'],['round','Round','丸い角'],['bevel','Bevel','斜めに切り落とした角']];
+const p=document.createElement('div');p.id='skp';p.hidden=true;p.setAttribute('role','dialog');p.setAttribute('aria-label','線(Stroke)');
+const pv=(arr,cap)=>`<svg viewBox="0 0 96 12" width="96" height="12" aria-hidden="true" focusable="false"><path d="M6 6H90" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="${cap||'butt'}"${arr.length?` stroke-dasharray="${arr.join(' ')}"`:''}/></svg>`;
+const capIc=k=>`<svg viewBox="0 0 40 16" width="40" height="16" aria-hidden="true" focusable="false"><path d="M10 8H30" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="${k}"/><path d="M10 1V15M30 1V15" stroke="#e8590c" stroke-width="1" stroke-dasharray="2 1.5"/></svg>`;
+const joinIc=k=>`<svg viewBox="0 0 28 24" width="28" height="24" aria-hidden="true" focusable="false"><path d="M5 21V8L22 8" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="${k}" stroke-linecap="butt" transform="translate(0 4)"/></svg>`;
+p.innerHTML=`<div class="rw"><h4 style="flex:1">線(Stroke)</h4><button id="skx" type="button" title="閉じる">閉じる</button></div>
+<div id="skn" class="skn" aria-live="polite"></div>
+<svg id="skpv" viewBox="0 0 360 56" width="100%" height="56" role="img" aria-label="線のプレビュー"></svg>
+<div class="rw"><span class="lb">線種</span></div>
+<div id="skk" class="skgrid" role="radiogroup" aria-label="線種">${KINDS.map(([k,n])=>`<button type="button" data-k="${k}" role="radio" aria-checked="false" title="${n}"><span class="pvw"></span><span>${n}</span></button>`).join('')}</div>
+<div id="skcu" class="skcu" hidden><div class="rw"><span class="lb">破線の長さ・間隔</span><span class="sknote">px(3組まで。0 も可)</span></div>
+<div class="rw"><label>長さ1<input type="number" id="skd1" min="0" step="any" inputmode="decimal"></label><label>間隔1<input type="number" id="skd2" min="0" step="any" inputmode="decimal"></label></div>
+<div class="rw"><label>長さ2<input type="number" id="skd3" min="0" step="any" inputmode="decimal" placeholder="なし"></label><label>間隔2<input type="number" id="skd4" min="0" step="any" inputmode="decimal" placeholder="なし"></label></div>
+<div class="rw"><label>長さ3<input type="number" id="skd5" min="0" step="any" inputmode="decimal" placeholder="なし"></label><label>間隔3<input type="number" id="skd6" min="0" step="any" inputmode="decimal" placeholder="なし"></label></div></div>
+<div class="rw"><label class="lb" for="skw">線幅</label><input type="range" id="skwr" min="0" max="50" step="0.1" aria-label="線幅(スライダー)"><input type="number" id="skw" min="0" step="any" inputmode="decimal" aria-label="線幅(px)"><span class="un">px</span></div>
+<div class="sknote">0 にすると線を表示しません(設定は保持されます)</div>
+<div class="rw"><span class="lb">線端</span><span id="skc" class="grp" role="radiogroup" aria-label="線端">${CAPS.map(([k,n,t])=>`<button type="button" data-k="${k}" role="radio" aria-checked="false" title="${n}: ${t}">${capIc(k)}<span>${n}</span></button>`).join('')}</span></div>
+<div class="rw"><span class="lb">角の形</span><span id="skj" class="grp" role="radiogroup" aria-label="角の接続形状">${JOINS.map(([k,n,t])=>`<button type="button" data-k="${k}" role="radio" aria-checked="false" title="${n}: ${t}">${joinIc(k)}<span>${n}</span></button>`).join('')}</span></div>
+<div class="rw"><label class="lb" for="skm">マイター制限</label><input type="range" id="skmr" min="1" max="20" step="0.5" aria-label="マイター制限(スライダー)"><input type="number" id="skm" min="1" step="any" inputmode="decimal" aria-label="マイター制限"></div>
+<div class="sknote" id="skmn">角の形が Miter のときに設定できます</div>
+<div class="rw"><label class="lb" for="sko">破線の開始位置</label><input type="range" id="skor" min="-100" max="100" step="0.5" aria-label="破線の開始位置(スライダー)"><input type="number" id="sko" step="any" inputmode="decimal" aria-label="破線の開始位置(px)"><span class="un">px</span></div>
+<div class="rw"><label class="lb" for="skq">線の透明度</label><input type="range" id="skqr" min="0" max="100" step="1" aria-label="線の不透明度(スライダー)"><input type="number" id="skq" min="0" max="100" step="1" inputmode="numeric" aria-label="線の不透明度(%)"><span class="un">%</span></div>
+<div class="sknote">不透明度 100% = 不透明。線の色そのものの透明度とは別に掛け合わせます</div>`;
+$('#main').append(p);
+const KB=[...p.querySelectorAll('#skk button')];KB.forEach(b=>{const k=b.dataset.k;b.querySelector('.pvw').innerHTML=pv(k=='solid'||k=='custom'?[]:SK_PRE[k].map(v=>v*3))});
+const T=()=>{const c=C();return c&&c.k=='v'?sel.filter(s=>s.t!='img'&&s.t!='bs'):[]};
+const cur=()=>{const t=T()[0];return t||{sw:swNum(),sj:SJ,...skDef()}};
+const num=id=>{const v=parseFloat($(id).value);return isFinite(v)?v:null};
+const setV=(id,v)=>{const e=$(id);if(e&&document.activeElement!==e&&e.value!==String(v))e.value=v};
+const rd=v=>+(+v).toFixed(3);
+function skAssign(s,q){for(const k in q){const v=q[k];
+ if(k=='sw'){s.sw=v;if(!s.s&&v>0)s.s=col('sc')}
+ else if(k=='sd'){if(v=='solid')delete s.sd;else{if(v=='custom'&&!(Array.isArray(s.sda)&&s.sda.length)){const d=dashOf(s);s.sda=d.length?d.slice(0,6).map(rd):[10,5]}s.sd=v}}
+ else if(k=='sda'){s.sda=v.slice();s.sd='custom'}
+ else if(k=='slc'){if(v=='round')delete s.slc;else s.slc=v}
+ else if(k=='sj')s.sj=v;
+ else if(k=='sml'){if(v==10)delete s.sml;else s.sml=v}
+ else if(k=='sdo'){if(!v)delete s.sdo;else s.sdo=v}
+ else if(k=='sop'){if(v>=1)delete s.sop;else s.sop=v}}}
+function skSet(q,live){const t=T();
+ const dq={...q};delete dq.sw;delete dq.sj;skDefSet(dq);
+ if('sj' in q)SJ=q.sj;
+ if(!t.length){if('sw' in q){$('#sw').value=q.sw;swNum()}if('sj' in q)sync();skUI();return}
+ if(live){if(!dirty){hist();dirty=1;try{dis('undo',0);dis('redo',1)}catch(e){}}}else hist();
+ t.forEach(s=>skAssign(s,q));
+ if('sw' in q&&document.activeElement!==$('#sw'))$('#sw').value=q.sw;
+ if(live){draw();thumbs();skUI()}else fin()}
+const skFin=()=>{if(dirty){dirty=0;fin()}};
+/* 数値欄とスライダーの組 */
+const pair=(nid,rid,conv,min,max)=>{const f=e=>{let v=parseFloat(e.target.value);if(!isFinite(v))return;if(min!=null)v=Math.max(min,v);if(max!=null)v=Math.min(max,v);if(e.target.id==rid)$(nid).value=v;conv(v)};
+ $(nid).addEventListener('input',f);$(rid).addEventListener('input',f);$(nid).addEventListener('change',skFin);$(rid).addEventListener('change',skFin)};
+pair('#skw','#skwr',v=>skSet({sw:v},true),0);
+pair('#skm','#skmr',v=>skSet({sml:v},true),1);
+pair('#sko','#skor',v=>skSet({sdo:v},true));
+pair('#skq','#skqr',v=>skSet({sop:v/100},true),0,100);
+KB.forEach(b=>b.onclick=()=>skSet({sd:b.dataset.k}));
+p.querySelectorAll('#skc button').forEach(b=>b.onclick=()=>skSet({slc:b.dataset.k}));
+p.querySelectorAll('#skj button').forEach(b=>b.onclick=()=>skSet({sj:b.dataset.k}));
+const CF=['#skd1','#skd2','#skd3','#skd4','#skd5','#skd6'];
+const fieldsSda=()=>{const a=num('#skd1'),b=num('#skd2');if(a==null||b==null)return null;const v=[Math.max(0,a),Math.max(0,b)];for(const[i,j]of[[3,4],[5,6]]){const c=num('#skd'+i),d=num('#skd'+j);if(c!=null&&d!=null&&c+d>0)v.push(Math.max(0,c),Math.max(0,d));else break}return v};
+const cust=()=>{const v=fieldsSda();if(v)skSet({sda:v},true)};
+let cuFor=null;/* カスタム欄を最後に反映した対象。入力の途中(2組目だけ入力中など)で欄を上書きしないために使う */
+CF.forEach(i=>{$(i).addEventListener('input',cust);$(i).addEventListener('change',skFin)});
+function skPrev(s){const svg=$('#skpv');if(!svg)return;const w=Math.min(Math.max(+s.sw||0,0),16),c=s.s||col('sc'),q={...s,sw:w,s:c};
+ const a=skAttrs(q);svg.innerHTML=`<rect x="0" y="0" width="360" height="56" rx="6" fill="var(--skbg,#f4f6fa)"/><path d="M22 46L52 12L82 46L112 12L142 46" fill="none" ${a}/><path d="M176 16H340" fill="none" ${a}/><path d="M176 40H340" fill="none" ${a}/>`+(w>0?'':'<text x="180" y="33" text-anchor="middle" font-size="12" fill="#6b7390">線なし(幅 0)</text>')}
+function skUI(){const b=$('#skb');const v=C()&&C().k=='v';if(b){b.disabled=!v;b.classList.toggle('on',!p.hidden);b.setAttribute('aria-expanded',!p.hidden)}if(p.hidden)return;
+ const t=T(),s=cur(),n=t.length,d=dashOf(s),k=s.sd&&s.sd!='solid'&&(s.sd=='custom'||SK_PRE[s.sd])?s.sd:'solid',lc=lcOf(s),jj=jn(s);
+ $('#skn').textContent=!v?'ベクターのコスチュームで使えます':n>1?n+'個の図形に一括で適用します(表示は最初の図形の値)':n?'選択中の図形に適用します':'図形が未選択です: 次に描く図形の初期設定になります';
+ KB.forEach(x=>{const on=x.dataset.k==k;x.classList.toggle('on',on);x.setAttribute('aria-checked',on)});
+ /* カスタムの見本は現在のカスタム値を反映 */
+ {const cb=KB[KB.length-1].querySelector('.pvw');const a=k=='custom'&&d.length?d:(Array.isArray(s.sda)&&s.sda.length?s.sda.map(x=>Math.max(0,+x||0)):[9,6]);const h=pv(a.map(x=>rd(Math.min(x,60))),'butt');if(cb.dataset.h!=h){cb.dataset.h=h;cb.innerHTML=h}}
+ $('#skcu').hidden=k!='custom';
+ if(k=='custom'){const a=Array.isArray(s.sda)?s.sda:[],key=t[0]||SKD,fs=fieldsSda();if(cuFor!==key||(!p.contains(document.activeElement)&&JSON.stringify(fs)!=JSON.stringify(a.map(rd)))){cuFor=key;CF.forEach((i,j)=>{const e=$(i);e.value=a[j]!=null?rd(a[j]):''})}}else cuFor=null;
+ p.querySelectorAll('#skc button').forEach(x=>{const on=x.dataset.k==lc;x.classList.toggle('on',on);x.setAttribute('aria-checked',on)});
+ p.querySelectorAll('#skj button').forEach(x=>{const on=x.dataset.k==jj;x.classList.toggle('on',on);x.setAttribute('aria-checked',on)});
+ const sw=+s.sw>=0?+s.sw:0;setV('#skw',rd(sw));setV('#skwr',Math.min(50,rd(sw)));
+ const ml=mlOf(s);setV('#skm',rd(ml));setV('#skmr',Math.min(20,rd(ml)));$('#skm').disabled=$('#skmr').disabled=jj!='miter';$('#skmn').hidden=jj=='miter';
+ const so=sdoOf(s);setV('#sko',rd(so));setV('#skor',Math.max(-100,Math.min(100,rd(so))));$('#sko').disabled=$('#skor').disabled=!d.length;
+ const op=Math.round(sopOf(s)*100);setV('#skq',op);setV('#skqr',op);
+ skPrev(s)}
+const toggle=()=>{p.hidden=!p.hidden;if(!p.hidden&&window.ofsClose&&OFS.open)ofsClose();skUI()};
+$('#skx').onclick=()=>{p.hidden=true;skUI()};
+const sb=$('#skb');if(sb)sb.onclick=toggle;
+window.SKP={sync:()=>{const t=T();if(t.length)skDefFrom(t[0]);skUI()},open:()=>{if(p.hidden)toggle()}}})();
+
 
 
 $('#t2p').onclick=()=>t2p(sel);

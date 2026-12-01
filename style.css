@@ -1319,3 +1319,25 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
   #mbar #hlp small{display:none}
   #mbar #scn_open{margin-left:2px}
 }
+
+/* ===== 線(Stroke)パネル ===== */
+#skp{position:absolute;right:6px;top:6px;width:min(380px,calc(100% - 12px));max-height:calc(100% - 12px);overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid #c9d0d9;border-radius:10px;padding:8px;box-shadow:0 2px 10px #0003;z-index:7;display:flex;flex-direction:column;gap:6px;font-size:13px}
+#skp[hidden]{display:none}
+#skp>*{flex:none}
+#skp h4{margin:0;font-size:13px}
+#skp .rw{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#skp .lb{min-width:6.4em;color:#575e75;font-size:12px}
+#skp .un{font-size:12px;color:#575e75}
+#skp .skn,#skp .sknote{font-size:11px;color:#6b7390;min-height:14px}
+#skp button{min-height:44px;min-width:0;padding:0 8px;font-size:13px;flex-direction:row;gap:4px}
+#skp input[type=number]{width:72px;min-height:40px}
+#skp input[type=range]{flex:1;min-width:90px;min-height:40px}
+#skp label{display:flex;align-items:center;gap:4px}
+#skp .skgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+#skp .skgrid button{justify-content:space-between;color:#2d3347}
+#skp .skgrid .pvw{display:inline-flex;align-items:center}
+#skp #skc button,#skp #skj button{flex-direction:column;gap:0;min-width:64px;padding:2px 6px}
+#skp #skc button span,#skp #skj button span{font-size:11px}
+#skp #skpv{border-radius:6px;color:#001026}
+#skp #skx{flex:none}
+@media (max-width:700px){#skp{left:6px;right:6px;width:auto}}

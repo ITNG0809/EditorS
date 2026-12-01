@@ -353,6 +353,7 @@ q.forEach((r,j)=>{const m=Math.hypot(r[2],r[3])*Math.hypot(r[4],r[5]),sm=m>0&&Ma
 s.pts=pts;s.t='path';s.bz=1;s.cmp=1;s.cl=1;delete s.d;delete s.w0;delete s.h0;return}
 if(s.t=='ell'){const k=.2761;s.pts=[[0,-.5,-k,0,k,0,1],[.5,0,0,-k,0,k,1],[0,.5,k,0,-k,0,1],[-.5,0,0,k,0,-k,1]];s.cl=1}
 else if(s.t=='rect'){s.pts=[[-.5,-.5,0,0,0,0,0],[.5,-.5,0,0,0,0,0],[.5,.5,0,0,0,0,0],[-.5,.5,0,0,0,0,0]];s.cl=1;delete s.rr}
+else if(s.sm!==0&&s.pts.length>=3){/* 表示(dOf)と同じ曲線: 点p1..p(n-2)を制御点とする二次ベジェ列(各区間の終点は隣り合う点の中点)、最後だけ直線。二次→三次は厳密に変換できるので、変換しても形が変わらない */const P=s.pts,n=P.length,M=i=>[(P[i][0]+P[i+1][0])/2,(P[i][1]+P[i+1][1])/2],A=[[P[0][0],P[0][1]]];for(let i=1;i<=n-2;i++)A.push(M(i));A.push([P[n-1][0],P[n-1][1]]);const o=A.map(()=>[0,0]),ii=A.map(()=>[0,0]);for(let j=1;j<=n-2;j++){const a=A[j-1],m=A[j],c=P[j];o[j-1]=[(c[0]-a[0])*2/3,(c[1]-a[1])*2/3];ii[j]=[(c[0]-m[0])*2/3,(c[1]-m[1])*2/3]}s.pts=A.map((a,k)=>[a[0],a[1],ii[k][0],ii[k][1],o[k][0],o[k][1],k>0&&k<n-2?1:0])}
 else{const n=s.pts.length,sm=s.sm!==0;s.pts=s.pts.map((q,i)=>{if(!sm)return[q[0],q[1],0,0,0,0,0];const a=s.pts[s.cl?(i-1+n)%n:Math.max(i-1,0)],b=s.pts[s.cl?(i+1)%n:Math.min(i+1,n-1)],dx=(b[0]-a[0])/6,dy=(b[1]-a[1])/6;return!s.cl&&(i==0||i==n-1)?[q[0],q[1],0,0,0,0,1]:[q[0],q[1],-dx,-dy,dx,dy,1]})}
 s.t='path';s.bz=1;delete s.sm}
 function links(s,i){const q=s.pts[i],w=l2w(s,q[0]*s.w,q[1]*s.h),L=[];C().sh.forEach(o=>{if(o===s||!o.pts)return;o.pts.forEach((r,j)=>{const v=l2w(o,r[0]*o.w,r[1]*o.h);if(Math.hypot(v[0]-w[0],v[1]-w[1])<1.5/z+.5)L.push([o,j])})});return L}
@@ -1500,7 +1501,7 @@ const[a,b,e,f]=ubox(out);if(out.length>1)out.forEach(o=>o.g=g0);if(s.nm)out[0].n
 async function t2p(list,noHist){const c=C(),L=list.filter(s=>s.t=='txt');if(!L.length)return;try{const out=[];for(const s of L)out.push(await txtShapes(s));if(!noHist)hist();L.forEach((s,i)=>{const k=c.sh.indexOf(s);if(k>=0)c.sh.splice(k,1,...out[i])});sel=out.flat();fin();const tr=out.filter(o=>o.how=='trace').length;if(tr)toast('この文字はフォントの輪郭データを取得できなかったため、高解像度の輪郭抽出で変換しました')}catch(e){alert('文字の図形化に失敗しました。元のテキストは保持されています。\n'+e.message)}}
 function toast(t){let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=t;e.className='show';clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',4200)}
 // ===== オフセットパス =====
-const OFS={open:false,dist:10,dir:'out',join:'round',keep:true,miter:4,prev:null,msg:'',busy:0};
+const OFS={open:false,dist:10,dir:'out',join:'orig',keep:true,miter:4,prev:null,msg:'',busy:0};
 const clone2=s=>JSON.parse(JSON.stringify(s,rep));
 // 図形 → ワールド座標の多角形列 {polys, open:[...], rule}
 // path図形のアンカーが「角」か(両端点・接線が不連続=角)

@@ -326,7 +326,7 @@ let RT=null,EXA=false;const PEND={};H.rt=()=>RT;
    ・1フレームで使う最大時間(WORK_MS)に達したら、その周で打ち切って描画する。
    E.rd = 「このフレームで画面更新が要求された」。動き/見た目/ペンのブロック・待つ・拡張機能の再描画で立つ。 */
 const ENG={fps:30,workMs:75,st:{ticks:0,ms:0,passes:0,max:0}};H.engine=ENG;/* st: 実行時間の計測(確認用) */
-const E={rd:0};
+const E={rd:0,ic:0,lim:64,t0:0,lc:0};
 const RDC={motion:1,looks:1,pen:1};
 /* 見えているオブジェクトが変化した時(または隠す/ペン操作の時)だけ、画面更新を要求する */
 const rdMark=(T,d)=>{if(RDC[d.cat]&&(T.vis||d.cat=='pen'||d.op=='looks_hide'||(T.pen&&T.pen.down)))E.rd=1};
@@ -366,11 +366,11 @@ while(!st){yield;if(th.stop||T.dead)return 0}if(st==2){exErr(er);v=''}th.pc.set(
 const sub=(b,k)=>(b.c&&b.c[k])||[];
 function* execBlock(b,T,th){const d=BK[b.op];if(!d)return;
 switch(b.op){
-case'control_repeat':{const n=Math.floor(toNum((EXA?(yield* evg(b.in.TIMES,T,th)):ev(b.in.TIMES,T,th)))+.5),L=sub(b,'SUB');for(let i=0;i<n;i++){yield* runList(L,T,th);if(th.stop||T.dead)return;if(WY(th))yield 1}return}
-case'control_forever':{const L=sub(b,'SUB');for(;;){yield* runList(L,T,th);if(th.stop||T.dead)return;if(WY(th))yield 1}}
+case'control_repeat':{const n=Math.floor(toNum((EXA?(yield* evg(b.in.TIMES,T,th)):ev(b.in.TIMES,T,th)))+.5),L=sub(b,'SUB');for(let i=0;i<n;i++){yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}return}
+case'control_forever':{const L=sub(b,'SUB');for(;;){yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}}
 case'control_if':{if(toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th))))yield* runList(sub(b,'SUB'),T,th);return}
 case'control_ifelse':{yield* runList(sub(b,toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))?'SUB':'SUB2'),T,th);return}
-case'control_repeatuntil':{const L=sub(b,'SUB');while(!toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))){yield* runList(L,T,th);if(th.stop||T.dead)return;if(WY(th))yield 1}return}
+case'control_repeatuntil':{const L=sub(b,'SUB');while(!toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))){yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}return}
 case'control_waituntil':{while(!toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))){yield;if(th.stop||T.dead)return}return}
 case'control_wait':{const end=now()+Math.max(0,toNum((EXA?(yield* evg(b.in.SECS,T,th)):ev(b.in.SECS,T,th))))*1000;E.rd=1;do{yield;if(th.stop||T.dead)return}while(now()<end);return}
 }
@@ -408,16 +408,32 @@ motion_pointdir:a=>'T.dir=normDir(toNum('+a.DIR+'));',
 var_set:a=>'{const n=String('+a.VAR+'),v='+a.V+';setVar(T,n,v)}',
 var_change:a=>'{const n=String('+a.VAR+'),v='+a.V+',o=getVar(T,n);setVar(T,n,toNum(o)+toNum(v))}',
 looks_show:()=>'T.vis=true;',looks_hide:()=>'T.vis=false;'};
-function cjBuild(arr){
+/* ブロックの名前欄が文字列の定数で、Object.prototype の名前(constructor など)と被らないときだけ名前を返す */
+function cjName(c){if(typeof c!='string')return null;const m=/^"((?:[^"\\]|\\.)*)"$/.exec(c);if(!m)return null;let n;try{n=JSON.parse(c)}catch(e){return null}return n in Object.prototype?null:n}
+/* 直前の命令が、スクリプトを止めたり自分を消したりしないと分かっているときは、次の命令の頭の確認(th.stop||T.dead)を省く */
+const CJSAFE=/^(var_(set|change)|list_(add|replace|insert|delete|deleteall)|motion_(move|turn|turnleft|goto|xset|yset|xchange|ychange|pointdir))$/;
+const SYC=new WeakMap(),SYING=new Set();
+/* 定義ブロックの同期版(ループ・待ち・再帰を含まないものだけ)。作れなければ null。T.sc ごとに結果を保持する */
+function syncFn(T,id){let m=SYC.get(T.sc);if(!m)SYC.set(T.sc,m=new Map());let f=m.get(id);if(f!==undefined)return f;
+const ps=procScript(T,id);if(!ps)return null;if(SYING.has(ps))return null;SYING.add(ps);try{f=cjBuild(ps.b.slice(1),true,T)||null}finally{SYING.delete(ps)}m.set(id,f);return f}
+const SYNCP=(T,b,th)=>{if((th.depth||0)>=300)return null;const dd=BK[b.op].pdef;return dd?syncFn(T,dd.id):null};
+const CALLS=(f,T,th,A,b)=>{if((th.depth||0)>=300)return;const dd=BK[b.op].pdef;if(!dd)return;const m={},its=dd.items;for(let i=0;i<its.length;i++){const it=its[i];if(it.k!='l')m[it.id]=A[it.id]}
+th.depth=(th.depth||0)+1;(th.as||(th.as=[])).push(m);if(dd.warp){th.warp=(th.warp||0)+1;th.wt=now()}try{f(T,th)}finally{th.as.pop();th.depth--;if(dd.warp)th.warp--}};
+function cjBuild(arr,sync,T0){
 const K=[];let ok=true,uq=0;const kr=v=>{K.push(v);return'K['+(K.length-1)+']'};
 const ex=x=>{if(!(x&&typeof x=='object')){const l=cjLit(x);return l!==null?l:kr(x)}
 const d=BK[x.op];if(!d||!d.fn)return'0';if(d.ex){ok=false;return'0'}
 const a={};let o='';for(const k in d.inp){a[k]=ex(x.in?x.in[k]:undefined);o+=(o?',':'')+JSON.stringify(k)+':'+a[k]}
 if(x.op=='proc_arg')return'PA(th,'+JSON.stringify(String(x.in.P))+')';if(x.op=='proc_argb')return'PB(th,'+JSON.stringify(String(x.in.P))+')';
+const nmV=cjName(a.VAR),nmL=cjName(a.L);
+if(x.op=='var_get'&&nmV!==null)return'GVs(T,'+a.VAR+')';
+if(x.op=='list_length'&&nmL!==null)return'LSs(T,'+a.L+').length';
+if(x.op=='list_item'&&nmL!==null)return'LIT(LSs(T,'+a.L+'),'+a.I+')';
 const f=CJX[x.op];if(f&&BK[x.op].cjok!==false)return f(a);return kr(d.fn)+'(T,{'+o+'},th,'+kr(x)+')'};
-const body=(b,k)=>{let o='';const a=(b.c&&b.c[k])||[];for(const y of a)o+=st(y);return o};
+const body=(b,k)=>{let o='',pv=null;const a=(b.c&&b.c[k])||[];for(const y of a){o+=st(y,!(pv&&CJSAFE.test(pv.op)&&BK[pv.op]&&!BK[pv.op].gen&&!BK[pv.op].ex));pv=y}return o};
 const rdc=d=>d.cat=='pen'||d.op=='looks_hide'?'E.rd=1;':(d.cat=='motion'||d.cat=='looks')?'if(T.vis||(T.pen&&T.pen.down))E.rd=1;':'';
-const st=b=>{const d=BK[b.op];let o='if(th.stop||T.dead)return;\n';if(!d)return o;const id=++uq,tail='if(th.stop||T.dead)return;if(WY(th))yield 1;';
+const st=(b,chk)=>{const d=BK[b.op];let o=chk===false?'':'if(th.stop||T.dead)return;\n';if(!d)return o;const id=++uq,tail='if(th.stop||T.dead)return;if(YL(th))yield 1;';
+if(sync&&/^control_(repeat|forever|repeatuntil|waituntil|wait)$/.test(b.op)){ok=false;return o}
 switch(b.op){
 case'control_repeat':return o+'{const n'+id+'=Math.floor(toNum('+ex(b.in.TIMES)+')+.5);for(let i'+id+'=0;i'+id+'<n'+id+';i'+id+'++){\n'+body(b,'SUB')+tail+'}}\n';
 case'control_forever':return o+'for(;;){\n'+body(b,'SUB')+tail+'}\n';
@@ -426,28 +442,44 @@ case'control_ifelse':return o+'if(toBool('+ex(b.in.COND)+')){\n'+body(b,'SUB')+'
 case'control_repeatuntil':return o+'while(!toBool('+ex(b.in.COND)+')){\n'+body(b,'SUB')+tail+'}\n';
 case'control_waituntil':return o+'while(!toBool('+ex(b.in.COND)+')){yield;if(th.stop||T.dead)return}\n';
 case'control_wait':return o+'{const e'+id+'=now()+Math.max(0,toNum('+ex(b.in.SECS)+'))*1000;E.rd=1;do{yield;if(th.stop||T.dead)return}while(now()<e'+id+')}\n'}
-if(!d.fn||isRep(d)||d.kind=='hat')return o;if(d.ex){ok=false;return o}
+if(!d.fn||isRep(d)||d.kind=='hat')return o;
 const a={};let args='';for(const k in d.inp){a[k]=ex(b.in?b.in[k]:undefined);args+=(args?',':'')+JSON.stringify(k)+':'+a[k]}
-const f=CJS[b.op];
-if(f)o+=f(a)+'\n'+rdc(d)+'\n';
-else{const call=kr(d.fn)+'(T,{'+args+'},th,'+kr(b)+')';o+=d.gen?'yield* G('+call+',T,'+kr(d)+');\n':call+';\n'+rdc(d)+'\n'}
-return o+'if(T.pen&&T.pen.down)penTrack(T);\n'};
+/* 拡張機能の命令ブロック: 引数だけコンパイルし、実行は従来どおり exRun に任せる(中身のブロックは exRun が動かす) */
+if(d.ex){if(sync){ok=false;return o}return o+'yield* exRun('+kr(b)+','+kr(d)+',T,th,{'+args+'});\n'}
+if(b.op.startsWith('pc:')&&d.gen){/* 定義ブロックの呼び出し: 中にループ・待ちが無ければ普通の関数として呼ぶ(ジェネレータを作らない) */
+const ar='{'+args+'}';
+if(sync){const cf=T0&&d.pdef?syncFn(T0,d.pdef.id):null;if(!cf){ok=false;return o}o+='CALLS('+kr(cf)+',T,th,'+ar+','+kr(b)+');\n';return o+'if(T.pen&&T.pen.down)penTrack(T);\n'}
+o+='{const A='+ar+',f=SYNCP(T,'+kr(b)+',th);if(f!==null)CALLS(f,T,th,A,'+kr(b)+');else yield* '+kr(d.fn)+'(T,A,th,'+kr(b)+')}\n';return o+'if(T.pen&&T.pen.down)penTrack(T);\n'}
+if(sync&&d.gen){ok=false;return o}
+const f=CJS[b.op],nmV=cjName(a.VAR),nmL=cjName(a.L);let sp=null;
+if(b.op=='var_set'&&nmV!==null)sp='{const v='+a.V+';SVs(T,'+a.VAR+',v)}';
+else if(b.op=='var_change'&&nmV!==null)sp='CVs(T,'+a.VAR+','+a.V+');';
+else if(b.op=='list_add'&&nmL!==null)sp='{const v='+a.V+',l=LSs(T,'+a.L+');if(l.length<200000)l.push(v)}';
+else if(b.op=='list_replace'&&nmL!==null)sp='{const i='+a.I+',v='+a.V+',l=LSs(T,'+a.L+'),k=LI(l,i);if(k>=0&&k<l.length)l[k]=v}';
+if(sp)o+=sp+'\n';
+else if(f)o+=f(a)+'\n'+rdc(d)+'\n';
+else{const call=kr(d.fn)+'(T,{'+args+'},th,'+kr(b)+')';o+=d.gen?(b.op.startsWith('pc:')?'yield* '+call+';\n':'yield* G('+call+',T,'+kr(d)+');\n'):call+';\n'+rdc(d)+'\n'}
+return /^(var_|list_|op_)/.test(b.op)?o:o+'if(T.pen&&T.pen.down)penTrack(T);\n'};
 let src='';try{for(const b of arr)src+=st(b)}catch(e){return null}
 if(!ok||src.length>3e6)return null;
-if(!HPC)HPC={E,toNum,toStr,toBool,cmp,cl,normDir,getVar,setVar,WY,G,penTrack,now,AND,OR,PA,PB};
-try{const n=Object.keys(HPC);return new Function('K',...n,'return function*(T,th){\n'+src+'}')(K,...n.map(k=>HPC[k]))}catch(e){console.warn('コンパイルできないためインタプリタで実行します',e);return null}}
+if(!HPC)HPC={exRun,CALLS,SYNCP,E,toNum,toStr,toBool,cmp,cl,normDir,getVar,setVar,WY,YL,GVs,SVs,CVs,LSs,LIT,LI,LST,G,penTrack,now,AND,OR,PA,PB};
+try{const n=Object.keys(HPC);return new Function('K',...n,'return function'+(sync?'':'*')+'(T,th){\n'+src+'}')(K,...n.map(k=>HPC[k]))}catch(e){console.warn('コンパイルできないためインタプリタで実行します',e);return null}}
 /* スクリプト(先頭のハットを除く本体)を動かすジェネレータを返す。コンパイル済みならそれ、だめならインタプリタ */
 function scriptGen(s,T,th){if(ENG.compile===false)return runList(s.b.slice(1),T,th);let f=CJ.get(s);if(f===undefined){f=cjBuild(s.b.slice(1));CJ.set(s,f)}return f?f(T,th):runList(s.b.slice(1),T,th)}
 H.scriptGen=scriptGen;
 function ensureLoop(){if(!RT||RT.raf)return;RT.next=now();RT.raf=requestAnimationFrame(loop)}
 /* 1フレーム分の実行(Scratchの Sequencer.stepThreads と同じ):
    全スレッドを1周 → まだ動けるスレッドがあり、画面更新が要求されておらず、時間に余裕があれば、もう1周。 */
-function tickAll(){const t0=now();E.rd=0;const st=ENG.st;st.ticks++;
-for(;;){let act=0;const L=RT.threads;st.passes++;const lim=L.length*2+5000;/* 自分自身にメッセージを送り続けるなど、1周の中でスレッドが増え続けても必ず戻れるようにする上限 */
-for(let i=0;i<L.length&&i<lim;i++){const th=L[i];if(th.dead||th.T.dead){th.dead=true;continue}
-try{const r=th.gen.next();if(r.done)th.dead=true;else if(r.value===1)act++}catch(e){th.dead=true;if(!RT.err){RT.err=e;toast('実行エラー: '+(e&&e.message||e))}console.error(e)}}
-let k=0;for(let i=0;i<L.length;i++){const t=L[i];if(t.dead){if(RT.tmap.get(t.key)===t)RT.tmap.delete(t.key)}else L[k++]=t}L.length=k;
-if(!act||E.rd||!L.length||now()-t0>=ENG.workMs)break}const dt=now()-t0;st.ms+=dt;if(dt>st.max)st.max=dt}
+function tickAll(){const t0=now();E.rd=0;E.t0=t0;E.lc=t0;E.ic=0;const st=ENG.st;st.ticks++;let pc=0,nx=1,lt=t0;
+for(;;){let act=0;const L=RT.threads;st.passes++;pc++;const lim=L.length*2+5000;/* 自分自身にメッセージを送り続けるなど、1周の中でスレッドが増え続けても必ず戻れるようにする上限 */
+let dn=0;for(let i=0;i<L.length&&i<lim;i++){const th=L[i];if(th.dead||th.T.dead){th.dead=true;dn++;continue}
+try{const r=th.gen.next();if(r.done){th.dead=true;dn++}else if(r.value===1)act++}catch(e){th.dead=true;dn++;if(!RT.err){RT.err=e;toast('実行エラー: '+(e&&e.message||e))}console.error(e)}}
+if(dn||L.length>lim)cmpT(L);
+if(!act||E.rd||!L.length)break;
+/* 時間の確認は、軽い周が続くときは間引く(1周の長さから、次に確認するまでの周数を決める) */
+if(pc>=nx){const n=now();if(n-t0>=ENG.workMs)break;const per=(n-lt)/pc;lt=n;pc=0;nx=per<0.02?Math.min(256,Math.max(1,Math.floor(2/Math.max(per,1e-4)))):per<0.5?4:1}}
+cmpT(RT.threads);/* この周で止まったスレッドは、フレームの終わりに必ず取り除く */const dt=now()-t0;st.ms+=dt;if(dt>st.max)st.max=dt}
+function cmpT(L){let k=0;for(let i=0;i<L.length;i++){const t=L[i];if(t.dead){if(RT.tmap.get(t.key)===t)RT.tmap.delete(t.key)}else L[k++]=t}L.length=k}
 function loop(){if(!RT)return;RT.raf=-1;/* 実行中は予約済み扱い(tick中にスレッドが始まっても二重に予約しない) */const t=now(),fi=1000/ENG.fps;
 if(t>=RT.next-1){tickAll();RT.next+=fi;if(RT.next<t-fi)RT.next=t;SCN.drawNow()}
 if(!RT)return;RT.raf=0;if(RT.threads.length||(!RT.halt&&RT.list.some(T=>(T.hats.gt&&T.hats.gt.length)||(T.hats.ex&&T.hats.ex.length))))RT.raf=requestAnimationFrame(loop);else updateRunUI()}
@@ -462,7 +494,11 @@ function broadcast(msg){const out=[],m=String(msg).toLowerCase();for(const T of 
 Object.assign(H,{startScript,broadcast,stopAll,killAll,hatIndex,ev,runList});
 /* ---------- 当たり判定(ピクセル単位) ---------- */
 const CV2=[document.createElement('canvas'),document.createElement('canvas')],CX2=CV2.map(c=>c.getContext('2d',{willReadFrequently:true}));
-const aabb=cn=>[Math.min(...cn.map(p=>p[0])),Math.min(...cn.map(p=>p[1])),Math.max(...cn.map(p=>p[0])),Math.max(...cn.map(p=>p[1]))];
+const aabb=cn=>{const a=cn[0],b=cn[1],c=cn[2],d=cn[3];return[Math.min(a[0],b[0],c[0],d[0]),Math.min(a[1],b[1],c[1],d[1]),Math.max(a[0],b[0],c[0],d[0]),Math.max(a[1],b[1],c[1],d[1])]};
+/* 当たり判定の最初の足切り用: オブジェクトのステージ上の範囲。位置・大きさ・向き・絵が同じ間は計算し直さず使い回す */
+function bbFast(o){const c=o.c,r=info(c),k=o._bb;
+if(k!==undefined&&k.c===c&&k.r===r&&k.x===o.x&&k.y===o.y&&k.s===o.size&&k.d===o.dir&&k.ro===o.rot&&k.sx===o.stx&&k.sy===o.sty)return k.b;
+const b=aabb(corners(o));o._bb={c,r,x:o.x,y:o.y,s:o.size,d:o.dir,ro:o.rot,sx:o.stx,sy:o.sty,b};return b}
 const mask=(x,o)=>drawObj(x,{x:o.x,y:o.y,size:o.size,dir:o.dir,rot:o.rot,stx:o.stx,sty:o.sty,vis:true,ghost:0,c:o.c},1);
 function overlapSlow(a,b){if(!a.vis||!b.vis||!alive(a)||!alive(b))return false;const A=aabb(corners(a)),B=aabb(corners(b));let x0=Math.max(A[0],B[0],-100),y0=Math.max(A[1],B[1],-100),x1=Math.min(A[2],B[2],580),y1=Math.min(A[3],B[3],460);if(x1<=x0||y1<=y0)return false;
 x0=Math.floor(x0);y0=Math.floor(y0);const W=Math.ceil(x1)-x0,Hh=Math.ceil(y1)-y0;if(W<=0||Hh<=0)return false;
@@ -487,7 +523,7 @@ const kx=k*t.sx,ky=k*t.sy;
 return{w:sl.w,h:sl.h,a:sl.a,ax:t.c/kx*ku,bx:t.s/kx*ku,cx:(-(240+o.x)*t.c+(o.y-180)*t.s)/kx*ku+ox,ay:-t.s/ky*ku,by:t.c/ky*ku,cy:((240+o.x)*t.s+(o.y-180)*t.c)/ky*ku+oy}}
 const silOk=o=>!(H.extensionBox&&H.extensionBox(o));
 function overlapFast(a,b){if(!silOk(a)||!silOk(b))return null;if(a.size<=0||b.size<=0)return false;
-const A=aabb(corners(a)),B=aabb(corners(b));let x0=Math.max(A[0],B[0],-100),y0=Math.max(A[1],B[1],-100),x1=Math.min(A[2],B[2],580),y1=Math.min(A[3],B[3],460);if(x1<=x0||y1<=y0)return false;
+const A=bbFast(a),B=bbFast(b);let x0=Math.max(A[0],B[0],-100),y0=Math.max(A[1],B[1],-100),x1=Math.min(A[2],B[2],580),y1=Math.min(A[3],B[3],460);if(x1<=x0||y1<=y0)return false;
 x0=Math.floor(x0);y0=Math.floor(y0);x1=Math.ceil(x1);y1=Math.ceil(y1);if(x1<=x0||y1<=y0)return false;
 const p=silPack(a),q=silPack(b);if(!p||!q)return null;if(p.empty||q.empty)return false;
 const pw=p.w,ph=p.h,pa=p.a,qw=q.w,qh=q.h,qa=q.a,xs=x0+.5;
@@ -860,6 +896,9 @@ Object.assign(H,{createClone,deleteClone,MAXC});
 /* ---------- 変数 ---------- */
 PAL.var=[];CATS.splice(CATS.findIndex(c=>c.id=='msg'),0,{id:'var',n:'変数',c:'#ff8c1a'});
 const getVar=(T,n)=>{if(T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n))return T.vars[n];if(RT&&Object.prototype.hasOwnProperty.call(RT.g,n))return RT.g[n];return 0};
+const GVs=(T,n)=>{const l=T.vars;if(l&&n in l)return l[n];const g=RT&&RT.g;if(g&&n in g)return g[n];return 0};
+const SVs=(T,n,v)=>{const l=T.vars;if(l&&n in l)l[n]=v;else{const g=RT&&RT.g;if(g&&n in g)g[n]=v}};
+const CVs=(T,n,v)=>{const l=T.vars;if(l&&n in l){l[n]=toNum(l[n])+toNum(v);return}const g=RT&&RT.g;if(g&&n in g)g[n]=toNum(g[n])+toNum(v)};
 const setVar=(T,n,v)=>{if(T.vars&&Object.prototype.hasOwnProperty.call(T.vars,n))T.vars[n]=v;else if(RT&&Object.prototype.hasOwnProperty.call(RT.g,n))RT.g[n]=v};
 def('var_get','var','r','',{VAR:['s','']},(T,A)=>getVar(T,String(A.VAR)),{pal:false});
 def('var_set','var','stack','[VAR]を[V]にする',{VAR:['m','var'],V:['s',0]},(T,A)=>{setVar(T,String(A.VAR),A.V)});
@@ -1131,7 +1170,7 @@ x.fillStyle='#333';x.textBaseline='top';lines.forEach((l,i)=>x.fillText(l,bx+10,
 H.drawBub=drawBubbles;
 /* イベント */
 def('event_whengt','event','hat','[W]が[N]より大きいとき',{W:['m','gtw','timer'],N:['n',10]});
-{const _ta=tickAll;tickAll=function(){if(RT&&!RT.halt){const tm=(now()-RT.t0)/1000;for(const T of RT.list.slice())for(const s of T.hats.gt||[]){const v=(String(s.b[0].in.W)=='loudness'?micLoud():tm)>toNum(s.b[0].in.N);if(v&&!s._on)startScript(T,s);s._on=v}}_ta()}}
+{const _ta=tickAll;tickAll=function(){if(RT&&!RT.halt){const L=RT.list;let tm=-1;/* 「〜が○より大きいとき」を持つオブジェクトだけ調べる(毎フレームのリスト複製もしない) */for(let i=0;i<L.length;i++){const T=L[i],g=T.hats.gt;if(!g||!g.length)continue;if(tm<0)tm=(now()-RT.t0)/1000;for(const s of g){const v=(String(s.b[0].in.W)=='loudness'?micLoud():tm)>toNum(s.b[0].in.N);if(v&&!s._on)startScript(T,s);s._on=v}}}_ta()}}
 /* 制御 */
 def('control_stopother','control','stack','このオブジェクトの他のスクリプトを止める',{},(T,A,th)=>{for(const t of RT.threads)if(t.T===T&&t!==th){t.dead=true;t.stop=true}});
 /* 調べる */
@@ -1159,7 +1198,9 @@ def('sense_username','sense','r','ユーザー名',{},()=>'');
 /* 演算 */
 def('op_contains','op','b','[A]に[B]が含まれる',{A:['s','りんご'],B:['s','り']},(T,A)=>toStr(A.A).toLowerCase().includes(toStr(A.B).toLowerCase()));
 /* 変数のリスト操作(リストは「変数を作る」で作った変数を、リストとして使います) */
-const LST=(T,n)=>{if(T.lists&&Object.prototype.hasOwnProperty.call(T.lists,n))return T.lists[n];if(RT&&RT.gl&&Object.prototype.hasOwnProperty.call(RT.gl,n))return RT.gl[n];return[]},LI=(L,i,ins)=>{i=String(i).toLowerCase();return i=='last'?L.length-(ins?0:1):i=='random'?Math.floor(Math.random()*(L.length+(ins?1:0))):Math.round(toNum(i))-1};
+const LSs=(T,n)=>{const l=T.lists;if(l&&n in l)return l[n];const g=RT&&RT.gl;if(g&&n in g)return g[n];return[]};
+const LIT=(l,i)=>{const k=LI(l,i);return k>=0&&k<l.length?l[k]:''};
+const LST=(T,n)=>{if(T.lists&&Object.prototype.hasOwnProperty.call(T.lists,n))return T.lists[n];if(RT&&RT.gl&&Object.prototype.hasOwnProperty.call(RT.gl,n))return RT.gl[n];return[]},LI=(L,i,ins)=>{if(typeof i=='number')return Math.round(toNum(i))-1;i=String(i).toLowerCase();return i=='last'?L.length-(ins?0:1):i=='random'?Math.floor(Math.random()*(L.length+(ins?1:0))):Math.round(toNum(i))-1};
 def('list_add','var','stack','[V]を[L]に追加する',{V:['s','もの'],L:['m','list']},(T,A)=>{const l=LST(T,String(A.L));if(l.length<200000)l.push(A.V)});
 def('list_delete','var','stack','[L]の[I]番目を削除する',{L:['m','list'],I:['s',1]},(T,A)=>{const l=LST(T,String(A.L));if(String(A.I).toLowerCase()=='all'){l.length=0;return}const i=LI(l,A.I);if(i>=0&&i<l.length)l.splice(i,1)});
 def('list_deleteall','var','stack','[L]のすべてを削除する',{L:['m','list']},(T,A)=>{LST(T,String(A.L)).length=0});
@@ -1226,6 +1267,8 @@ H.drawBub=function(x){drawBubbles(x);drawLists(x)};
    ============================================================ */
 CATS.push({id:'proc',n:'定義ブロック',c:'#ff6680'},{id:'pen',n:'ペン',c:'#0fbd8c'});PAL.proc=[];PAL.pen=[];
 const WY=th=>{if(!th.warp)return true;const n=now();if(n-(th.wt||0)>500){th.wt=n;return true}return false};
+const YC=()=>{const n=now(),dt=n-E.lc;E.lc=n;E.ic=0;if(dt<.4){if(E.lim<4096)E.lim*=2}else if(dt>1.5){E.lim=Math.max(1,E.lim>>1)}return n-E.t0>=ENG.workMs};
+const YL=th=>{if(th.warp)return WY(th);if(E.rd||RT.threads.length!==1)return true;if(++E.ic<E.lim)return false;return YC()};
 /* ----- 定義ブロック: 定義はシーン内で共有(scene.defs)。呼び出し=pc:ID / 定義ハット=pd:ID ----- */
 def('proc_arg','proc','r','',{D:['s',''],P:['s','']},(T,A,th,b)=>{const m=th.as&&th.as[th.as.length-1];return m&&b.in.P in m?m[b.in.P]:0},{pal:false});
 def('proc_argb','proc','b','',{D:['s',''],P:['s','']},(T,A,th,b)=>{const m=th.as&&th.as[th.as.length-1];return m&&b.in.P in m?toBool(m[b.in.P]):false},{pal:false});
@@ -1233,7 +1276,7 @@ const PSC=new WeakMap();/* T.sc(クローンと共有) → {定義ID: 定義ス�
 function procScript(T,id){let m=PSC.get(T.sc);if(!m)PSC.set(T.sc,m=new Map());let s=m.get(id);if(s)return s;const h='pd:'+id,f=z=>z.b[0]&&z.b[0].op===h;s=T.sc.find(f);if(!s&&RT)for(const o of RT.list){s=o.sc.find(f);if(s)break}if(s)m.set(id,s);return s||null}
 function procBody(T,id){const s=procScript(T,id);return s?s.b.slice(1):null}
 function regProc(d){const inp={};let tpl='';d.items.forEach(it=>{if(it.k=='l')tpl+=String(it.t).replace(/[\[\]]/g,'')+' ';else{tpl+='['+it.id+'] ';inp[it.id]=it.k=='b'?['b']:['s','']}});tpl=tpl.trim()||'(名前なし)';
-def('pc:'+d.id,'proc','stack',tpl,inp,function*(T,A,th,b){const dd=BK[b.op].pdef;if(!dd)return;const ps=procScript(T,dd.id);if(!ps||(th.depth||0)>=300)return;const m={};dd.items.forEach(it=>{if(it.k!='l')m[it.id]=A[it.id]});
+def('pc:'+d.id,'proc','stack',tpl,inp,function*(T,A,th,b){const dd=BK[b.op].pdef;if(!dd)return;const ps=procScript(T,dd.id);if(!ps||(th.depth||0)>=300)return;const m={},its=dd.items;for(let i=0;i<its.length;i++){const it=its[i];if(it.k!='l')m[it.id]=A[it.id]}
 th.depth=(th.depth||0)+1;(th.as||(th.as=[])).push(m);if(dd.warp){th.warp=(th.warp||0)+1;th.wt=now()}try{yield* scriptGen(ps,T,th)}finally{th.as.pop();th.depth--;if(dd.warp)th.warp--}},{pal:false}).pdef=d;
 def('pd:'+d.id,'proc','hat','定義',{},null,{pal:false}).pdef=d}
 const regAll=()=>(SC().defs||[]).forEach(regProc);

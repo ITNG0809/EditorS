@@ -138,6 +138,7 @@ _:'<rect x="5" y="5" width="14" height="14" rx="2" stroke-dasharray="3 2"/>'};
 IC.fall='<rect x="3" y="3" width="7" height="7" rx="1" fill="currentColor" fill-opacity=".35"/><rect x="14" y="3" width="7" height="7" rx="1" fill="currentColor" fill-opacity=".35"/><rect x="3" y="14" width="7" height="7" rx="1" fill="currentColor" fill-opacity=".35"/><rect x="14" y="14" width="7" height="7" rx="1"/>';
 IC.clean='<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 16l8-8M8 12l4-4M12 16l4-4"/>';
 IC.ftol='<path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.4" fill="currentColor"/><circle cx="15" cy="16" r="2.4" fill="currentColor"/>';
+IC.boutline='<rect x="3.5" y="3.5" width="17" height="17" rx="3" stroke-dasharray="2.5 2"/><circle cx="12" cy="12" r="5" fill="currentColor"/>';
 IC.brect=IC.rect;IC.bell=IC.ell;IC.bline=IC.line;IC.copy=IC.dup;IC.gsolid=IC.fillon;IC.eyedrop=IC.pick;
 Object.assign(IC,{strokep:'<path d="M4 6h16"/><path d="M4 12h16" stroke-dasharray="4 3"/><path d="M4 18h16" stroke-dasharray="1 3"/>'});Object.assign(IC,{joinm:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt"/>',joinr:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="round" stroke-linecap="butt"/>'});
 Object.assign(IC,{plus:'<path d="M12 5v14M5 12h14"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',nofill:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M4 20L20 4" stroke="#e33"/>',
@@ -699,6 +700,104 @@ function cleanAlpha(){const c=C();if(!c||c.k!='b')return;bcommit();const x=c.bc.
 for(let i=3;i<d.length;i+=4){const a=d[i];if(a>0&&a<255){n++;if(a>=128)d[i]=255;else{d[i]=0;d[i-1]=d[i-2]=d[i-3]=0}}}
 if(!n){alert('半透明のピクセルはありません');return}hist();x.putImageData(im,0,0);fin();alert(n+'個の半透明ピクセルを整理しました')}
 $('#bclean').onclick=cleanAlpha;
+/* ===== ビットマップ縁取り機能（4近傍: ダイヤモンド型 / 8近傍: スクエア型） ===== */
+const BO={open:false,color:'#000000',size:4,shape:'diamond',orig:null,sel:null};
+function boParseCol(str){
+  const q=parseC(str);
+  if(q)return[q.r,q.g,q.b,Math.round((q.a!=null?q.a:1)*255)];
+  return[0,0,0,255];
+}
+/* 2パス距離変換による輪郭検出＆縁取り生成
+   ・shape === 'diamond' : 4近傍（上下左右のみ、マンハッタン距離 <= size）
+   ・shape === 'square'  : 8近傍（斜め方向も含む、チェビシェフ距離 <= size） */
+function boCompute(srcImg,opt){
+  const W=srcImg.width,H=srcImg.height,src=srcImg.data;
+  const outImg=new ImageData(new Uint8ClampedArray(src),W,H),dst=outImg.data;
+  const T=Math.max(1,Math.min(100,Math.round(Number(opt.size)||1)));
+  const diag=opt.shape==='square';
+  const[or,og,ob,oa]=boParseCol(opt.color);
+  if(oa<=0)return outImg;
+  const N=W*H,INF=0x3fffffff,dist=new Int32Array(N);
+  let hasOpaque=false;
+  for(let i=0;i<N;i++){
+    if(src[i*4+3]>0){dist[i]=0;hasOpaque=true}
+    else dist[i]=INF;
+  }
+  if(!hasOpaque)return outImg;
+  /* パス1: 左上 → 右下 */
+  for(let y=0;y<H;y++){
+    const row=y*W;
+    for(let x=0;x<W;x++){
+      const i=row+x;let d=dist[i];
+      if(d===0)continue;
+      if(x>0&&dist[i-1]+1<d)d=dist[i-1]+1;
+      if(y>0){
+        if(dist[i-W]+1<d)d=dist[i-W]+1;
+        if(diag){
+          if(x>0&&dist[i-W-1]+1<d)d=dist[i-W-1]+1;
+          if(x+1<W&&dist[i-W+1]+1<d)d=dist[i-W+1]+1;
+        }
+      }
+      dist[i]=d;
+    }
+  }
+  /* パス2: 右下 → 左上 */
+  for(let y=H-1;y>=0;y--){
+    const row=y*W;
+    for(let x=W-1;x>=0;x--){
+      const i=row+x;let d=dist[i];
+      if(d===0)continue;
+      if(x+1<W&&dist[i+1]+1<d)d=dist[i+1]+1;
+      if(y+1<H){
+        if(dist[i+W]+1<d)d=dist[i+W]+1;
+        if(diag){
+          if(x+1<W&&dist[i+W+1]+1<d)d=dist[i+W+1]+1;
+          if(x>0&&dist[i+W-1]+1<d)d=dist[i+W-1]+1;
+        }
+      }
+      dist[i]=d;
+    }
+  }
+  /* 輪郭ピクセルの着色（元画像の不透明部分は維持し、半透明境界は元ピクセルを前面合成） */
+  const outA=oa/255;
+  for(let i=0;i<N;i++){
+    const p=i*4,sa=src[p+3];
+    if(sa===255)continue;
+    if(sa===0){
+      if(dist[i]<=T){dst[p]=or;dst[p+1]=og;dst[p+2]=ob;dst[p+3]=oa}
+    }else if(dist[i]<=T){
+      const sA=sa/255,rA=sA+outA*(1-sA);
+      if(rA>0){
+        dst[p]=Math.round((src[p]*sA+or*outA*(1-sA))/rA);
+        dst[p+1]=Math.round((src[p+1]*sA+og*outA*(1-sA))/rA);
+        dst[p+2]=Math.round((src[p+2]*sA+ob*outA*(1-sA))/rA);
+        dst[p+3]=Math.round(rA*255);
+      }
+    }
+  }
+  return outImg;
+}
+/* キャンバス全体、または選択範囲内の描画シルエットに対して縁取り済みキャンバスを生成 */
+function boRenderCanvas(origCv,selBox,opt){
+  const W=origCv.width,H=origCv.height;
+  const out=document.createElement('canvas');out.width=W;out.height=H;
+  const ox2=out.getContext('2d');ox2.drawImage(origCv,0,0);
+  if(!selBox){
+    const im=ox2.getImageData(0,0,W,H);
+    ox2.putImageData(boCompute(im,opt),0,0);
+    return out;
+  }
+  /* 選択範囲がある場合：選択矩形そのものではなく、範囲内にある描画内容の輪郭のみを検出して縁取る */
+  const pad=Math.max(1,Math.min(100,Math.round(Number(opt.size)||1)));
+  const ex0=Math.max(0,selBox.x-pad),ey0=Math.max(0,selBox.y-pad);
+  const ex1=Math.min(W,selBox.x+selBox.w+pad),ey1=Math.min(H,selBox.y+selBox.h+pad);
+  const ew=ex1-ex0,eh=ey1-ey0;
+  if(ew<=0||eh<=0)return out;
+  const sub=document.createElement('canvas');sub.width=ew;sub.height=eh;
+  const sx=sub.getContext('2d');
+  /* 選択範囲内のピクセルのみを抽出（範囲外の絵は輪郭計算に含めない） */
+  sx.drawImage(origCv,selBox.x,selBox.y,selBox.w,selBox.h,selBox.x-ex0,selBox.y-ey0,selBox.w,selBox.h);
+  const res=boCompute(sx.getImageData(0,0,ew,eh
 function flood(c,px,py,col){const im=floodCalc(c,px,py,col);if(im)c.bc.getContext('2d').putImageData(im,0,0)}
 // ===== UI =====
 function fin(){if(window.BL)BL.fin();ONG++;if(fin.k!=C().k){fin.k=C().k;const v=C().k=='v';if(!(v?TV:TB).includes(tool))tool=v?'sel':'brush';if(!v)sel=sel.filter(s=>s.t=='bs');tools()}thumbs();sync();draw();clearTimeout(fin.t);fin.t=setTimeout(bkRun,1200)}

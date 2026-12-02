@@ -1085,9 +1085,23 @@ D.querySelector('[data-r]').onclick=()=>{D.querySelectorAll('[data-p]').forEach(
 D.querySelector('[data-ok]').onclick=()=>{clearTimeout(tm_);get();const r=filt(org,P);x.putImageData(org,0,0);hist();x.putImageData(r,0,0);D.remove();fin()};document.body.append(D);get()}
 $('#flt').onclick=openFlt;
 // --- F. ベクター→ビットマップ(等倍。サイズ・中心点・透明度を維持。Undoで形式ごと復元)
-$('#v2b').onclick=()=>{const c=C();if(c.k!='v')return alert('このコスチュームはすでにビットマップです。\nビットマップ→ベクターのトレース変換は未実装です。');
+$('#v2b').onclick=()=>{const c=C();if(c.k!='v')return alert('このコスチュームはすでにビットマップです。\nビットマップの絵を画像のままベクターへ移す場合は、詳細の「ビット→ベクター」を使ってください。');
 if(!confirm('ベクターをビットマップに変換します。\n・変換後は図形単位の編集(移動・変形・点の編集・レイヤー)ができなくなります\n・解像度は現在のコスチュームサイズ(等倍)で、サイズと中心点は維持されます\n・「元に戻す」で変換前に戻せます'))return;
 hist();const o=document.createElement('canvas');o.width=c.w;o.height=c.h;rasterVec(o,c.sh,1,0,0);c.bc=o;c.k='b';c.res=1;c.sh=[];sel=[];tmp=null;fin()};
+// --- G. ビットマップ→ベクター(トレースなし)。絵のある範囲をそのまま1枚のPNG画像オブジェクトにして、ベクターのコスチュームへ入れる。
+//     コスチュームの大きさ・中心点・見た目の位置は維持(解像度2のビットマップは、論理サイズ=半分に直して画素はそのまま保つ)。「元に戻す」で形式ごと復元できる
+function b2v(c){const R=RS(c),o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);const bb=bmBBox(o),sh=[];
+if(bb){const q=document.createElement('canvas');q.width=bb[2]-bb[0];q.height=bb[3]-bb[1];q.getContext('2d').drawImage(o,-bb[0],-bb[1]);
+const s={t:'img',x:(bb[0]+bb[2])/2/R,y:(bb[1]+bb[3])/2/R,r:0,w:q.width/R,h:q.height/R,src:q.toDataURL('image/png')};ld(s);sh.push(s)}
+c.ly=null;c._tp=null;c._bb=undefined;try{delete c.bc}catch(e){}
+c.k='v';c.w/=R;c.h/=R;c.cx/=R;c.cy/=R;c.res=1;c.sh=sh;c._fu=null;return sh[0]||null}
+$('#b2v').onclick=()=>{const c=C();if(c.k!='b')return alert('このコスチュームはすでにベクターです。');
+if(!confirm('ビットマップをベクターのコスチュームに変換します(画像のまま)。\n・絵は1枚の画像オブジェクトとして入ります(トレースはしないので見た目はそのまま)\n・変換後は、色の塗りや消しゴムなどの画素編集はできなくなります(画像の移動・拡大縮小や、上に図形を描くことはできます)\n・サイズと中心点は維持されます\n・「元に戻す」で変換前に戻せます'))return;
+bcommit();hist();const s=b2v(c);sel=s?[s]:[];tmp=null;fin();toast(s?'画像のままベクターにしました':'何も描かれていなかったので、空のベクターにしました')};
+$('#b2va').onclick=()=>{const L=cs.filter(x=>x.k=='b');if(!L.length)return alert('このスプライトにビットマップのコスチュームはありません。');
+if(!confirm('このスプライトのビットマップのコスチューム '+L.length+' 個を、すべてベクターに変換します(画像のまま)。\n・変換後は画素編集(塗り・消しゴムなど)ができなくなります\n・サイズと中心点は維持されます\n・コスチュームごとに「元に戻す」で戻せます'))return;
+bcommit();if(window.BL)BL.guard();for(const x of L){x.u.push(st(x));if(x.u.length>40)x.u.shift();x.r=[];b2v(x)}
+sel=[];tmp=null;fin();thumbs(true);toast(L.length+' 個のコスチュームをベクターにしました')};
 // --- A. SVGをベクター図形へ変換(画像として置くだけの既存「画像を読み込む」とは別機能)
 function svgImport(t){const c=C();if(c.k!='v')return alert('ベクターのコスチュームを選択してください');
 const doc=new DOMParser().parseFromString(t,'image/svg+xml'),R=doc.documentElement,W=new Set(),out=[];if(R.nodeName!='svg'||doc.querySelector('parsererror'))return alert('SVGとして解析できませんでした');
@@ -1840,7 +1854,7 @@ const sp=document.createElement('span');sp.className='fill';const hl=$('#hlp');h
 addEventListener('pointerdown',e=>{if(!e.target.closest('.mw'))closeM()},true);addEventListener('keydown',e=>{if(e.key=='Escape')closeM()});
 // --- 詳細パネル(図形演算・整列・画像補正・形式変換)。ファイル系の項目はメニューバーへ移動済み
 $('#more').innerHTML='<h4>図形演算(複数選択)</h4><div class="grp" id="m1"></div><h4>整列</h4><div class="grp" id="m2"></div><h4>画像・変換</h4><div class="grp" id="m3"></div>';
-['bmg','bmk','bsb','bft'].forEach(i=>$('#m1').append($('#'+i)));$('#m2').append($('#al'));['flt','v2b'].forEach(i=>$('#m3').append($('#'+i)));
+['bmg','bmk','bsb','bft'].forEach(i=>$('#m1').append($('#'+i)));$('#m2').append($('#al'));['flt','v2b','b2v','b2va'].forEach(i=>$('#m3').append($('#'+i)));
 const mre=document.createElement('button');mre.id='mre';mre.dataset.i='merge';mre.dataset.t='詳細機能(図形演算・整列・画像補正・形式変換)';mre.dataset.l='詳細';
 mre.onclick=()=>{$('#more').hidden=!$('#more').hidden;mre.classList.toggle('on',!$('#more').hidden)};
 addEventListener('pointerdown',e=>{if(!$('#more').hidden&&!e.target.closest('#more,#mre,#flt,#v2b')){$('#more').hidden=true;mre.classList.remove('on')}},true);
@@ -1926,9 +1940,30 @@ $('#bcp').onclick=()=>{if(isV()){vcopy();sync()}else{const b=clip;o1();if(clip!=
 // ===== オニオンスキン(編集画面だけの表示レイヤー。編集データ・保存・書き出しには一切触れない) =====
 Object.assign(IC,{onion:'<circle cx="9" cy="12" r="6" stroke-dasharray="3 2"/><circle cx="15" cy="12" r="6"/>',onprev:'<circle cx="15" cy="12" r="5" stroke-dasharray="3 2"/><path d="M8 7l-5 5 5 5M3 12h8"/>',onnext:'<circle cx="9" cy="12" r="5" stroke-dasharray="3 2"/><path d="M16 7l5 5-5 5M21 12h-8"/>',oncol:'<circle cx="9" cy="12" r="5.5" fill="#ff4d4d" fill-opacity=".55" stroke="#ff4d4d"/><circle cx="15" cy="12" r="5.5" fill="#2f7bff" fill-opacity=".55" stroke="#2f7bff"/>',sym:'<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M3 17C5 7 9 7 12 12M21 17C19 7 15 7 12 12"/>'});
 const OC=new WeakMap();
-function onionImg(n,tint){const key=(tint||'-')+'|'+ONG+'|'+n.w+'x'+n.h;const e=OC.get(n);if(e&&e.k==key)return e.cv;const o=document.createElement('canvas');o.width=n.w;o.height=n.h;const x=o.getContext('2d');dc(x,n);if(tint){x.globalCompositeOperation='source-atop';x.globalAlpha=.6;x.fillStyle=tint;x.fillRect(0,0,n.w,n.h)}
+/* ベクターのオニオンは、画面に出る大きさ(拡大率×画面の解像度)に合わせた解像度で描いて使い回す(拡大してもぼやけない)。
+   need=画面上の1単位あたりのピクセル数。2の倍数の段階で作り、作りすぎでメモリを食わないよう1枚あたり約300万画素までに抑える */
+function onionImg(n,tint,need){let S=1;if(n.k=='v'&&need>1){S=2;while(S<need&&S<16)S*=2;S=Math.max(1,Math.min(S,Math.sqrt(3e6/Math.max(1,n.w*n.h))))}
+const key=(tint||'-')+'|'+ONG+'|'+n.w+'x'+n.h+'|'+S;const e=OC.get(n);if(e&&e.k==key)return e.cv;const o=document.createElement('canvas');o.width=Math.ceil(n.w*S);o.height=Math.ceil(n.h*S);const x=o.getContext('2d');x.setTransform(S,0,0,S,0,0);dc(x,n);if(tint){x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-atop';x.globalAlpha=.6;x.fillStyle=tint;x.fillRect(0,0,o.width,o.height)}
 if(!(n.k=='v'&&n.sh.some(s=>s.t=='img'&&!(s.im&&s.im.complete))))OC.set(n,{k:key,cv:o});return o}
-function onionDraw(c){const N=Math.min(20,Math.max(1,Math.round(+ON.n||1)));[[-1,'prev','#ff4d4d'],[1,'next','#2f7bff']].forEach(([d,key,col])=>{if(!ON[key])return;for(let j=N;j>=1;j--){const n=cs[ci+d*j];if(!n)continue;const o=onionImg(n,ON.col?col:null),k=RS(c)/RS(n);g.save();g.globalAlpha=ON.op*Math.pow(.7,j-1);g.translate(c.cx-n.cx*k,c.cy-n.cy*k);g.scale(k,k);g.drawImage(o,0,0);g.restore()}})}
+function onionDrawSoft(c){const N=Math.min(20,Math.max(1,Math.round(+ON.n||1)));[[-1,'prev','#ff4d4d'],[1,'next','#2f7bff']].forEach(([d,key,col])=>{if(!ON[key])return;for(let j=N;j>=1;j--){const n=cs[ci+d*j];if(!n)continue;const k=RS(c)/RS(n),o=onionImg(n,ON.col?col:null,z*(devicePixelRatio||1)*k);g.save();g.globalAlpha=ON.op*Math.pow(.7,j-1);g.translate(c.cx-n.cx*k,c.cy-n.cy*k);g.scale(k,k);if(n.k=='v'){g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'}g.drawImage(o,0,0,n.w,n.h);g.restore()}})}
+/* オニオンの高画質描画。ズーム・移動・編集が止まったら(約0.15秒後)、全オニオンを「画面の解像度ぴったり」で1枚のレイヤーに描き直して貼る(拡大縮小の再サンプリングがないのでぼやけない)。
+   動かしている最中は、軽い従来の描き方(onionDrawSoft)で表示する。レイヤーは画面1枚分だけ保持するので、オニオンの枚数が多くてもメモリは増えない */
+const OZ={key:'',t:0,cv:null,tm:0,scr:null};
+function onionCrisp(c){const d=devicePixelRatio||1,W=cv.width,H=cv.height,L=document.createElement('canvas');L.width=W;L.height=H;const x=L.getContext('2d');
+if(!OZ.scr)OZ.scr=document.createElement('canvas');const T=OZ.scr;if(T.width!=W||T.height!=H){T.width=W;T.height=H}const q=T.getContext('2d');let ok=true;
+const N=Math.min(20,Math.max(1,Math.round(+ON.n||1)));
+[[-1,'prev','#ff4d4d'],[1,'next','#2f7bff']].forEach(([dr,key,col])=>{if(!ON[key])return;for(let j=N;j>=1;j--){const n=cs[ci+dr*j];if(!n)continue;
+const k=RS(c)/RS(n),a=ON.op*Math.pow(.7,j-1),sc=d*z*k,tx=d*(ox+z*(c.cx-n.cx*k)),ty=d*(oy+z*(c.cy-n.cy*k));
+if(n.k=='v'){if(n.sh.some(s=>s.t=='img'&&!(s.im&&s.im.complete)))ok=false;q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-over';q.globalAlpha=1;q.clearRect(0,0,W,H);q.setTransform(sc,0,0,sc,tx,ty);dc(q,n);
+if(ON.col){q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';q.globalAlpha=.6;q.fillStyle=col;q.fillRect(0,0,W,H);q.globalCompositeOperation='source-over';q.globalAlpha=1}
+x.globalAlpha=a;x.drawImage(T,0,0)}
+else{x.save();x.globalAlpha=a;x.setTransform(sc,0,0,sc,tx,ty);x.imageSmoothingEnabled=sc<2;x.drawImage(onionImg(n,ON.col?col:null,1),0,0,n.w,n.h);x.restore()}}});
+return{L,ok}}
+function onionDraw(c){const d=devicePixelRatio||1,key=[ONG,ci,cs.length,ON.prev,ON.next,ON.col,ON.op,ON.n,ox,oy,z,d,cv.width,cv.height,c.w,c.h,c.cx,c.cy,RS(c)].join('|'),now=performance.now();
+if(OZ.key!=key){OZ.key=key;OZ.t=now;OZ.cv=null}
+if(!OZ.cv&&now-OZ.t>=140){const r=onionCrisp(c);if(r.ok)OZ.cv=r.L;else{OZ.t=now;OZ.tmpcv=r.L}}
+if(OZ.cv){g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(OZ.cv,0,0);g.restore();return}
+onionDrawSoft(c);clearTimeout(OZ.tm);OZ.tm=setTimeout(draw,160)}
 /* 数値入力に置き換えた項目(data-clamp)は、確定時に最小〜最大へ丸め、input イベントを再送して画面へ反映する */
 document.addEventListener('change',e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||el.type!='number'||!el.hasAttribute('data-clamp'))return;let v=parseFloat(el.value);const mn=el.min!==''?+el.min:-Infinity,mx=el.max!==''?+el.max:Infinity;if(!isFinite(v))v=el.defaultValue!==''?+el.defaultValue:(isFinite(mn)?mn:0);const c=Math.min(mx,Math.max(mn,v));if(String(c)!==el.value){el.value=c;el.dispatchEvent(new Event('input',{bubbles:true}))}},true);
 function onSync(){const b=$('#onb');if(!b)return;b.className=ON.on?'on':'';b.setAttribute('aria-pressed',!!ON.on);$('#onx').hidden=!ON.on;[['onp','prev'],['onn','next'],['onc','col']].forEach(([i,k])=>{$('#'+i).className=ON[k]?'on':'';$('#'+i).setAttribute('aria-pressed',!!ON[k])});

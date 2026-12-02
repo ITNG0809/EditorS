@@ -177,7 +177,10 @@ const top=el('div','sc-top');R.back=EDNAV.make('anim','sc-b');
 R.sel=el('select');R.sel.title='シーンを切り替え';R.sel.setAttribute('aria-label','シーン');R.sname=el('input');R.sname.type='text';R.sname.maxLength=60;R.sname.setAttribute('aria-label','シーン名(Enterで確定)');R.sname.title='シーン名を変更';R.sname.style.width='120px';
 R.snew=BTN('plus','','新しいシーンを追加');R.sdup=BTN('dup','','シーンを複製');R.sdel=BTN('del','','シーンを削除');
 const g1=el('span','sc-grp');g1.append(R.sel,R.sname,R.snew,R.sdup,R.sdel);const sp=el('span','sc-sp'),g2=el('span','sc-grp');R.run=el('span','sc-grp');R.top=top;R.topSp=sp;R.g2=g2;
-R.bigb=BTN('sc_big','','ステージを大きく表示(切り替え)');R.exp=BTN('save','','シーンをJSONで書き出し');R.imp=BTN('load','','シーンのJSONを読み込み');R.file=el('input');R.file.type='file';R.file.accept='.json,.scene,application/json';R.file.hidden=true;g2.append(R.bigb,R.exp,R.imp,R.file);
+R.bigb=BTN('sc_big','','ステージを大きく表示(切り替え)');R.exp=BTN('save','','シーンをJSONで書き出し');R.imp=BTN('load','','シーンのJSONを読み込み');R.file=el('input');R.file.type='file';R.file.accept='.json,.scene,application/json';R.file.hidden=true;
+/* Scratch互換の書き出し・読み込み(.sprite3 / .sb3)。エンジンはコスチュームエディター側(window.CEIO)にあり、ボタンはここに置く */
+R.s3o=BTN('pkgout','.sprite3','現在のスプライトを.sprite3で書き出し(Scratch用。選んでいるオブジェクトのスプライト。全コスチューム+そのスプライトのブロック)');R.sb3o=BTN('pkgout','.sb3','プロジェクト全体を.sb3で書き出し(Scratch用。全スプライト+ステージ+アニメーションのブロック)');R.s3i=BTN('pkgin','','.sprite3 / .sb3を読み込み(Scratch用。.sb3はプロジェクト全体を置き換え)');R.s3f=el('input');R.s3f.type='file';R.s3f.accept='.sprite3,.sb3,.zip';R.s3f.hidden=true;R.pkg=[R.s3o,R.sb3o,R.s3i,R.s3f];
+g2.append(R.bigb,R.exp,R.imp,R.file,...R.pkg);
 top.append(el('b','sc-title','アニメーションエディター'),R.back,g1,sp,R.run,g2);
 const body=el('div','sc-body');R.code=H.buildCode?H.buildCode():el('div','p-code');if(!H.buildCode){R.code.hidden=true;body.classList.add('nc')}
 const right=el('div','sc-right'),ps=el('div','p-stage'),bar=el('div','sc-stbar');R.gd=BTN('sc_grid','','ガイド: 中心線(座標0,0)の表示切り替え');const s2=el('span','sc-sp');R.fsb=BTN('sc_fs','','全画面: ステージを画面いっぱいに表示。Escまたは右上の「戻す」で戻ります');R.bar=bar;R.stSp=s2;bar.append(R.gd,s2,R.fsb);
@@ -191,8 +194,8 @@ root.append(top,body,tabs);document.body.append(root);if(H.buildRunUI)H.buildRun
 const mq=matchMedia('(max-width:900px)');placeRun(mq.matches);mq.addEventListener?mq.addEventListener('change',e=>placeRun(e.matches)):mq.addListener(e=>placeRun(e.matches));
 buildProps();wire();new ResizeObserver(()=>{if(S.open){fitStage();redraw()}}).observe(body)}
 function placeRun(narrow){if(!R.bar)return;
-if(narrow){R.g2.append(R.bigb,R.exp,R.imp,R.file);R.top.append(R.topSp,R.run,R.g2);R.bar.replaceChildren(R.gd,R.stSp,R.fsb)}
-else R.bar.replaceChildren(R.run,R.stSp,R.gd,R.bigb,R.fsb,R.exp,R.imp,R.file);
+if(narrow){R.g2.append(R.bigb,R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.run,R.g2);R.bar.replaceChildren(R.gd,R.stSp,R.fsb)}
+else R.bar.replaceChildren(R.run,R.stSp,R.gd,R.bigb,R.fsb,R.exp,R.imp,R.file,...R.pkg);
 R.root.classList.toggle('run-top',!!narrow);setTimeout(()=>{if(S.open){fitStage();redraw()}},0)}
 function setPanel(k){S.panel=k;R.root.dataset.panel=k;R.tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p==k));fitStage();redraw();if(k=='code'&&H.renderWS)H.renderWS()}
 function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:2,pv=S.fs?0:10,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pv;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy)w=Math.min(517,Math.max(297,(R.root.clientHeight-130)*.5*4/3));w=Math.max(S.fs?40:160,Math.floor(w));
@@ -275,6 +278,10 @@ R.sname.onchange=()=>{const v=R.sname.value.trim().slice(0,60);if(!v){R.sname.va
 R.snew.onclick=()=>{stopRun();S.scenes.push(newScene(uniqScene('シーン'+(S.scenes.length+1))));switchScene(S.scenes.length-1)};
 R.sdup.onclick=()=>{stopRun();reindex();const p=JSON.parse(JSON.stringify(packScene(SC()))),W={drop:0},n=vScene(p,W);n.n=uniqScene(SC().n);n.objs.forEach(o=>bindObj(o));S.scenes.splice(S.cur+1,0,n);switchScene(S.cur+1)};
 R.sdel.onclick=async()=>{if(S.scenes.length<2)return;if(!await uiConfirm('シーン「'+SC().n+'」を削除しますか?\n(配置とブロックがすべて消えます。元に戻せません)'))return;stopRun();S.scenes.splice(S.cur,1);S.cur=Math.min(S.cur,S.scenes.length-1);S.sel=null;touch();refreshAll()};
+const noIO=()=>uiAlert('書き出し・読み込みの機能を読み込めていません。ページを再読み込みしてください');
+R.s3o.onclick=async()=>{const io=window.CEIO;if(!io){noIO();return}reindex();const o=OBJ(),m=o&&o.c&&ownerOf(o.c);await io.s3out(m?m.s:undefined)};
+R.sb3o.onclick=async()=>{const io=window.CEIO;if(!io){noIO();return}await io.sb3out()};
+R.s3i.onclick=()=>R.s3f.click();R.s3f.onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const io=window.CEIO;if(!io){noIO();return}await io.s3in(f)};
 R.exp.onclick=async()=>{let all=false;if(S.scenes.length>1){const v=await uiDlg('どちらを書き出しますか?',[{t:'キャンセル',v:null},{t:'このシーンだけ',v:'one'},{t:'すべてのシーン',v:'all'}],{esc:null,focus:1});if(!v)return;all=v=='all'}
 reindex();const t=exportScenes(all);dl(new Blob([t],{type:'application/json'}),(all?'scenes':SC().n.replace(/[\\/:*?"<>|]/g,'_')||'scene')+'.scene.json');toast('シーンをJSONで書き出しました')};
 R.imp.onclick=()=>R.file.click();R.file.onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>60e6){uiAlert('ファイルが大きすぎます(60MBまで)');return}const r=new FileReader();r.onerror=()=>uiAlert('ファイルを読み込めませんでした');

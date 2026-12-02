@@ -1,8 +1,9 @@
 /* ======================================================================
    costume-editor.js — コスチュームエディター本体
-   描画・図形・ビットマップ・保存/読込(.sprite3/.sb3)・ブール演算(Paper.js)・
+   描画・図形・ビットマップ・保存/読込・コスチュームZIP入出力(manifest.json付き)・ブール演算(Paper.js)・
    オフセットパス・文字のベクター化・メニューバー 等。
    （旧 paint-editor.html の1つ目の <script> をそのまま移動）
+   ※ .sprite3 / .sb3 の入出力エンジン(s3out / sb3out / s3in)はここにあるが、そのボタンはアニメーションエディター側にある(window.CEIO 経由で呼ぶ)。
    ====================================================================== */
 const $=s=>document.querySelector(s),cv=$('#cv'),g=cv.getContext('2d');
 let cs=[],ci=0,tool='sel',sel=[],z=1,ox=0,oy=0,multi=0,tmp=null,drag=null,dirty=0,band=null,gid=1,curShape=0,fonts=[],selPt=-1,gm='s',clip=null;
@@ -61,7 +62,7 @@ const on=L.querySelector('.on');if(on){const l=on.offsetLeft,r=l+on.offsetWidth;
 function spMenu(i,x,y){const s=SPS[i];if(!s)return;cmClose();const m=document.createElement('div');m.id='cmenu';m.setAttribute('role','menu');
 const add=(t,fn,dis,cls)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=t;b.disabled=!!dis;if(cls)b.className=cls;b.onclick=()=>{cmClose();fn()};m.append(b)};
 const at=()=>{const k=SPS.indexOf(s);if(k<0)return false;spSwitch(k);return true};
-add('コピー(複製)',()=>{if(at())spDup()},s.stage);add('書き出し(.sprite3)',()=>{if(at())s3out()},s.stage);add('削除',()=>{if(at())spDel()},s.stage||SPS.filter(z=>!z.stage).length<2,'danger');
+add('コピー(複製)',()=>{if(at())spDup()},s.stage);add('コスチュームをZIPで書き出し',()=>{if(at())czout()});add('削除',()=>{if(at())spDel()},s.stage||SPS.filter(z=>!z.stage).length<2,'danger');
 document.body.append(m);const r=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-r.width-4))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-r.height-4))+'px';CM=m;
 setTimeout(()=>{if(CM!==m)return;addEventListener('pointerdown',cmOut,true);addEventListener('keydown',cmKey,true);addEventListener('resize',cmClose)},0);const f=m.querySelector('button:not(:disabled)');if(f)f.focus()}
 function spChipEv(b,i){b.oncontextmenu=e=>{e.preventDefault();clearTimeout(b._t);spMenu(i,e.clientX,e.clientY)};
@@ -1161,13 +1162,13 @@ if(m==0)R[key]=raw;else if(m==8){if(typeof DecompressionStream=='undefined')thro
 
 // ===== 書き出し(.sprite3 = 現在のスプライト / .sb3 = プロジェクト全体) =====
 // 1コスチューム分の画像データ(ベクター=図形ぴったりのSVG、ビットマップ=描かれた範囲ぴったりのPNG)と、Scratch用の定義を作る
-async function costAsset(c){let d,ext,res=1,rcx=c.cx,rcy=c.cy;
-if(c.k=='v'){/* 縁を含む図形の範囲ぴったり(キャンバス外にはみ出した分も含む)に切り出し、回転中心は同じ位置を指すようずらす */const bb=vecBBox(c);if(bb){rcx=c.cx-bb[0];rcy=c.cy-bb[1]}d=te(svg(c,bb)+`<!--rotationCenter:${rcx}:${rcy}-->`);ext='svg'}
+async function costAsset(c){let d,ext,res=1,rcx=c.cx,rcy=c.cy,szw=c.w,szh=c.h;
+if(c.k=='v'){/* 縁を含む図形の範囲ぴったり(キャンバス外にはみ出した分も含む)に切り出し、回転中心は同じ位置を指すようずらす */const bb=vecBBox(c);if(bb){rcx=c.cx-bb[0];rcy=c.cy-bb[1];szw=bb[2]-bb[0];szh=bb[3]-bb[1]}d=te(svg(c,bb)+`<!--rotationCenter:${rcx}:${rcy}-->`);ext='svg'}
 else{const o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);
 /* 透明度1以上のピクセルがある範囲ぴったりに切り出す(何も描かれていない場合は元のサイズのまま)。回転中心は同じ位置を指すよう切り出し分だけずらす */
 const bb=bmBBox(o);let oo=o,ew=c.w,eh=c.h;if(bb){ew=bb[2]-bb[0];eh=bb[3]-bb[1];oo=document.createElement('canvas');oo.width=ew;oo.height=eh;oo.getContext('2d').drawImage(o,-bb[0],-bb[1]);rcx=c.cx-bb[0];rcy=c.cy-bb[1]}
-const b=await new Promise(r=>oo.toBlob(r,'image/png'));if(!b)throw Error('PNG変換に失敗しました');d=new Uint8Array(await b.arrayBuffer());ext='png';res=RS(c);if(oo.width!=ew||oo.height!=eh)throw Error(c.n+': 画像サイズの不整合')}
-const id=md5(d),fn=id+'.'+ext;return{fn,d,meta:{name:c.n,bitmapResolution:res,dataFormat:ext,assetId:id,md5ext:fn,rotationCenterX:rcx,rotationCenterY:rcy}}}
+const b=await new Promise(r=>oo.toBlob(r,'image/png'));if(!b)throw Error('PNG変換に失敗しました');d=new Uint8Array(await b.arrayBuffer());ext='png';res=RS(c);szw=ew;szh=eh;if(oo.width!=ew||oo.height!=eh)throw Error(c.n+': 画像サイズの不整合')}
+const id=md5(d),fn=id+'.'+ext;return{fn,d,sz:[szw,szh],meta:{name:c.n,bitmapResolution:res,dataFormat:ext,assetId:id,md5ext:fn,rotationCenterX:rcx,rotationCenterY:rcy}}}
 // スプライト(またはステージ)1つ分のScratchターゲットJSONを作り、必要なファイルを files / seen に追加する
 async function spTarget(sp,lo,files,seen,onp){const costumes=[];
 if(sp.blank){const d=te(BLANK_BD),id=md5(d),fn=id+'.svg';costumes.push({name:'背景1',dataFormat:'svg',assetId:id,md5ext:fn,rotationCenterX:240,rotationCenterY:180});if(!seen.has(fn)){seen.add(fn);files.push([fn,d])}}
@@ -1192,7 +1193,7 @@ else{plan.entries.filter(e=>e.spName===sp.n).forEach((e,k)=>{let tt=t;if(k>0){tt
 if(plan.fps&&plan.fps!=30){const st=out.find(t=>t.isStage);if(st){st.comments=Object.fromEntries(Object.entries(st.comments||{}).filter(([k,c])=>!(c&&/_twconfig_\s*$/.test(c.text||''))));st.comments['pefps']={blockId:null,x:0,y:0,width:350,height:170,minimized:true,text:'Configuration for https://turbowarp.org/\nYou can move, resize, and minimize this comment, but don\'t edit it by hand. This comment can be deleted to remove the stored settings.\n'+JSON.stringify({framerate:plan.fps})+' // _twconfig_'}}}
 out.forEach((t,i)=>{t.layerOrder=i});return out}
 const safeName=n=>String(n).replace(/[\\\/:*?"<>|]/g,'_')||'sprite';
-async function s3out(){try{spSave();const sp=SPS[SPI];if(sp.stage){await uiAlert('ステージは.sprite3では書き出せません。\n全体を.sb3で書き出してください。');return}
+async function s3out(sp0){try{spSave();const sp=sp0&&SPS.includes(sp0)?sp0:SPS[SPI];if(sp.stage){await uiAlert('ステージは.sprite3では書き出せません。\n全体を.sb3で書き出してください。');return}
 bcommit();spSave();const plan=await pePlan(true,sp.n);if(plan===false)return;progBegin('.sprite3を書き出し中…');const files=[],seen=new Set(),t=await spTarget(sp,1,files,seen,(i,n)=>progSet(i/n,'コスチュームを書き出し中 '+(i+1)+' / '+n));
 const pe=plan&&plan.entries.find(e=>e.spName===sp.n);if(pe){peFill(t,pe);t.broadcasts=Object.assign({},plan.broadcasts);if(plan.extensions.length){t.extensions=plan.extensions;if(Object.keys(plan.extensionURLs).length)t.extensionURLs=plan.extensionURLs}}
 progSet(1,'ZIPを作成中…');await yieldUI();const z=zipMake([['sprite.json',te(JSON.stringify(t))],...files]);progEnd();dl(z,safeName(sp.n)+'.sprite3');await peWarn(plan)}catch(x){progEnd();await uiAlert('.sprite3の書き出しに失敗しました: '+x.message)}}
@@ -1220,7 +1221,7 @@ try{progBegin('ファイルを読み込み中…');const Z=await unzip(await fil
 const isP=!!Z['project.json'];if(!isP&&!Z['sprite.json'])throw Error('project.json / sprite.json がありません(.sb3 / .sprite3 ではない可能性)');
 const j=JSON.parse(td(Z[isP?'project.json':'sprite.json'])),TG=isP?j.targets:[j];if(!Array.isArray(TG)||!TG.length)throw Error('スプライトがありません');
 let mode='replace';progEnd();
-if(!isP){mode=await uiDlg('.sprite3の読み込み方法を選んでください',[{t:'キャンセル',v:null},{t:'現在のスプライトにコスチュームを追加',v:'add'},{t:'新しいスプライトとして追加',v:'new'}],{esc:null,focus:2});if(!mode)return}
+if(!isP){mode=await uiDlg('.sprite3の読み込み方法を選んでください',[{t:'キャンセル',v:null},{t:'現在のスプライト「'+SPS[SPI].n+'」にコスチュームを追加',v:'add'},{t:'新しいスプライトとして追加',v:'new'}],{esc:null,focus:2});if(!mode)return}
 else if(!await uiConfirm('プロジェクト全体(.sb3)を読み込みます。\n現在の内容はすべて置き換わります。\n(必要なら先に「プロジェクトを保存」してください)','置き換えて読み込む','キャンセル'))return;
 progBegin('ファイルを読み込み中…');
 const tot=TG.reduce((a,t)=>a+(Array.isArray(t.costumes)?t.costumes.length:0),0)||1,built=[];let K=0;
@@ -1240,7 +1241,131 @@ if(mode!='add'&&window.SCN&&window.SCN.H.importScratch){const result=window.SCN.
 progEnd();await uiAlert(msg+'\nSVGは図形ごとに編集できます(未対応要素は除く)。PNGはビットマップです。'+(mode!='add'?'\n対応ブロックはアニメーション画面で編集・実行できます。元のScratchブロック・変数・サウンド定義も書き出し用に保持します。':'\n「コスチュームを追加」は画像のみです。プログラムも取り込む場合は「新しいスプライトとして追加」を選んでください。')+(I.length?'\n\n画像サイズ(実ピクセル → 論理サイズ):\n・'+I.join('\n・'):'')+(W.length?'\n\n注意:\n・'+[...new Set(W)].join('\n・'):''))}
 catch(x){progEnd();list.force=1;try{go(Math.min(ci,cs.length-1))}catch(e){}spUI();await uiAlert('.sprite3 / .sb3の読み込みに失敗しました。現在のデータは変更されていません。\n'+x.message)}
 finally{progEnd();svgImport.q=0}}
-$('#s3o').onclick=s3out;$('#sb3o').onclick=sb3out;$('#s3i').onclick=()=>$('#s3f').click();$('#s3f').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)s3in(f)};
+$('#czo').onclick=()=>czout();$('#czi').onclick=()=>$('#czf').click();$('#czf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)czin(f)};
+// .sprite3 / .sb3 のボタンはアニメーションエディター側にある。そこから呼ぶための窓口(入出力エンジン本体はこのファイルのまま)
+window.CEIO={s3out:sp=>s3out(sp),sb3out:()=>sb3out(),s3in:f=>s3in(f),czout:sp=>czout(sp),czin:f=>czin(f)};
+
+// ===== コスチュームZIP(画像ファイル + manifest.json。manifest.jsonのない一般的な画像ZIPも読み込める) =====
+const CZ_FMT='EditorS-costumes',CZ_VER=1,CZ_MAX=5000;
+// ZIPの中身をパス付きのまま全部返す。同じパス・同じ名前が複数あっても上書きしない
+// (既存のunzip()はファイル名だけで管理するため、これは別に用意した。unzip()自体は変更していない)
+async function unzipEntries(buf,onp,W){
+const u=new Uint8Array(buf),v=new DataView(buf);let e=u.length-22;while(e>=0&&v.getUint32(e,true)!=0x06054b50)e--;if(e<0)throw Error('ZIPファイルではありません');
+const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);if(n==0xFFFF||p==0xFFFFFFFF)throw Error('ZIP64形式のファイルには未対応です');const out=[];
+for(let i=0;i<n;i++){if(onp){onp(i,n);await slice()}
+if(p+46>u.length||v.getUint32(p,true)!=0x02014b50)throw Error('ZIPの構造が不正です');
+const fl=v.getUint16(p+8,true),m=v.getUint16(p+10,true),cz=v.getUint32(p+20,true),uz=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),kl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true),nb=u.subarray(p+46,p+46+nl);p+=46+nl+xl+kl;
+let nm;try{nm=new TextDecoder('utf-8',{fatal:true}).decode(nb)}catch(_){try{nm=new TextDecoder('shift_jis').decode(nb)}catch(_2){nm=td(nb)}}
+nm=nm.replace(/\\/g,'/').replace(/^(\.\/)+/,'').replace(/^\/+/,'');
+if(!nm||nm.endsWith('/'))continue;
+if(fl&1){W.push(nm+': 暗号化されているため読み込めません');continue}
+if(uz>96*1048576){W.push(nm+': ファイルが大きすぎるため読み込みません(96MBまで)');continue}
+if(lo+30>u.length||v.getUint32(lo,true)!=0x04034b50){W.push(nm+': ZIPの構造が不正なため読み込めません');continue}
+const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true);if(ds+cz>u.length){W.push(nm+': ZIPが途中で切れているため読み込めません');continue}
+const raw=u.subarray(ds,ds+cz);
+try{if(m==0)out.push({path:nm,data:raw});
+else if(m==8){if(typeof DecompressionStream=='undefined')throw Error('このブラウザは圧縮ZIPの展開に未対応です');out.push({path:nm,data:new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())})}
+else W.push(nm+': 未対応のZIP圧縮方式('+m+')')}
+catch(x){W.push(nm+': 展開に失敗しました')}}
+return out}
+const czBase=p=>p.split('/').pop(),czStem=p=>czBase(p).replace(/\.[^.]*$/,''),czExt=p=>(czBase(p).match(/\.([^.]*)$/)||[])[1]||'',
+czJunk=p=>/(^|\/)(__MACOSX(\/|$)|\._[^/]*$|\.DS_Store$|Thumbs\.db$|desktop\.ini$)/i.test(p);
+// 中身で画像の形式を判定する(拡張子が違っていても読めるように。SVGは先頭が<svgで始まるものだけ)
+function czSniff(d,ext){if(!d||d.length<4)return null;
+if(d[0]==0x89&&d[1]==0x50&&d[2]==0x4E&&d[3]==0x47)return'png';
+if(d[0]==0xFF&&d[1]==0xD8&&d[2]==0xFF)return'jpg';
+if(d[0]==0x47&&d[1]==0x49&&d[2]==0x46&&d[3]==0x38)return'gif';
+if(d.length>26&&d[0]==0x42&&d[1]==0x4D&&[12,40,52,56,64,108,124].includes(d[14])&&!d[15]&&!d[16]&&!d[17])return'bmp';
+if(d.length>=12&&d[0]==0x52&&d[1]==0x49&&d[2]==0x46&&d[3]==0x46&&d[8]==0x57&&d[9]==0x45&&d[10]==0x42&&d[11]==0x50)return'webp';
+const t=td(d.subarray(0,Math.min(d.length,65536)));
+if(/^\uFEFF?\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>\[]*(\[[\s\S]*?\])?\s*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>/]/i.test(t))return'svg';
+if(String(ext).toLowerCase()=='svg'&&/<svg[\s>/]/i.test(t))return'svg';return null}
+// GIF / WebP / BMP は PNG に変換して取り込む(動くGIFは最初の1コマ)
+async function czToPng(d,mime){const im=await new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=()=>ng(Error('画像を読み込めません'));i.src=URL.createObjectURL(new Blob([d],{type:mime}))});
+try{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;if(!c.width||!c.height)throw Error('画像サイズが0です');c.getContext('2d').drawImage(im,0,0);const b=await new Promise(r=>c.toBlob(r,'image/png'));if(!b)throw Error('PNG変換に失敗しました');return new Uint8Array(await b.arrayBuffer())}finally{URL.revokeObjectURL(im.src)}}
+// manifest.jsonのないSVGの回転中心: EditorS書き出しのコメントがあればそれ、なければSVGの中心
+function czSvgCenter(t){const m=t.match(/<!--\s*rotationCenter:\s*(-?[\d.eE+-]+)\s*:\s*(-?[\d.eE+-]+)\s*-->/);if(m&&isFinite(+m[1])&&isFinite(+m[2]))return[+m[1],+m[2]];
+const R=new DOMParser().parseFromString(t,'image/svg+xml').documentElement;if(!R||R.nodeName!='svg')return[0,0];
+const vb=(R.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number);if(vb.length==4&&vb.every(isFinite)&&vb[2]>0&&vb[3]>0)return[vb[2]/2,vb[3]/2];
+const w=parseFloat(R.getAttribute('width')),h=parseFloat(R.getAttribute('height'));return w>0&&h>0?[w/2,h/2]:[0,0]}
+// 壊れた(途中で切れた等の)manifest.jsonから、読める範囲のコスチューム項目だけを拾い出す(文字列の中の{}は無視して数える)
+function czSalvage(t){const out=[];let depth=0,st=-1,inS=false;for(let i=0;i<t.length;i++){const ch=t[i];if(inS){if(ch=='\\')i++;else if(ch=='"')inS=false;continue}
+if(ch=='"'){inS=true;continue}
+if(ch=='{'){depth++;if(depth==2)st=i}
+else if(ch=='}'){if(depth==2&&st>=0){try{const o=JSON.parse(t.slice(st,i+1));if(o&&typeof o=='object'&&typeof o.file=='string')out.push(o)}catch(_){}st=-1}if(depth>0)depth--}}return out}
+// ZIPの中身 → 取り込む画像の一覧(名前・順番・回転中心)。DOMには触れない
+function czPlan(ents,W){
+const E=ents.filter(x=>!czJunk(x.path)),isMf=x=>/(^|\/)manifest\.json$/i.test(x.path);
+const find=path=>{let r=E.filter(x=>x.path===path);if(!r.length){const lp=path.toLowerCase();r=E.filter(x=>x.path.toLowerCase()===lp)}
+if(!r.length){const b=czBase(path).toLowerCase(),bb=E.filter(x=>!isMf(x)&&czBase(x.path).toLowerCase()===b);if(bb.length==1)r=bb}
+if(r.length>1)W.push(czBase(path)+': 同じ名前のファイルが複数あります(最後のものを使います)');return r.length?r[r.length-1]:null};
+const mf=E.filter(isMf).sort((a,b)=>a.path.split('/').length-b.path.split('/').length)[0]||null;
+let M=null,rescue=false;
+if(mf){let txt=td(mf.data);if(txt.charCodeAt(0)==0xFEFF)txt=txt.slice(1);let J,bad=false;try{J=JSON.parse(txt)}catch(_){bad=true}
+if(bad){W.push('manifest.json が壊れているため、読める情報と画像ファイルを救出して読み込みます');rescue=true;M={costumes:czSalvage(txt)}}
+else if(J&&typeof J=='object'&&!Array.isArray(J)&&J.format===CZ_FMT){M=J;if(!Array.isArray(M.costumes)){W.push('manifest.json にコスチュームの一覧(costumes)がないため、画像ファイルだけを読み込みます');M=null}}
+else W.push('manifest.json はEditorSのコスチュームZIPの形式ではないため、画像ファイルだけを読み込みます')}
+if(M&&!rescue){const ver=M.version;if(typeof ver!='number'||!isFinite(ver)||ver<1)W.push('manifest.json のバージョンが不正です(version 1 として読み込みます)');else if(ver>CZ_VER)W.push('manifest.json はより新しいバージョン('+ver+')で作られています。読み取れない情報があるかもしれません')}
+const items=[],used=new Set(),names=new Set(),fin=x=>x!=null&&x!==''&&isFinite(+x)?+x:undefined;
+const addGen=ent=>{const fmt=czSniff(ent.data,czExt(ent.path));if(!fmt)return false;let nm=czStem(ent.path)||'コスチューム'+(items.length+1);if(names.has(nm))nm=cpName(nm,names);names.add(nm);used.add(ent);items.push({name:nm,fmt,data:ent.data});return true};
+let extras=0;
+if(M){const dir=mf.path.includes('/')?mf.path.slice(0,mf.path.lastIndexOf('/')+1):'',ids=new Set();let dupId=false;
+if(M.costumes.length>CZ_MAX)W.push('コスチュームが多すぎるため、最初の'+CZ_MAX+'個だけ読み込みます');
+M.costumes.slice(0,CZ_MAX).forEach((q,k)=>{
+if(!q||typeof q!='object'){W.push('manifest.json の'+(k+1)+'番目の項目が不正です(スキップ)');return}
+let file=typeof q.file=='string'?q.file.replace(/\\/g,'/').replace(/^(\.\/)+/,''):'';
+let nm=q.name;if(typeof nm=='number')nm=String(nm);
+if(!file||file.startsWith('/')||file.split('/').includes('..')){W.push((typeof nm=='string'&&nm?nm:(k+1)+'番目')+': 画像ファイルの指定が不正です(スキップ)');return}
+const ent=find(dir+file);if(!ent){W.push((typeof nm=='string'&&nm?nm:file)+': 画像ファイル「'+file+'」がZIPの中にありません');return}
+if(typeof nm!='string'||nm==='')nm=czStem(file)||'コスチューム'+(k+1);
+const fmt=czSniff(ent.data,czExt(file));if(!fmt){W.push(nm+': 「'+file+'」は画像として読み込めません');return}
+if(q.id!=null){const id=String(q.id);if(ids.has(id))dupId=true;ids.add(id)}
+used.add(ent);names.add(nm);
+items.push({name:nm,fmt,data:ent.data,rcx:fin(q.rotationCenterX),rcy:fin(q.rotationCenterY),res:fin(q.bitmapResolution)>0?fin(q.bitmapResolution):undefined})});
+if(dupId)W.push('manifest.json の内部IDが重複していましたが、すべて別のコスチュームとして読み込みました');
+const rest=E.filter(x=>!isMf(x)&&!used.has(x)&&czSniff(x.data,czExt(x.path))).sort((a,b)=>a.path.localeCompare(b.path,'ja',{numeric:true,sensitivity:'base'}));
+if(rescue)rest.forEach(addGen);else extras=rest.length}
+else E.filter(x=>!isMf(x)).sort((a,b)=>a.path.localeCompare(b.path,'ja',{numeric:true,sensitivity:'base'})).forEach(x=>{addGen(x)});
+const sp=M&&!rescue&&M.sprite&&typeof M.sprite=='object'?M.sprite:null;
+return{items,hasManifest:!!M&&!rescue,rescue,extras,scratch:!M&&E.some(x=>/^(sprite|project)\.json$/i.test(x.path)),
+spriteName:sp&&typeof sp.name=='string'&&sp.name!==''?sp.name:null,ci:sp&&Number.isInteger(sp.currentCostume)?sp.currentCostume:0}}
+// 書き出し: このスプライトの全コスチュームを「画像ファイル + manifest.json」のZIPにする。
+// 画像のファイル名は連番(安全)。元の名前・順番・種類・サイズ・回転中心などは manifest.json に、文字を一切変えずに保存する
+async function czout(sp0){try{bcommit();spSave();const sp=sp0&&SPS.includes(sp0)?sp0:SPS[SPI],L=sp&&sp.cs||[];
+if(!L.length){await uiAlert('書き出せるコスチュームがありません');return}
+progBegin('コスチュームZIPを書き出し中…');const files=[],costumes=[];
+for(let k=0;k<L.length;k++){progSet(k/L.length,'コスチュームを書き出し中 '+(k+1)+' / '+L.length);await slice();
+const c=L[k],a=await costAsset(c),ext=a.meta.dataFormat,fn='costume_'+String(k+1).padStart(3,'0')+'.'+ext,bit=c.k=='b';files.push([fn,a.d]);
+const o={id:'c'+String(k+1).padStart(3,'0'),index:k,name:c.n,file:fn,format:ext,type:bit?'bitmap':'vector',width:a.sz[0],height:a.sz[1],rotationCenterX:a.meta.rotationCenterX,rotationCenterY:a.meta.rotationCenterY};
+if(bit)o.bitmapResolution=a.meta.bitmapResolution;costumes.push(o)}
+const man={format:CZ_FMT,version:CZ_VER,app:'EditorS',exportedAt:new Date().toISOString(),sprite:{name:sp.stage?'Stage':sp.n,stage:!!sp.stage,currentCostume:Math.min(Math.max(0,sp.ci|0),L.length-1)},costumes};
+progSet(1,'ZIPを作成中…');await yieldUI();const z=zipMake([['manifest.json',te(JSON.stringify(man,null,2))],...files]);progEnd();dl(z,safeName(sp.stage?'Stage':sp.n)+'_costumes.zip')}
+catch(x){progEnd();await uiAlert('コスチュームZIPの書き出しに失敗しました: '+x.message)}}
+// 読み込み: EditorS形式(manifest.json優先)・manifest.jsonのない画像ZIP・壊れたmanifest.jsonのZIPに対応。名前は一切変えない(一般画像ZIPのファイル名由来の名前だけ、重複時に番号を付ける)
+async function czin(file){const W=[];svgImport.q=1;svgImport.w=W;spSave();
+try{if(file.size>400e6)throw Error('ファイルが大きすぎます(400MBまで)');
+progBegin('ZIPを読み込み中…');const ents=await unzipEntries(await file.arrayBuffer(),(i,n)=>progSet(.25*i/n,'ファイルを展開中 '+(i+1)+' / '+n),W),plan=czPlan(ents,W);
+if(plan.scratch)throw Error('これはScratchの .sprite3 / .sb3 です。アニメーションエディターの「.sprite3 / .sb3を読み込む」から読み込んでください。');
+if(!plan.items.length)throw Error('読み込める画像(SVG・PNG・JPGなど)がZIPの中に見つかりませんでした');
+progEnd();
+const mode=await uiDlg('コスチュームZIPから'+plan.items.length+'個のコスチュームを読み込みます。\n'+(plan.hasManifest?'manifest.json の情報(名前・順番・回転中心など)で復元します。':plan.rescue?'manifest.json が壊れているため、読める範囲で復元します。':'manifest.json がないため、ファイル名をコスチューム名にして読み込みます。')+'\n読み込み方法を選んでください',[{t:'キャンセル',v:null},{t:'現在のスプライト「'+SPS[SPI].n+'」に追加',v:'add'},{t:'新しいスプライトとして追加',v:'new'}],{esc:null,focus:2});
+if(!mode)return;
+progBegin('コスチュームを読み込み中…');
+const Z={},defs=[];let K=0;
+for(const it of plan.items){let fmt=it.fmt,d=it.data;
+if(fmt=='gif'||fmt=='webp'||fmt=='bmp'){try{d=await czToPng(d,'image/'+fmt);W.push(it.name+': '+fmt.toUpperCase()+'をPNGに変換して読み込みました');fmt='png'}catch(x){W.push(it.name+': '+x.message);continue}}
+const key='cz'+(K++)+'.'+fmt;Z[key]=d;let rx=it.rcx,ry=it.rcy;
+if(fmt=='svg'&&!(isFinite(rx)&&isFinite(ry))){const c=czSvgCenter(td(d));rx=c[0];ry=c[1]}
+defs.push({name:it.name,dataFormat:fmt,md5ext:key,rotationCenterX:rx,rotationCenterY:ry,bitmapResolution:it.res})}
+const out=await decodeCostumes(Z,defs,W,[],(i,n)=>progSet(.25+.75*i/n,'コスチュームを読み込み中 '+(i+1)+' / '+n));
+if(!out.length)throw Error('読み込めるコスチュームがありませんでした');
+progSet(1,'仕上げ中…');await yieldUI();spLeave();spSave();let msg;
+if(mode=='new'){const s={n:spUnique(plan.spriteName||czStem(file.name)||'スプライト'),cs:out,ci:Math.min(Math.max(0,plan.ci|0),out.length-1),ex:SPD(),snd:{},stage:false};SPS.push(s);spSwitch(SPS.length-1);msg='新しいスプライト「'+s.n+'」(コスチューム'+out.length+'個)を追加しました。'}
+else{const n0=cs.length;cs.push(...out);ci=Math.min(ci,cs.length-1);list.force=1;go(n0);spUI();msg='現在のスプライトにコスチューム'+out.length+'個を追加しました。'}
+const WL=[...new Set(W)];
+progEnd();await uiAlert(msg+(plan.hasManifest?'\nコスチューム名・順番・回転中心は manifest.json のとおりに復元しました。':'')+(plan.extras?'\n\nmanifest.json に載っていない画像が'+plan.extras+'個あったため、読み込みませんでした。':'')+(WL.length?'\n\n注意:\n・'+WL.slice(0,12).join('\n・')+(WL.length>12?'\n…ほか'+(WL.length-12)+'件':''):''))}
+catch(x){progEnd();list.force=1;try{go(Math.min(ci,cs.length-1))}catch(e){}spUI();await uiAlert('コスチュームZIPの読み込みに失敗しました。現在のデータは変更されていません。\n'+x.message)}
+finally{progEnd();svgImport.q=0}}
 
 // ===== 輪郭トレース(文字の図形化 / PNGベクター化 共通エンジン) =====
 const tick=()=>new Promise(r=>setTimeout(r,0));
@@ -1915,7 +2040,7 @@ const lab={undo:'戻す',redo:'進む',tp:'パネル',pvw:'確認',flt:'補正',
 M.innerHTML='<b class="mt">コスチュームエディター</b>';const menus=[],closeM=()=>menus.forEach(([b,p])=>{p.hidden=true;b.classList.remove('on');b.setAttribute('aria-expanded','false')});
 function addMenu(id,label,build){const w=document.createElement('span');w.className='mw';const b=document.createElement('button');b.className='mbtn';b.id=id;b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.textContent=label+' ▾';const p=document.createElement('div');p.className='mpop';p.id=id+'_p';p.hidden=true;p.setAttribute('role','menu');w.append(b,p);M.append(w);build(p);
 b.onclick=e=>{e.stopPropagation();const open=p.hidden;closeM();if(open){p.hidden=false;b.classList.add('on');b.setAttribute('aria-expanded','true')}};p.addEventListener('click',e=>{if(e.target.closest('button.mi'))closeM()});menus.push([b,p])}
-const FM=[[['sv','プロジェクトを保存(JSON)'],['ld','プロジェクトを読み込む'],['slots','サイトに保存・読み込み(3か所)'],['bk','自動バックアップを復元']],[['impb','画像を読み込む(原寸)'],['svi','SVGを図形として読み込む'],['s3i','.sprite3 / .sb3を読み込む(Scratch)']],[['s3o','現在のスプライトを.sprite3で書き出す(Scratch)'],['sb3o','全体を.sb3で書き出す(Scratch)']]];
+const FM=[[['sv','プロジェクトを保存(JSON)'],['ld','プロジェクトを読み込む'],['slots','サイトに保存・読み込み(3か所)'],['bk','自動バックアップを復元']],[['impb','画像を読み込む(原寸)'],['svi','SVGを図形として読み込む'],['czi','コスチュームZIPを読み込む']],[['czo','コスチュームをZIPで書き出す(manifest.json付き)']]];
 addMenu('m_file','ファイル',p=>{FM.forEach((grp,k)=>{if(k)p.append(document.createElement('hr'));grp.forEach(([i,l])=>{const e=$('#'+i);e.classList.add('mi');e.dataset.l=l;p.append(e);const n=e.nextElementSibling;if(n&&n.tagName=='INPUT'&&n.type=='file')p.append(n)})})});
 const SW=[['#ffffff','白'],['#f0f0f0','明るい灰色'],['#bdbdbd','灰色'],['#424242','濃い灰色'],['#000000','黒'],['#fff4c2','クリーム'],['#cfe8ff','空色'],['#d4f5d4','うす緑'],['#ffd6e7','ピンク']];
 addMenu('m_view','表示',p=>{p.innerHTML='<div class="mh">編集画面の背景色(書き出しには影響しません)</div><div class="sws" id="sws"></div><label class="mrow">自由な色<input type="color" id="bgc" aria-label="背景色を選ぶ"></label><label class="mrow"><input type="checkbox" id="bgk">市松模様で透明部分を示す</label><button class="mi" id="bgr" style="padding:0 10px"><small>背景を初期状態(白+市松模様)に戻す</small></button>';

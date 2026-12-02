@@ -755,3 +755,9 @@ reload/reset, bitmap rendering and the original project/scene save/load path.
 - 実装: `color-picker.js`。`<input type="color">` のクリックを横取りして開き、`input` / `change` イベントを通常どおり発火するので、既存の処理（`oninput` など）はそのまま動きます。コードから開くときは `CedColor.open({value, anchor, title, onInput, onChange})`。最近使った色とマイカラーは塗り・線のピッカーと共通（localStorage の `ced_pal`）。
 - 小さい画面（幅700px以下、または横向きで高さ520px以下のタッチ端末）では、塗り・線のピッカー（`#cp`）も共通ピッカーも、下から出るコンパクトなシートになります（余白・高さ・ボタンを詰めただけで、機能は減らしていません。横向きは左右2列）。スタイルは `style.css` の「カラーピッカー(下から出るコンパクトなシート)」と `color-picker.js` 内の CSS。
 
+## 書き出し・読み込みの再設計(.sprite3/.sb3 はアニメーションへ、コスチュームはZIPへ)
+- .sprite3 の書き出し・.sb3 の書き出し・.sprite3 / .sb3 の読み込みのボタンは、コスチュームエディターから**アニメーションエディター**へ移動(旧ボタン `s3o` `sb3o` `s3i` と、スプライトの右クリック「書き出し(.sprite3)」は削除)。処理の中身(`s3out` / `sb3out` / `s3in` / `spTarget` / `peFill` / `pePlan`)は変更せず、`window.CEIO` から呼ぶ。`s3in` は音エディターからも従来どおり使われる。
+- `s3out(sp)` は書き出すスプライトを引数で指定できる(省略時は従来どおり開いているスプライト)。アニメーションでは、選んでいるオブジェクトのスプライトを渡す。
+- コスチュームエディターには「コスチュームをZIPで書き出す / 読み込む」を追加(画像ファイル+`manifest.json`)。仕様はREADME.mdの「コスチュームZIPの書き出し・読み込み」。
+- 変更していないもの: コスチューム編集機能、Scratch互換、既存の .sprite3 / .sb3 読み込み、アニメーションの実行、作曲・音エディター、動画音声抽出、保存・自動バックアップ、既存の `unzip()`。
+

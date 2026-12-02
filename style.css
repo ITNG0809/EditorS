@@ -1341,3 +1341,153 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #skp #skpv{border-radius:6px;color:#001026}
 #skp #skx{flex:none}
 @media (max-width:700px){#skp{left:6px;right:6px;width:auto}}
+
+/* ===== ビットマップ縁取り設定パネル ===== */
+#bo_panel {
+  position: fixed;
+  right: 16px;
+  top: 96px;
+  z-index: 1100;
+  width: min(310px, calc(100vw - 24px));
+  background: var(--bg2, #252830);
+  color: var(--fg, #f2f4f8);
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.16));
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  padding: 12px 14px;
+  font-size: 13px;
+  user-select: none;
+  touch-action: manipulation;
+}
+#bo_panel[hidden] {
+  display: none !important;
+}
+#bo_panel .bo-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bd, rgba(255, 255, 255, 0.12));
+  font-weight: 700;
+  font-size: 14px;
+}
+#bo_panel .bo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#bo_panel .bo-lab {
+  font-weight: 600;
+  white-space: nowrap;
+}
+#bo_panel .bo-colw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#bo_col_btn {
+  width: 44px;
+  height: 32px;
+  border-radius: 6px;
+  border: 2px solid var(--bd, rgba(255, 255, 255, 0.25));
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+  overflow: hidden;
+}
+#bo_col_hex {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+  min-width: 68px;
+}
+#bo_panel .bo-szw {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  justify-content: flex-end;
+}
+#bo_size_r {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--ac, #855cd6);
+  height: 28px;
+  cursor: pointer;
+}
+#bo_size {
+  width: 60px;
+  height: 32px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.2));
+  background: var(--bg, #1b1d23);
+  color: inherit;
+  font-size: 13px;
+  text-align: right;
+}
+#bo_panel .bo-shapes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#bo_panel .bo-sh {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1.5px solid var(--bd, rgba(255, 255, 255, 0.18));
+  background: var(--bg, #1b1d23);
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+}
+#bo_panel .bo-sh.on {
+  border-color: var(--ac, #855cd6);
+  background: color-mix(in srgb, var(--ac, #855cd6) 22%, var(--bg, #1b1d23));
+  font-weight: 700;
+}
+#bo_panel .bo-sh svg {
+  width: 24px;
+  height: 24px;
+}
+#bo_panel .bo-note {
+  font-size: 11px;
+  opacity: 0.8;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+#bo_panel .bo-act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#bo_panel .bo-act button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.2));
+  background: var(--bg, #1b1d23);
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#bo_panel .bo-act button.pri {
+  background: var(--ac, #855cd6);
+  border-color: var(--ac, #855cd6);
+  color: #fff;
+}
+/* 縁取りパネル表示中はカラーピッカーを前面に出す */
+#cp.bo-top {
+  z-index: 1200 !important;
+}

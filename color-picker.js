@@ -71,6 +71,7 @@
 
   /* ---------- 見た目(コスチュームエディターの #cp と同じ。小さい画面では更にコンパクト) ---------- */
   const CSS = `
+input[type=color]{pointer-events:none!important}
 .cpg,.cpg *{box-sizing:border-box}
 .cpg{position:fixed;z-index:2147483000;width:248px;max-width:calc(100vw - 8px);background:#fff;color:#575e75;border:1px solid #c9d0d9;border-radius:10px;box-shadow:0 6px 24px #0004;padding:6px;display:flex;flex-direction:column;gap:5px;font:12px system-ui,-apple-system,"Segoe UI",sans-serif;max-height:92vh;overflow:auto;text-align:left;-webkit-user-select:none;user-select:none;overscroll-behavior:contain}
 .cpg[hidden]{display:none}
@@ -194,7 +195,7 @@
     document.addEventListener('pointerdown', e => {
       if (!S.open) return;
       if (root.contains(e.target)) return;
-      const t = e.target.closest && e.target.closest('input[type=color]');
+      const t = (e.target.closest && e.target.closest('input[type=color]')) || colorAt(e.clientX, e.clientY, e.target);
       if (t && t === S.input) return; /* 同じ色ボタンの再タップはクリック側で閉じる */
       const lb = e.target.closest && e.target.closest('label');
       if (lb && S.input && lb.control === S.input) return; /* その色ボタンのラベルも同様 */
@@ -361,12 +362,40 @@
     const l = (el.labels && el.labels[0]) || el.closest('label');
     return l ? (l.textContent || '').trim().slice(0, 20) : '';
   };
-  document.addEventListener('click', e => {
-    const el = e.target && e.target.closest && e.target.closest('input[type=color]');
-    if (!el || el.disabled) return;
-    e.preventDefault(); /* 標準の色選択ダイアログは開かない */
+  /* 色入力そのものはタップを受けない(CSS の pointer-events:none)ので、ブラウザ標準のダイアログは開かない。
+     代わりに、入力の位置へのタップ・ラベルのタップ・キー操作を拾って、このピッカーを開く */
+  const colorAt = (x, y, tgt) => {
+    for (const el of document.querySelectorAll('input[type=color]')) {
+      if (el.disabled) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      if (tgt && !(tgt.contains(el) || (el.parentElement && el.parentElement.contains(tgt)))) continue;
+      return el;
+    }
+    return null;
+  };
+  const openFor = el => {
     if (S.open && S.input === el) { close(); return; }
     open({ value: el.value, input: el, title: titleOf(el) });
+  };
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    let el = t.closest('input[type=color]');
+    if (!el) {
+      const lb = t.closest('label');
+      const c = lb && lb.control;
+      if (c && c.matches && c.matches('input[type=color]')) el = c; /* ラベルのタップ(標準の動作で色入力が反応しないよう止める) */
+    }
+    if (!el) el = colorAt(e.clientX, e.clientY, t);
+    if (!el || el.disabled) return;
+    e.preventDefault();
+    openFor(el);
+  }, true);
+  document.addEventListener('keydown', e => {
+    const el = e.target;
+    if (!el || !el.matches || !el.matches('input[type=color]')) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFor(el); }
   }, true);
 
   window.CedColor = { open, close, isOpen: () => S.open };

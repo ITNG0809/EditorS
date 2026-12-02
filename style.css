@@ -1342,26 +1342,21 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #skp #skx{flex:none}
 @media (max-width:700px){#skp{left:6px;right:6px;width:auto}}
 
-/* ===== ビットマップ縁取り設定パネル ===== */
-#bop{position:absolute;right:6px;top:6px;width:min(340px,calc(100% - 12px));max-height:calc(100% - 12px);overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid #c9d0d9;border-radius:10px;padding:10px;box-shadow:0 2px 12px #0003;z-index:8;display:flex;flex-direction:column;gap:8px;touch-action:manipulation}
-#bop[hidden]{display:none}
-#bop>*{flex:none}
-#bop h4{margin:0;font-size:13px;color:#2d3347}
-#bop .rw{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#bop .lb{min-width:4.8em;color:#575e75;font-size:12px;font-weight:600}
-#bop .un{font-size:12px;color:#575e75}
-#bop button{min-height:40px;min-width:0;padding:0 10px;font-size:13px;flex-direction:row;gap:4px}
-#bop input[type=number]{width:68px;min-height:38px}
-#bop input[type=range]{flex:1;min-width:90px;min-height:38px}
-#bop .bo-colw{display:flex;align-items:center;gap:8px;flex:1}
-#bo_col{width:44px;height:36px;min-height:36px;padding:0;border-radius:7px;border:1.5px solid #9aa3b8;cursor:pointer;position:relative;overflow:hidden;background:#000}
-#bo_hex{width:84px!important;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;text-transform:uppercase}
-#bop .bo-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#bop .bo-sh{flex-direction:column!important;min-height:66px!important;padding:6px 4px!important;text-align:center;line-height:1.25;color:#2d3347}
-#bop .bo-sh small{font-size:11px;color:#6b7390;font-weight:400}
-#bop .bo-sh.on small{color:#4c2a99}
-#bop .bonote{font-size:11px;color:#6b7390;line-height:1.4}
-#bop .boact{display:flex;gap:6px;margin-top:2px}
-#bop .boact button{flex:1;min-height:42px}
-#bop .boact button.pri{background:#855cd6;color:#fff;border-color:#855cd6;font-weight:700}
-@media (max-width:700px){#bop{left:6px;right:6px;width:auto}}
+/* ===== 縁取り設定パネル(ビットマップ) ===== */
+#obp{position:absolute;right:6px;top:6px;width:min(340px,calc(100% - 12px));max-height:calc(100% - 12px);overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid #c9d0d9;border-radius:10px;padding:8px;box-shadow:0 2px 10px #0003;z-index:7;display:flex;flex-direction:column;gap:6px;font-size:13px}
+#obp[hidden]{display:none}
+#obp>*{flex:none}
+#obp h4{margin:0;font-size:13px}
+#obp .rw{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#obp .lb{min-width:3.6em;color:#575e75;font-size:12px}
+#obp .un,#obp .sknote{font-size:11px;color:#6b7390}
+#obp button{min-height:44px;min-width:0;padding:0 8px;font-size:13px;flex-direction:row;gap:4px}
+#obp #obs button{flex-direction:column;gap:0;padding:2px 6px;min-width:96px;font-size:11px;line-height:1.2}
+#obp input[type=number]{width:72px;min-height:40px}
+#obp input[type=range]{flex:1;min-width:90px;min-height:40px}
+#obp input[type=color]{width:64px;height:44px;padding:2px;border:1px solid #c9d0d9;border-radius:8px;background:#fff}
+#obp .obchk{gap:8px;min-height:36px}
+#obp .obchk input{width:20px;height:20px}
+@media (max-width:700px){#obp{left:6px;right:6px;width:auto}}
+#m_file_p .mi>svg{display:none}
+#m_file_p .mi{padding-left:16px}

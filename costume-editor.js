@@ -138,9 +138,8 @@ _:'<rect x="5" y="5" width="14" height="14" rx="2" stroke-dasharray="3 2"/>'};
 IC.fall='<rect x="3" y="3" width="7" height="7" rx="1" fill="currentColor" fill-opacity=".35"/><rect x="14" y="3" width="7" height="7" rx="1" fill="currentColor" fill-opacity=".35"/><rect x="3" y="14" width="7" height="7" rx="1" fill="currentColor" fill-opacity=".35"/><rect x="14" y="14" width="7" height="7" rx="1"/>';
 IC.clean='<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 16l8-8M8 12l4-4M12 16l4-4"/>';
 IC.ftol='<path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.4" fill="currentColor"/><circle cx="15" cy="16" r="2.4" fill="currentColor"/>';
-IC.boutline='<rect x="3.5" y="3.5" width="17" height="17" rx="3" stroke-dasharray="2.5 2"/><circle cx="12" cy="12" r="5" fill="currentColor"/>';
 IC.brect=IC.rect;IC.bell=IC.ell;IC.bline=IC.line;IC.copy=IC.dup;IC.gsolid=IC.fillon;IC.eyedrop=IC.pick;
-Object.assign(IC,{strokep:'<path d="M4 6h16"/><path d="M4 12h16" stroke-dasharray="4 3"/><path d="M4 18h16" stroke-dasharray="1 3"/>'});Object.assign(IC,{joinm:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt"/>',joinr:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="round" stroke-linecap="butt"/>'});
+Object.assign(IC,{outline:'<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2"/>'});Object.assign(IC,{strokep:'<path d="M4 6h16"/><path d="M4 12h16" stroke-dasharray="4 3"/><path d="M4 18h16" stroke-dasharray="1 3"/>'});Object.assign(IC,{joinm:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="miter" stroke-linecap="butt"/>',joinr:'<path d="M7 21V7h14" stroke-width="6" stroke-linejoin="round" stroke-linecap="butt"/>'});
 Object.assign(IC,{plus:'<path d="M12 5v14M5 12h14"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',nofill:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M4 20L20 4" stroke="#e33"/>',
 checker:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h8V4M12 20v-8h8" fill="currentColor" fill-opacity=".35"/>',aa:'<path d="M4 19C10 19 14 5 20 5"/><path d="M3 21h4M17 3h4"/>',
 penround:'<circle cx="12" cy="12" r="6" fill="currentColor"/>',pensquare:'<rect x="6" y="6" width="12" height="12" fill="currentColor"/>',penmarker:'<rect x="3" y="8" width="18" height="8" rx="1" fill="currentColor" fill-opacity=".35"/>',
@@ -700,104 +699,6 @@ function cleanAlpha(){const c=C();if(!c||c.k!='b')return;bcommit();const x=c.bc.
 for(let i=3;i<d.length;i+=4){const a=d[i];if(a>0&&a<255){n++;if(a>=128)d[i]=255;else{d[i]=0;d[i-1]=d[i-2]=d[i-3]=0}}}
 if(!n){alert('半透明のピクセルはありません');return}hist();x.putImageData(im,0,0);fin();alert(n+'個の半透明ピクセルを整理しました')}
 $('#bclean').onclick=cleanAlpha;
-/* ===== ビットマップ縁取り機能（4近傍: ダイヤモンド型 / 8近傍: スクエア型） ===== */
-const BO={open:false,color:'#000000',size:4,shape:'diamond',orig:null,sel:null};
-function boParseCol(str){
-  const q=parseC(str);
-  if(q)return[q.r,q.g,q.b,Math.round((q.a!=null?q.a:1)*255)];
-  return[0,0,0,255];
-}
-/* 2パス距離変換による輪郭検出＆縁取り生成
-   ・shape === 'diamond' : 4近傍（上下左右のみ、マンハッタン距離 <= size）
-   ・shape === 'square'  : 8近傍（斜め方向も含む、チェビシェフ距離 <= size） */
-function boCompute(srcImg,opt){
-  const W=srcImg.width,H=srcImg.height,src=srcImg.data;
-  const outImg=new ImageData(new Uint8ClampedArray(src),W,H),dst=outImg.data;
-  const T=Math.max(1,Math.min(100,Math.round(Number(opt.size)||1)));
-  const diag=opt.shape==='square';
-  const[or,og,ob,oa]=boParseCol(opt.color);
-  if(oa<=0)return outImg;
-  const N=W*H,INF=0x3fffffff,dist=new Int32Array(N);
-  let hasOpaque=false;
-  for(let i=0;i<N;i++){
-    if(src[i*4+3]>0){dist[i]=0;hasOpaque=true}
-    else dist[i]=INF;
-  }
-  if(!hasOpaque)return outImg;
-  /* パス1: 左上 → 右下 */
-  for(let y=0;y<H;y++){
-    const row=y*W;
-    for(let x=0;x<W;x++){
-      const i=row+x;let d=dist[i];
-      if(d===0)continue;
-      if(x>0&&dist[i-1]+1<d)d=dist[i-1]+1;
-      if(y>0){
-        if(dist[i-W]+1<d)d=dist[i-W]+1;
-        if(diag){
-          if(x>0&&dist[i-W-1]+1<d)d=dist[i-W-1]+1;
-          if(x+1<W&&dist[i-W+1]+1<d)d=dist[i-W+1]+1;
-        }
-      }
-      dist[i]=d;
-    }
-  }
-  /* パス2: 右下 → 左上 */
-  for(let y=H-1;y>=0;y--){
-    const row=y*W;
-    for(let x=W-1;x>=0;x--){
-      const i=row+x;let d=dist[i];
-      if(d===0)continue;
-      if(x+1<W&&dist[i+1]+1<d)d=dist[i+1]+1;
-      if(y+1<H){
-        if(dist[i+W]+1<d)d=dist[i+W]+1;
-        if(diag){
-          if(x+1<W&&dist[i+W+1]+1<d)d=dist[i+W+1]+1;
-          if(x>0&&dist[i+W-1]+1<d)d=dist[i+W-1]+1;
-        }
-      }
-      dist[i]=d;
-    }
-  }
-  /* 輪郭ピクセルの着色（元画像の不透明部分は維持し、半透明境界は元ピクセルを前面合成） */
-  const outA=oa/255;
-  for(let i=0;i<N;i++){
-    const p=i*4,sa=src[p+3];
-    if(sa===255)continue;
-    if(sa===0){
-      if(dist[i]<=T){dst[p]=or;dst[p+1]=og;dst[p+2]=ob;dst[p+3]=oa}
-    }else if(dist[i]<=T){
-      const sA=sa/255,rA=sA+outA*(1-sA);
-      if(rA>0){
-        dst[p]=Math.round((src[p]*sA+or*outA*(1-sA))/rA);
-        dst[p+1]=Math.round((src[p+1]*sA+og*outA*(1-sA))/rA);
-        dst[p+2]=Math.round((src[p+2]*sA+ob*outA*(1-sA))/rA);
-        dst[p+3]=Math.round(rA*255);
-      }
-    }
-  }
-  return outImg;
-}
-/* キャンバス全体、または選択範囲内の描画シルエットに対して縁取り済みキャンバスを生成 */
-function boRenderCanvas(origCv,selBox,opt){
-  const W=origCv.width,H=origCv.height;
-  const out=document.createElement('canvas');out.width=W;out.height=H;
-  const ox2=out.getContext('2d');ox2.drawImage(origCv,0,0);
-  if(!selBox){
-    const im=ox2.getImageData(0,0,W,H);
-    ox2.putImageData(boCompute(im,opt),0,0);
-    return out;
-  }
-  /* 選択範囲がある場合：選択矩形そのものではなく、範囲内にある描画内容の輪郭のみを検出して縁取る */
-  const pad=Math.max(1,Math.min(100,Math.round(Number(opt.size)||1)));
-  const ex0=Math.max(0,selBox.x-pad),ey0=Math.max(0,selBox.y-pad);
-  const ex1=Math.min(W,selBox.x+selBox.w+pad),ey1=Math.min(H,selBox.y+selBox.h+pad);
-  const ew=ex1-ex0,eh=ey1-ey0;
-  if(ew<=0||eh<=0)return out;
-  const sub=document.createElement('canvas');sub.width=ew;sub.height=eh;
-  const sx=sub.getContext('2d');
-  /* 選択範囲内のピクセルのみを抽出（範囲外の絵は輪郭計算に含めない） */
-  sx.drawImage(origCv,selBox.x,selBox.y,selBox.w,selBox.h,selBox.x-ex0,selBox.y-ey0,selBox.w,selBox.h);
-  const res=boCompute(sx.getImageData(0,0,ew,eh
 function flood(c,px,py,col){const im=floodCalc(c,px,py,col);if(im)c.bc.getContext('2d').putImageData(im,0,0)}
 // ===== UI =====
 function fin(){if(window.BL)BL.fin();ONG++;if(fin.k!=C().k){fin.k=C().k;const v=C().k=='v';if(!(v?TV:TB).includes(tool))tool=v?'sel':'brush';if(!v)sel=sel.filter(s=>s.t=='bs');tools()}thumbs();sync();draw();clearTimeout(fin.t);fin.t=setTimeout(bkRun,1200)}
@@ -806,7 +707,7 @@ const TS={sel:'選択',rsh:'点編集',brush:'ブラシ',pen:'ペン',eras:'消�
 function tools(){const c=C();pvClear();$('#tools').innerHTML='';(c.k=='v'?TV:TB).forEach(k=>{const b=document.createElement('button');setB(b,k,TN[k]+(TK[k]?' ['+TK[k]+']':''),TS[k]);b.setAttribute('aria-pressed',k==tool);b.className=k==tool?'on':'';b.onclick=()=>{if(C().k=='b')bcommit();tool=k;swNorm();selPt=-1;if(k!='sel'&&k!='rsh'&&k!='bsel')sel=[];tools();sync();draw()};$('#tools').append(b);if(TG[k])$('#tools').insertAdjacentHTML('beforeend','<i class="tsep"></i>')})}
 const dis=(i,v)=>{$('#'+i).disabled=!!v};
 function sync(){cnameSync();const c=C(),v=c.k=='v',s0=sel[0];
-['dp','dl','mu','fr','bkb','gp','ug','arr'].forEach(i=>$('#'+i).hidden=!v);$('#bdel').hidden=v;$('#snapb').className=SNAP?'on':'';$('#snapb').setAttribute('aria-pressed',!!SNAP);if($('#snapbt')){$('#snapbt').className=SNAP?'on':'';$('#snapbt').setAttribute('aria-pressed',!!SNAP)}$('#l_fc').hidden=$('#fo').parentNode.hidden=$('#l_so').hidden=$('#g_sj').hidden=!v;
+['dp','dl','mu','fr','bkb','gp','ug','arr'].forEach(i=>$('#'+i).hidden=!v);$('#bdel').hidden=v;$('#snapb').className=SNAP?'on':'';$('#snapb').setAttribute('aria-pressed',!!SNAP);$('#l_fc').hidden=$('#fo').parentNode.hidden=$('#l_so').hidden=$('#g_sj').hidden=!v;
 $('#g_rr').hidden=!(v&&(tool=='rect'||(s0&&s0.t=='rect')));$('#g_pg').hidden=!(v&&tool=='poly');
 $('#g_ft').hidden=!(v&&(tool=='txt'||(s0&&(s0.t=='txt'||s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot)))));$('#g_bf').hidden=!(!v&&(tool=='brect'||tool=='bell'));$('#g_fall').hidden=tool!='fill';
 $('#shpp').hidden=!(v&&tool=='shp');if(!$('#shpp').hidden&&!$('#shpp').firstChild)buildShp();
@@ -816,11 +717,7 @@ $('#g_bpen').hidden=v||!['brush','eras','brect','bell','bline','bsel'].includes(
 if(v&&s0){if(s0.t!='img')SJ=jn(s0);if(s0.t!='txt'){$('#fo').checked=!!s0.f;$('#so').checked=!!s0.s||s0.sw===0}if(s0.f){if(typeof s0.f=='string'){gm='s';setCol('fc',s0.f)}else{gm=s0.f.g;setCol('fc',s0.f.c1);setCol('fc2',s0.f.c2)}}if(s0.s)setCol('sc',s0.s);$('#sw').value=s0.sw!=null?s0.sw:4;if(s0.t=='rect')$('#rr').value=s0.rr||0;
 if(s0.t=='txt'){const i=FL.findIndex(f=>f.css==s0.fn);if(i>=0)$('#fn').value=i}}
 $('#sjm').className=SJ=='miter'?'on':'';$('#sjr').className=SJ=='round'?'on':'';$('#sjm').setAttribute('aria-pressed',SJ=='miter');$('#sjr').setAttribute('aria-pressed',SJ=='round');dis('undo',!c.u.length);dis('redo',!c.r.length);
-['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();if(window.SKP)SKP.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length;const sb=$('#s2s');if(sb)sb.disabled=!sel.some(s2sOK)}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
-if(v&&s0){if(s0.t!='img')SJ=jn(s0);if(s0.t!='txt'){$('#fo').checked=!!s0.f;$('#so').checked=!!s0.s||s0.sw===0}if(s0.f){if(typeof s0.f=='string'){gm='s';setCol('fc',s0.f)}else{gm=s0.f.g;setCol('fc',s0.f.c1);setCol('fc2',s0.f.c2)}}if(s0.s)setCol('sc',s0.s);$('#sw').value=s0.sw!=null?s0.sw:4;if(s0.t=='rect')$('#rr').value=s0.rr||0;
-if(s0.t=='txt'){const i=FL.findIndex(f=>f.css==s0.fn);if(i>=0)$('#fn').value=i}}
-$('#sjm').className=SJ=='miter'?'on':'';$('#sjr').className=SJ=='round'?'on':'';$('#sjm').setAttribute('aria-pressed',SJ=='miter');$('#sjr').setAttribute('aria-pressed',SJ=='round');dis('undo',!c.u.length);dis('redo',!c.r.length);
-['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();if(window.SKP)SKP.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length;const sb=$('#s2s');if(sb)sb.disabled=!sel.some(s2sOK)}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
+['fr','bkb','dp','dl','ug','al'].forEach(i=>dis(i,!sel.length));dis('gp',sel.length<2);['bmg','bmk','bsb','bft'].forEach(i=>dis(i,sel.length<2));dis('te',!(s0&&s0.t=='txt'));dis('t2p',!(s0&&s0.t=='txt'));dis('p2t',!(s0&&(s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot))));dis('delpt',!(s0&&s0.bz&&selPt>=0));dis('ptm',!(s0&&s0.bz&&selPt>=0));const hb=s0&&s0.t=='bs'&&bsPx(s0)>0;['bcp','bct','bdel','bfh','bfv','nl','nu','nd','nr'].forEach(i=>dis(i,!hb));dis('bps',!(clip||vclip));if(v){dis('bcp',!sel.length);dis('bct',!sel.length);dis('bps',!vclip);dis('bfh',!sel.some(s=>!s.lk));dis('bfv',!sel.some(s=>!s.lk))}swSync();lySync();if(window.BL)BL.sync();if(window.SKP)SKP.sync();if(window.OLP)OLP.sync();onSync();$('#symb').className=SYM?'on':'';$('#symb').setAttribute('aria-pressed',!!SYM);if(document.activeElement!==$('#sw'))swNorm();{const go=$('#g_ofs');if(go){go.hidden=!v;$('#ofb').disabled=!sel.length;const sb=$('#s2s');if(sb)sb.disabled=!sel.some(s2sOK)}if(OFS.open){if(!v)ofsClose();else ofsSoon()}const gb=$('#g_bool');if(gb)gb.hidden=!v;const f1=$('#g_ftt');if(f1)f1.hidden=$('#g_ft').hidden;const f2=$('#g_ndt');if(f2)f2.hidden=$('#g_nd').hidden}}
 function ap(){const c=C();if(c.k!='v'||!sel.length)return;if(!dirty){hist();dirty=1;dis('undo',0);dis('redo',1)}sel.forEach(s=>{const y=sty();if(s.t=='txt'){s.f=fv();s.s=y.s;s.sw=Math.max(1,y.sw/2)}else if(s.t=='img'){}else{s.f=s.t=='line'?null:y.f;s.s=y.s||(s.t=='line'?col('fc'):null);s.sw=s.t=='line'&&!(y.sw>0)?1:y.sw}});draw();thumbs()}
 ['fc','fc2','sc','fo','so'].forEach(i=>{$('#'+i).addEventListener('input',ap);$('#'+i).addEventListener('change',()=>{ap();dirty=0})});
 {const e=$('#sw');e.addEventListener('input',ap);e.addEventListener('change',()=>{swNorm();ap();dirty=0})}
@@ -1869,6 +1766,78 @@ const toggle=()=>{p.hidden=!p.hidden;if(!p.hidden&&window.ofsClose&&OFS.open)ofs
 $('#skx').onclick=()=>{p.hidden=true;skUI()};
 const sb=$('#skb');if(sb)sb.onclick=toggle;
 window.SKP={sync:()=>{const t=T();if(t.length)skDefFrom(t[0]);skUI()},open:()=>{if(p.hidden)toggle()}}})();
+/* ===== ビットマップ縁取り =====
+   描画の透明/不透明の境界(アルファ>0がシルエット)を検出し、そのシルエットに沿って指定色・太さの縁を画像データに直接書き込む。
+   形状: ダイヤモンド型=4近傍(上下左右)を太さ回ぶん広げる / スクエア型=8近傍(斜めも)を太さ回ぶん広げる。元の色・透明度は変えず、縁は元が完全に透明な画素にだけ置く */
+(()=>{
+const OL={t:4,sq:false,blend:true,col:'#000000'};
+/* シルエット m(0/1)を t 回ぶん広げた結果。4近傍の反復=L1距離(2回走査の距離変換)、8近傍の反復=チェビシェフ距離(行→列の分離走査) */
+function olDilate(m,W,H,t,sq){const out=new Uint8Array(W*H);
+if(sq){const tmp=new Uint8Array(W*H),dist=new Int32Array(Math.max(W,H));
+const sweep=(src,dst,horiz)=>{const n=horiz?W:H,k=horiz?H:W;for(let r=0;r<k;r++){let last=-1e9;for(let i=0;i<n;i++){const ix=horiz?r*W+i:i*W+r;if(src[ix])last=i;dist[i]=i-last}
+last=1e9;for(let i=n-1;i>=0;i--){const ix=horiz?r*W+i:i*W+r;if(src[ix])last=i;const e=last-i;if(e<dist[i])dist[i]=e;dst[ix]=dist[i]<=t?1:0}}};
+sweep(m,tmp,true);sweep(tmp,out,false);return out}
+const D=new Int32Array(W*H),BIG=1<<28;for(let i=0;i<D.length;i++)D[i]=m[i]?0:BIG;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let v=D[i];if(x>0&&D[i-1]+1<v)v=D[i-1]+1;if(y>0&&D[i-W]+1<v)v=D[i-W]+1;D[i]=v}
+for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;let v=D[i];if(x<W-1&&D[i+1]+1<v)v=D[i+1]+1;if(y<H-1&&D[i+W]+1<v)v=D[i+W]+1;D[i]=v;out[i]=v<=t?1:0}
+return out}
+/* RGBA配列 d(W×H)へ縁取りを書き込む。m=縁取り対象の絵のシルエット(0/1)。戻り値=縁にした画素数と範囲 */
+function olApply(d,W,H,m,o){const dil=olDilate(m,W,H,o.t,o.sq),A=new Uint8Array(W*H);for(let i=0;i<A.length;i++)A[i]=d[i*4+3];
+const r=o.rgb[0],g=o.rgb[1],b=o.rgb[2];let n=0,x0=W,y0=H,x1=-1,y1=-1;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=y*W+x;if(!dil[p])continue;const q=p*4,a=A[p];
+if(a===0){d[q]=r;d[q+1]=g;d[q+2]=b;d[q+3]=255;n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+else if(o.blend&&m[p]&&a<255){let edge=false;for(let dy=-1;dy<=1&&!edge;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=W||yy>=H)continue;if(A[yy*W+xx]===0){edge=true;break}}
+if(edge){const k=a/255;d[q]=Math.round(d[q]*k+r*(1-k));d[q+1]=Math.round(d[q+1]*k+g*(1-k));d[q+2]=Math.round(d[q+2]*k+b*(1-k));d[q+3]=255}}}
+return{n,x0,y0,x1,y1}}
+const hexRgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');const v=m?parseInt(m[1],16):0;return[v>>16&255,v>>8&255,v&255]};
+const opts=()=>({t:Math.max(1,Math.min(200,Math.round(OL.t)||1)),sq:OL.sq,blend:OL.blend,rgb:hexRgb(OL.col)});
+/* 現在の対象。floating=移動中(持ち上げ済み)の選択範囲 / rect=まだ持ち上げていない選択範囲 / layer=選択なし(アクティブなレイヤー全体) */
+function target(){const c=C();if(!c||c.k!='b')return null;const b=bsl();if(!b)return{m:'layer'};return b.cvs?{m:'floating',b}:{m:'rect',b}}
+function outlineRun(){const T=target();if(!T)return;const c=C(),o=opts();let res=null;
+if(T.m=='layer'){const x=c.bc.getContext('2d'),W=c.w,H=c.h,im=x.getImageData(0,0,W,H),d=im.data,m=new Uint8Array(W*H);let any=0;for(let i=0;i<m.length;i++)if(d[i*4+3]){m[i]=1;any=1}
+if(!any)return toast('縁取りする描画がありません');
+hist();res=olApply(d,W,H,m,o);x.putImageData(im,0,0);fin()}
+else if(T.m=='rect'){const b=T.b,[X,Y,w,h]=b.src;if(!(w>0&&h>0))return;const x=c.bc.getContext('2d');
+const PX=Math.max(0,X-o.t),PY=Math.max(0,Y-o.t),PW=Math.min(c.w,X+w+o.t)-PX,PH=Math.min(c.h,Y+h+o.t)-PY,im=x.getImageData(PX,PY,PW,PH),d=im.data,m=new Uint8Array(PW*PH);let any=0;
+for(let yy=Y;yy<Y+h;yy++)for(let xx=X;xx<X+w;xx++){const p=(yy-PY)*PW+(xx-PX);if(d[p*4+3]){m[p]=1;any=1}}
+if(!any)return toast('選択範囲の中に描画がありません');
+hist();res=olApply(d,PW,PH,m,o);x.putImageData(im,PX,PY);
+/* 縁がはみ出した分も範囲に含める(あとで範囲を動かしても縁が取り残されないように) */
+if(res.n){const nx0=Math.min(X,PX+res.x0),ny0=Math.min(Y,PY+res.y0),nx1=Math.max(X+w,PX+res.x1+1),ny1=Math.max(Y+h,PY+res.y1+1);b.src=[nx0,ny0,nx1-nx0,ny1-ny0];b.x=nx0+(nx1-nx0)/2;b.y=ny0+(ny1-ny0)/2;b.w=nx1-nx0;b.h=ny1-ny0;b.r=0;b.px=undefined}
+fin()}
+else{const b=T.b;let src=b.cvs;
+if(b.r||(b.fx||1)<0||(b.fy||1)<0||Math.round(b.w)!=src.width||Math.round(b.h)!=src.height){src=bake(b);b.r=0;delete b.fx;delete b.fy}
+const t=o.t,W=src.width+2*t,H=src.height+2*t,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.drawImage(src,t,t);
+const im=x.getImageData(0,0,W,H),d=im.data,m=new Uint8Array(W*H);let any=0;for(let i=0;i<m.length;i++)if(d[i*4+3]){m[i]=1;any=1}
+if(!any)return toast('選択範囲の中に描画がありません');
+res=olApply(d,W,H,m,o);x.putImageData(im,0,0);b.cvs=cv;b.w=W;b.h=H;b.px=opaqueN(cv);draw();thumbs();sync()}
+toast(res&&res.n?'縁取りしました(縁 '+res.n+' ピクセル)':'縁取りできる場所がありませんでした(すでに縁取り済みか、範囲がキャンバスの端です)')}
+/* ---- 設定パネル ---- */
+const p=document.createElement('div');p.id='obp';p.hidden=true;p.setAttribute('role','dialog');p.setAttribute('aria-label','縁取り');
+const nb=(on)=>`<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true" focusable="false">${[0,1,2].map(y=>[0,1,2].map(x=>`<rect x="${2+x*9}" y="${2+y*9}" width="8" height="8" rx="1" fill="${(x==1&&y==1)?'#1b2a6b':on(x,y)?'#8f7be0':'#e3e6f0'}"/>`).join('')).join('')}</svg>`;
+p.innerHTML=`<div class="rw"><h4 style="flex:1">縁取り</h4><button id="obx" type="button" title="閉じる">閉じる</button></div>
+<div class="sknote">対象: <b id="obt"></b></div>
+<div class="rw"><label class="lb" for="obc">色</label><input type="color" id="obc" value="#000000" aria-label="縁取りの色"><span class="sknote" id="obh">#000000</span></div>
+<div class="rw"><label class="lb" for="obw">太さ</label><input type="range" id="obwr" min="1" max="64" step="1" value="4" aria-label="太さ(スライダー)"><input type="number" id="obw" min="1" max="200" step="1" value="4" inputmode="numeric" aria-label="太さ(px)"><span class="un">px</span></div>
+<div class="rw"><span class="lb">形状</span><span id="obs" class="grp" role="radiogroup" aria-label="縁取りの形状"><button type="button" data-k="dia" role="radio" aria-checked="true" title="上下左右の4方向に広げます">${nb((x,y)=>x==1||y==1)}<span>ダイヤモンド型<br>(4近傍)</span></button><button type="button" data-k="sq" role="radio" aria-checked="false" title="斜めも含む8方向に広げます">${nb(()=>true)}<span>スクエア型<br>(8近傍)</span></button></span></div>
+<label class="rw obchk"><input type="checkbox" id="obb" checked>ふちの半透明部分を縁取り色になじませる</label>
+<div class="sknote">絵の透明/不透明の境界に沿って縁を付けます。元の絵の色・透明度は変わりません(「なじませる」ON時のみ、ふちの半透明ピクセルが縁取り色と混ざります)。</div>
+<div class="rw"><button id="oba" type="button" class="on" style="flex:1">縁取りを適用</button></div>`;
+$('#main').append(p);
+const ui=()=>{const T=target();$('#obt').textContent=!T?'ビットマップのコスチュームで使えます':T.m=='layer'?'レイヤー全体(範囲が未選択)':T.m=='rect'?'選択範囲の中の描画':'移動中の選択範囲の描画';
+p.querySelectorAll('#obs button').forEach(b=>{const on=(b.dataset.k=='sq')==OL.sq;b.classList.toggle('on',on);b.setAttribute('aria-checked',on)});
+const ob=$('#bout');if(ob){ob.classList.toggle('on',!p.hidden);ob.setAttribute('aria-expanded',!p.hidden)}$('#oba').disabled=!T};
+const setT=v=>{if(!isFinite(v))return;OL.t=Math.max(1,Math.min(200,Math.round(v)));if(document.activeElement!==$('#obw'))$('#obw').value=OL.t;$('#obwr').value=Math.min(64,OL.t)};
+$('#obw').addEventListener('input',e=>setT(parseFloat(e.target.value)));$('#obwr').addEventListener('input',e=>setT(parseFloat(e.target.value)));
+$('#obw').addEventListener('change',()=>{$('#obw').value=OL.t});
+$('#obc').addEventListener('input',e=>{OL.col=e.target.value;$('#obh').textContent=OL.col});
+p.querySelectorAll('#obs button').forEach(b=>b.onclick=()=>{OL.sq=b.dataset.k=='sq';ui()});
+$('#obb').onchange=e=>{OL.blend=e.target.checked};
+$('#oba').onclick=()=>outlineRun();
+$('#obx').onclick=()=>{p.hidden=true;ui()};
+const bo=$('#bout');if(bo)bo.onclick=()=>{p.hidden=!p.hidden;if(!p.hidden){if(window.ofsClose&&OFS.open)ofsClose();const sp=$('#skp');if(sp)sp.hidden=true}ui()};
+window.OLP={sync:()=>{const c=C();if(c&&c.k!='b'&&!p.hidden)p.hidden=true;if(!p.hidden)ui()},run:outlineRun,opts:OL,dilate:olDilate}})();
+
 
 
 

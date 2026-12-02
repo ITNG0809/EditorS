@@ -2657,7 +2657,10 @@ function popInput(cx,cy,label,val,cb){
   btn.onclick=()=>fin(true);setTimeout(()=>document.addEventListener('pointerdown',away,true),0);
 }
 function pickColor(cur,cb){
-  const ci=document.createElement('input');ci.type='color';ci.value=/^#[0-9a-f]{6}$/i.test(cur||'')?cur:'#855cd6';ci.className='sg-colorpick';
+  /* 標準の色選択ダイアログではなく、コスチュームエディターと同じ独自カラーピッカーを開く */
+  const v=/^#[0-9a-f]{6}$/i.test(cur||'')?cur:'#855cd6';
+  if(window.CedColor){CedColor.open({value:v,title:'色を変更',onInput:cb,onChange:cb});return}
+  const ci=document.createElement('input');ci.type='color';ci.value=v;ci.className='sg-colorpick';
   document.body.appendChild(ci);ci.oninput=()=>cb(ci.value);ci.onchange=()=>{cb(ci.value);ci.remove()};ci.addEventListener('blur',()=>setTimeout(()=>ci.remove(),300));ci.click();
 }
 

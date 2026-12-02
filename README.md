@@ -13,6 +13,7 @@ icon.svg                 タブのアイコン
 style.css                すべてのスタイル（音エディター部分 → 本体部分の順）
 scratch-compat.js        Scratch/TurboWarp互換（Canvas版レンダラー ＋ sb3/sprite3のプログラム変換）
 sound-core.js            音の処理の核（WAV/ADPCM読込・再生・音ブロック・Workerの起動）＋ 音の加工（フェード・エコー・リバーブ・フィルターなど。PaintAudio.fx）
+color-picker.js          共通カラーピッカー（標準の <input type="color"> の代わりに開く、コスチュームエディターと同じ見た目・機能の独自UI。index.html と composer.html の両方で読み込む）
 costume-editor.js        コスチュームエディター本体（描画・図形・保存/読込・ブール演算・オフセット など）＋ ビットマップのレイヤー
 animation.js             アニメーション機能（シーン・ブロックエディタ・実行エンジン・拡張機能）
 sound-editor.js          音エディターの画面
@@ -71,7 +72,8 @@ docs.md                  機能ごとの仕様メモ・音質の調査結果（�
 
 1. `scratch-compat.js` ・ `sound-core.js`（音の加工も含む） … 部品を先に用意する
 2. `paper.js`（CDN）
-3. `costume-editor.js`（ビットマップのレイヤーも含む） … 本体
+3. `color-picker.js` … 共通カラーピッカー（`costume-editor.js` より前。`<input type="color">` のクリックを横取りして独自UIを開く）
+   `costume-editor.js`（ビットマップのレイヤーも含む） … 本体
 4. `animation.js` … 読み込んだ瞬間に `createPaintRenderer`（1）と `PaintAudio`（1）を使う
 5. `sound-editor.js` … 本体の `SCN` `SPS` などに接続するので最後
 6. `video-audio-extract.js`（MP4読み出しも含む） … 音エディターの後（`PaintAudio` と `PaintSoundEditor.addPcm` を使う）

@@ -1296,17 +1296,25 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
   #dock #lvn{justify-content:flex-start;gap:6px;padding:2px 8px}
   #dock #lvn span{display:inline}
   #dock #list{flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;min-height:150px;padding:6px 8px;gap:6px}
-  /* --- カラーピッカー(下から出るシート) --- */
-  #cp{left:50%!important;right:auto;top:auto!important;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100vw - 8px));max-height:72vh;padding:6px 8px;gap:4px}
-  @supports (height:100dvh){#cp{max-height:72dvh}}
-  #cp_svw{height:clamp(84px,18vh,130px)}
-  #cp .cp-sl{height:24px}
-  #cp .cp-in{gap:4px}
-  #cp .cp-in label{min-width:0}
-  #cp .cp-in input{min-height:34px;font-size:13px}
-  #cp .cp-sw{gap:5px}
-  #cp .cp-sw button{width:34px;height:34px}
-  #cp button{min-height:36px;min-width:36px}
+  /* --- カラーピッカー(下から出るコンパクトなシート。機能は減らさず、余白・高さ・ボタンを詰める) --- */
+  #cp{left:50%!important;right:auto;top:auto!important;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(400px,calc(100vw - 8px));max-height:60vh;padding:4px 6px;gap:3px;border-radius:9px}
+  @supports (height:100dvh){#cp{max-height:60dvh}}
+  #cp_svw{height:clamp(64px,13vh,96px);border-radius:7px}
+  #cp_svt,#cp .cp-sl i{width:15px;height:15px}
+  #cp .cp-sl{height:18px;border-radius:9px}
+  #cp .cp-row{gap:3px}
+  #cp #cp_cmp{height:28px;border-radius:7px}
+  #cp .cp-in{gap:3px}
+  #cp .cp-in label{min-width:0;font-size:10px;gap:0}
+  #cp .cp-in input{min-height:26px;font-size:12px;padding:0 2px;border-radius:5px}
+  #cp .cp-lab{font-size:11px}
+  #cp .cp-sw{gap:4px}
+  #cp .cp-sw button{width:24px;height:24px;border-radius:6px}
+  #cp button{min-height:28px;min-width:28px;border-radius:7px}
+  #cp .chip{width:16px;height:16px}
+  #cp .chip.none::after{top:6px;width:18px}
+  #cp svg{width:17px;height:17px}
+  #cp_tg button{padding:0 4px;gap:3px;font-size:11px}
   /* --- 数値指定・レイヤー・詳細などの浮かぶ窓は、下から出して操作バーにかぶりにくく --- */
   #side{left:6px;right:6px;width:auto;top:auto;bottom:6px;max-height:50%}
   #more{max-height:60%;overflow:auto}
@@ -1360,3 +1368,20 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 @media (max-width:700px){#obp{left:6px;right:6px;width:auto}}
 #m_file_p .mi>svg{display:none}
 #m_file_p .mi{padding-left:16px}
+/* 横向きの小さい画面: カラーピッカーを左右2列にして高さをさらに節約(全機能そのまま) */
+@media (max-height:520px) and (orientation:landscape) and (pointer:coarse),(max-width:700px) and (max-height:520px) and (orientation:landscape){
+  #cp{width:min(560px,calc(100vw - 8px));max-height:calc(100vh - 8px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:8px;row-gap:3px;align-content:start;align-items:start}
+  @supports (height:100dvh){#cp{max-height:calc(100dvh - 8px)}}
+  #cp>:nth-child(1){grid-column:1/-1}
+  #cp>#cp_svw{grid-column:1;grid-row:2/span 3;height:auto;min-height:64px;align-self:stretch}
+  #cp>#cp_svw canvas{position:absolute;left:0;top:0}
+  #cp>#cp_h{grid-column:1;grid-row:5}
+  #cp>#cp_a{grid-column:1;grid-row:6}
+  #cp>:nth-child(5){grid-column:2;grid-row:2}
+  #cp>:nth-child(6){grid-column:2;grid-row:3}
+  #cp>:nth-child(7){grid-column:2;grid-row:4}
+  #cp>:nth-child(8){grid-column:2;grid-row:5}
+  #cp>#cp_rec{grid-column:2;grid-row:6;max-height:56px;overflow:auto;align-content:flex-start;align-self:stretch}
+  #cp>:nth-child(10){grid-column:1/-1;grid-row:7}
+  #cp>#cp_cus{grid-column:1/-1;grid-row:8;max-height:56px;overflow:auto;align-content:flex-start}
+}

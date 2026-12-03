@@ -19,6 +19,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
+/* ----------------------------------------------------------------------
+ * 【EditorS での取り扱い】 上のライブラリ本体は無改変。次の2点だけ変更しています。
+ *   1. ES Module の `export {…}` を、関数 __soundTouchLibFactory() の戻り値に置き換え
+ *   2. 末尾の sourceMappingURL コメントを削除
+ * 理由: file://（HTMLのダブルクリック）では ES Module も Worker ファイルも読み込めないため、
+ *       普通の <script> で読み込み、関数の中身を Blob から Worker に渡して使います（core.js 参照）。
+ * ---------------------------------------------------------------------- */
+function __soundTouchLibFactory() {
 
 class FifoSampleBuffer {
   constructor() {
@@ -783,5 +791,5 @@ class PitchShifter {
   }
 }
 
-export { AbstractFifoSamplePipe, PitchShifter, RateTransposer, SimpleFilter, SoundTouch, Stretch, WebAudioBufferSource, getWebAudioNode };
-//# sourceMappingURL=soundtouch.js.map
+  return { AbstractFifoSamplePipe, PitchShifter, RateTransposer, SimpleFilter, SoundTouch, Stretch, WebAudioBufferSource, getWebAudioNode };
+}

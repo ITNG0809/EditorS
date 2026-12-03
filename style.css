@@ -458,7 +458,7 @@
   }
 }
 
-/* ---- 音の加工パネル（コンパクト表示。sound-core.js の「sound-effects」部分 の加工用）---- */
+/* ---- 音の加工パネル（コンパクト表示。core.js の「sound-effects」部分 の加工用）---- */
 #sound-editor .se-fx {
   margin-top: 16px;
   display: flex;
@@ -902,7 +902,7 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #sound-editor .se-engine-row label{display:flex;flex-direction:column;gap:4px;flex:1 1 180px;font-size:11px;color:#6b6f82}
 #sound-editor .se-engine-row select{min-height:38px;font-size:12px}
 
-/* ===== 動画音声抽出（video-audio-extract.js）===== */
+/* ===== 動画音声抽出（sound-editor.js の video-audio-extract 部分）===== */
 #sound-editor .se-empty .se-video{margin-top:10px}
 #video-extract{--ve-ink:#4b526b;--ve-purple:#855cd6;--ve-border:#dce0eb;position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:#f5f6fb;color:var(--ve-ink);font:14px system-ui,sans-serif}
 #video-extract[hidden]{display:none}
@@ -978,7 +978,7 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
   #video-extract .ve-spacer{display:none}
 }
 
-/* ===== 作曲エディター（composer-editor.js。中身は composer.html / composer-app.js）===== */
+/* ===== 作曲エディター（editor-switch.js の composer-editor 部分。中身は composer.html / composer-app.js）===== */
 #composer{--cp-border:#dce0eb;position:fixed;inset:0;z-index:75;display:flex;flex-direction:column;background:#f5f6fb;color:#4b526b;font:14px system-ui,sans-serif}
 #composer[hidden]{display:none}
 #composer.cp-bg{visibility:hidden;pointer-events:none}

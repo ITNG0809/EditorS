@@ -1,47 +1,87 @@
-# PaintEditor（コスチュームエディター ＋ アニメーション）
+# EditorS / PaintEditor（コスチュームエディター ＋ 音 ＋ 作曲 ＋ アニメーション）
 
-ブラウザだけで動く、Scratch風のコスチュームエディターです。
-**ビルド不要の静的サイト**なので、このフォルダの中身をそのままGitHub Pagesなどに置けば動きます。
+ブラウザだけで動く、Scratch風のエディター一式です。次の2つの部分でできています。
+
+- **既存エディター**（コスチューム・音・作曲・アニメーションのブロック）… `editors.html` と、それが読み込むJS/CSS。
+- **アニメーション画面（モーション）** … `index.html` 1ファイルに、CSS・React・画面のプログラムをすべて内蔵しています。既存エディターの上に重ねて表示します。
+
+**どちらも、Node.js・npm・ビルド・サーバーは不要です。`index.html` をダブルクリックして開くだけで起動します**（`file://` でも、GitHub Pagesでも同じファイルで動きます）。
 
 ## フォルダ構成
 
-ZIPを展開すると、中身がそのまま直下に並びます（親フォルダなし）。`index.html` を開けばすぐ動き、そのままGitHub Pagesなどに置けます。
+**フォルダはありません。すべてのファイルを同じ階層（直下）に一列で置いています。**
+HTMLからの相対パス（`./...`）で読み込むので、移動するときは全部を同じ場所に置いてください。
 
 ```
-index.html               画面のHTML（骨組み）。下のCSS/JSを読み込む
+■ 画面（HTML / CSS / アイコン）
+index.html               入口。アニメーション画面（CSS ＋ React ＋ 画面のプログラムを内蔵）。ダブルクリックで起動
+editors.html             既存エディターの画面（以前の public/editors/index.html）。下のCSS/JSを読み込む
+composer.html            作曲エディター本体（BGM-notpc）。スタイルは中の <style> に入っている
+style.css                既存エディターのスタイル（音エディター部分 → 本体部分の順）
 icon.svg                 タブのアイコン
-style.css                すべてのスタイル（音エディター部分 → 本体部分の順）
-scratch-compat.js        Scratch/TurboWarp互換（Canvas版レンダラー ＋ sb3/sprite3のプログラム変換）
-sound-core.js            音の処理の核（WAV/ADPCM読込・再生・音ブロック・Workerの起動）＋ 音の加工（フェード・エコー・リバーブ・フィルターなど。PaintAudio.fx）
-color-picker.js          共通カラーピッカー（標準の <input type="color"> の代わりに開く、コスチュームエディターと同じ見た目・機能の独自UI。index.html と composer.html の両方で読み込む）
+
+■ 既存エディターのJS（editors.html の読み込み順）
+core.js                  共通の土台 ＝ 旧 scratch-compat.js ＋ sound-core.js
+                           ・scratch-compat 部分 … Scratch/TurboWarp互換（Canvas版レンダラー ＋ sb3/sprite3のプログラム変換）
+                           ・sound-core 部分 … 音の処理の核（WAV/ADPCM・再生・音ブロック・Workerの起動）＋ 音の加工（PaintAudio.fx）
+color-picker.js          共通カラーピッカー（editors.html と composer.html の両方で使うので単独のまま）
 costume-editor.js        コスチュームエディター本体（描画・図形・保存/読込・ブール演算・オフセット など）＋ ビットマップのレイヤー
 animation.js             アニメーション機能（シーン・ブロックエディタ・実行エンジン・拡張機能）
-sound-editor.js          音エディターの画面
-video-audio-extract.js   動画音声抽出の画面と処理（音エディターの「動画から音声を抽出」から開く）＋ MP4/MOVの音声トラックだけを読み出す部品
-composer-editor.js       作曲エディターの起動・切り替え（メニューバーの「作曲」／エディター切り替えボタン）＋ 曲を音エディターへ渡す窓口
-composer.html            作曲エディター本体（BGM-notpc。スタイルは中の <style> に入っている）
+sound-editor.js          音エディター ＝ 旧 sound-editor.js ＋ video-audio-extract.js
+                           ・sound-editor 部分 … 音エディターの画面
+                           ・video-audio-extract 部分 … 動画音声抽出の画面と処理（＋ MP4/MOVの音声トラックだけを読み出す部品）
+editor-switch.js         エディター切り替え・連携 ＝ 旧 composer-editor.js ＋ prg-label.js
+                           ・composer-editor 部分 … 作曲エディターの起動・切り替え ＋ 曲を音エディターへ渡す窓口
+                           ・prg-label 部分 … 上部の紫バーのラベル・アニメーション画面との切り替え（React側と postMessage で連携）
 composer-app.js          BGM-notpc本体のスクリプト一式（script / song-editor / sf2-extract(-ui) / piano-keys / shell / instrument を1つにまとめたもの）＋ 複数の曲（シーン）の機能
-sound-dsp-worker.js      音の速度・音程変更（Web Worker。index.htmlからは読み込まず、sound-core.jsが起動する）
-sound-dsp-engines.js     速度・音程変更の処理本体（WSOLA／位相ボコーダー／SoundTouch。Workerが読み込む）
-soundtouch.js            外部ライブラリ SoundTouchJS（LGPL。LICENSE-soundtouch・NOTICE-soundtouch.md付き。消さないでください）
-docs.md                  機能ごとの仕様メモ・音質の調査結果（以前の docs-*.md / SOUND-QUALITY.md を1つにまとめたもの）
+sound-dsp-worker.js      音の速度・音程変更＝ 旧 sound-dsp-engines.js ＋ sound-dsp-worker.js。普通の <script> で読み込み、関数の中身を core.js が Blob の Web Worker にして起動する（file:// 対応）
+soundtouch.js            外部ライブラリ SoundTouchJS（LGPL。関数で包んだ以外は無改変。LICENSE-soundtouch・NOTICE-soundtouch.md付き。消さないでください）
+paper-core.min.js        （任意・同梱していません）置くとオフラインでも図形の結合・マスク等が使えます。editors.html が最初に探します
+
+■ 公開用
+.nojekyll                GitHub Pages がファイルをそのまま配信するための空ファイル
+
+■ ドキュメント
+README.md                この文書（全体の説明・動かし方）
+docs.md                  機能ごとの仕様メモ・音質の調査結果
+GITHUB-PAGES.md          公開・改造・素材連携・実装状況（旧 IMPLEMENTATION.md を統合）
+AGENTS.md / CLAUDE.md    AIエージェント向けの案内（CLAUDE.md は AGENTS.md を指すだけ）
+NOTICE-soundtouch.md / LICENSE-soundtouch   SoundTouchJS の表示とライセンス
 ```
-すべてのファイルは同じ階層にあり、`import "./..."` や `new URL("./...", document.baseURI)` の相対パスで読み込みます。移動するときは全部を同じフォルダに置いてください。
+
+### 統合前のファイル名（検索用）
+
+統合したファイルの中は、境目に「ここから 〇〇.js（統合前のファイル名）」というコメントがあり、順序・内容は変えていません。
+
+| 統合前 | 今の場所 |
+|---|---|
+| `scratch-compat.js` / `sound-core.js` | `core.js` |
+| `sound-editor.js` / `video-audio-extract.js` | `sound-editor.js` |
+| `composer-editor.js` / `prg-label.js` | `editor-switch.js` |
+| `sound-dsp-engines.js` / `sound-dsp-worker.js` | `sound-dsp-worker.js` |
+| `IMPLEMENTATION.md` | `GITHUB-PAGES.md`（末尾） |
+| `public/editors/index.html` | `editors.html`（直下の `index.html` はアニメーション画面の入口と区別するため） |
+
+統合しなかったもの: `color-picker.js`（2つのHTMLで使う）、`costume-editor.js` と `animation.js`（それぞれ数千行で、間に別の部品が挟まる読み込み順）、`composer-app.js`（作曲側の本体）、`soundtouch.js`（LGPLのため、差し替えられる別ファイルのまま）、`App.tsx` と `animation.ts`（機能単位を維持）。
+`.figma/`（Figma Make専用の設定）・`.gitattributes`（Git LFS設定）・`favicon.png`（Figma既定のアイコン）はフォルダ撤去に合わせて取り除きました。アプリの機能には関係しません。
 
 ## どこを直せばいい？
 
 | やりたいこと | 触るファイル |
 |---|---|
-| 見た目・色・レイアウト | `style.css` |
+| 見た目・色・レイアウト（既存エディター） | `style.css` |
 | 描画ツール・図形・保存/読込・メニュー | `costume-editor.js` |
 | アニメーション・ブロック・拡張機能 | `animation.js` |
 | スクリプトの実行速度・フレームの進め方・当たり判定 | `animation.js` 第2部（`docs.md`） |
-| 音エディター | `sound-core.js`（処理）／`sound-editor.js`（画面） |
-| 作曲エディター | `composer-editor.js`（起動）／`composer.html` + `composer-app.js`（BGM-notpc本体）／`docs.md` |
-| 動画から音声を抽出 | `video-audio-extract.js`（画面・抽出・MP4読み出し）／`docs.md` |
-| 音の加工（エコーなど）を足す・直す | `sound-core.js` 後半の「sound-effects」部分（加工の計算）＋`sound-editor.js`（ボタン・入力欄） |
-| Scratchファイルの取り込み | `scratch-compat.js` |
-| ボタンなどのHTML | `index.html` |
+| 音エディター | `core.js` の sound-core 部分（処理）／`sound-editor.js` の前半（画面） |
+| 作曲エディター | `editor-switch.js` の composer-editor 部分（起動）／`composer.html` + `composer-app.js`（BGM-notpc本体）／`docs.md` |
+| 動画から音声を抽出 | `sound-editor.js` の後半 video-audio-extract 部分（画面・抽出・MP4読み出し）／`docs.md` |
+| 音の加工（エコーなど）を足す・直す | `core.js` の sound-core 部分の後半「sound-effects」（加工の計算）＋`sound-editor.js`（ボタン・入力欄） |
+| 音の速度・音程変更 | `sound-dsp-worker.js` |
+| Scratchファイルの取り込み | `core.js` の scratch-compat 部分 |
+| 上部バー・アニメーション画面との切り替え | `editor-switch.js` の prg-label 部分 ＋ `index.html` の animation-app 部分 |
+| アニメーション画面（モーション） | `index.html`（`<style>` ＝配色、`animation-app` ＝ 旧 `animation.ts` ＋ `App.tsx`） |
+| ボタンなどのHTML（既存エディター） | `editors.html` |
 
 ## 画像効果（渦巻き・魚眼など）の仕組み
 
@@ -66,59 +106,68 @@ docs.md                  機能ごとの仕様メモ・音質の調査結果（�
 - **当たり判定**: 実行中はコスチュームの透明度を配列にして使い回す（「触れた」「端に触れた」「クリック」）
 - 不具合の切り分け: ブラウザのコンソールで `SCN.H.engine.compile = false` とすると、コンパイルを使わずに動く
 
+
 ## 読み込み順（変更時の注意）
 
-`index.html` は次の順に読み込みます。**順番を入れ替えると動かなくなります。**
+`editors.html` は次の順に読み込みます。**順番を入れ替えると動かなくなります。**
 
-1. `scratch-compat.js` ・ `sound-core.js`（音の加工も含む） … 部品を先に用意する
+1. `core.js`（scratch-compat 部分 → sound-core 部分。音の加工も含む） … 部品を先に用意する
 2. `paper.js`（CDN）
 3. `color-picker.js` … 共通カラーピッカー（`costume-editor.js` より前。`<input type="color">` のクリックを横取りして独自UIを開く）
    `costume-editor.js`（ビットマップのレイヤーも含む） … 本体
 4. `animation.js` … 読み込んだ瞬間に `createPaintRenderer`（1）と `PaintAudio`（1）を使う
-5. `sound-editor.js` … 本体の `SCN` `SPS` などに接続するので最後
-6. `video-audio-extract.js`（MP4読み出しも含む） … 音エディターの後（`PaintAudio` と `PaintSoundEditor.addPcm` を使う）
+5. `sound-editor.js` … 本体の `SCN` `SPS` などに接続するので最後。後半の video-audio-extract 部分は `PaintAudio` と `PaintSoundEditor.addPcm` を使うので、必ず前半（sound-editor 部分）の後
+6. `editor-switch.js` … composer-editor 部分 → prg-label 部分の順。全エディターが出来上がった後に、切り替えバーをつなぐ
 
-`sound-core.js` と `sound-editor.js` を1ファイルにしないのはこのためです（4を挟んで前後に分かれるため）。
+`core.js` の sound-core 部分と `sound-editor.js` を1ファイルにしないのはこのためです（4を挟んで前後に分かれるため）。
+統合したファイルの中の順序も、この順序のままです。入れ替えないでください。
 
 ## 動かし方
 
-**手元で確認する**（`index.html` をダブルクリックで開くのは不可。音の加工に使うWorkerがブロックされます）
+**既存エディターだけを手元で確認する**（`editors.html` をダブルクリックで開くのは不可。音の加工に使うWorkerがブロックされます）
 
 ```sh
 python3 -m http.server 8000
-# → ブラウザで http://localhost:8000/ を開く
+# → ブラウザで http://localhost:8000/editors.html を開く
 ```
 
+**アニメーション画面を含めて改造する**
+`index.html` をテキストエディターで開き、`BEGIN animation-app` ～ `END animation-app` の間を直接編集します（ビルド不要。保存してブラウザを再読み込みするだけ）。
+`react-vendor` の部分は圧縮済みの外部ライブラリなので編集しないでください。
+
 **GitHub Pagesで公開する**
-1. このフォルダの中身をリポジトリのルートに置いてpush
+1. このフォルダのファイルを、そのままリポジトリのルートに置いてpush（ビルドは不要）
 2. リポジトリの Settings → Pages → Branch を `main` / `(root)` にして Save
 3. `https://<ユーザー名>.github.io/<リポジトリ名>/` で開く
 
 パスはすべて相対パスなので、`/<リポジトリ名>/` のようなサブパスでも動きます。
+詳しくは [GITHUB-PAGES.md](GITHUB-PAGES.md) を参照。
 
 ## 外部サービスへの依存
 
 | 何 | どこから | 使う機能 | 取得できないとき |
 |---|---|---|---|
-| Paper.js 0.12.17 | cdnjs（`index.html` の `<script>`） | 結合・マスク・減算・フィルター・切り取り・ベクター消しゴム | 該当機能を使うと「Paper.jsを読み込めませんでした」と表示（他の機能は動く） |
-| Google Fonts | fonts.googleapis.com | Webフォントの選択・プレビュー | そのフォントだけ使えない |
+| Paper.js 0.12.17 | cdnjs（`editors.html` の `<script>`） | 結合・マスク・減算・フィルター・切り取り・ベクター消しゴム | 該当機能を使うと「Paper.jsを読み込めませんでした」と表示（他の機能は動く） |
+| Google Fonts | fonts.googleapis.com | Webフォントの選択・プレビュー、アニメーション画面の書体 | そのフォントだけ使えない |
 | TurboWarp拡張 | 利用者が指定したURL | 「カスタム拡張機能」の読込（任意） | 読み込み失敗の表示 |
 
 GitHub Pages（https）ならどれも問題なく使えます。
 Paper.jsを**オフラインでも使えるようにしたい**場合：`paper-core.min.js`（0.12.17）をダウンロードして
-ルート直下（例: `paper-core.min.js`）に置き、`index.html` の `<script src="https://cdnjs.cloudflare.com/...">` を `./paper-core.min.js` に書き換えてください。
+直下（例: `paper-core.min.js`）に置き、`editors.html` の `<script src="https://cdnjs.cloudflare.com/...">` を `./paper-core.min.js` に書き換えてください。
 
 ## 知っておくこと
 
 - **保存データはブラウザごと・URLごと**（localStorage）。公開URLが変わると以前の自動保存は引き継がれないので、
   必要なら先に「プロジェクト保存」で書き出してください。
-- 検索エンジンに載せない設定（`noindex`）が `index.html` に入っています。載せたい場合は
+- 検索エンジンに載せない設定（`noindex`）が `editors.html`（と開発用の `index.html`）に入っています。載せたい場合は
   `<meta name="robots" ...>` の行を削除してください。
 - Git LFS は使いません（GitHub PagesはLFSのファイルを正しく配信できないため）。
 
 ## テスト
 
-実ブラウザ（Chromium）で動かす回帰テストです。公開には不要です。詳しくは `docs-*.md` を参照。
+実ブラウザ（Chromium）で動かす回帰テストです。公開には不要です。詳しくは `docs.md` を参照。
+**`tests/` フォルダはこのZIPには含まれません**（フォルダを作らない方針のため）。手元にあるテストを使う場合は、
+開くページを `index.html` から `editors.html` に読み替えてください。
 
 ```sh
 python3 -m http.server 3000        # 別ターミナルで配信しておく
@@ -133,15 +182,10 @@ PLAYWRIGHT_MODULE=/path/to/playwright-core/index.mjs node tests/sound-effects.mj
 
 `sound-editor.mjs` には `ffmpeg`、`animated-text.mjs` にはネットワーク（または `TEXT_SOURCE`）が必要です。
 
-
 ## 重いプロジェクト
 数百枚のコスチューム・エフェクト多用のプロジェクトを軽く動かす仕組みは [docs.md](docs.md#重いプロジェクトを軽く動かすための仕組み) を参照。
 
 ---
-## フラット構成について(GitHubにアップしやすい版)
-フォルダを使わず、すべてのファイルを1か所に並べた版です。`index.html` と同じ階層に全ファイルを置けば動きます。
-- `tests/（このZIPには含まれません）` は含めていません(フォルダ構成版にあります)。
-
 
 ## ビットマップレイヤー(costume-editor.js 後半)
 
@@ -174,7 +218,7 @@ PLAYWRIGHT_MODULE=/path/to/playwright-core/index.mjs node tests/sound-effects.mj
 
 ## Scratch(.sb3 / .sprite3)書き出しにアニメーションのプログラムを含める
 - **アニメーションエディター**の上部/ステージ上バーの「.sprite3」「.sb3」ボタン(書き出し)と、読み込みボタン(.sprite3 / .sb3)で操作します(コスチュームエディターのファイルメニューからは外しました)。入出力エンジン本体は今までどおり `costume-editor.js` の `s3out` / `sb3out` / `s3in` で、アニメーション側から `window.CEIO` 経由で呼びます。
-- アニメーションに置いたブロックもScratchのブロックに変換して入れます(`scratch-compat.js` の `ScratchProgramExport`)。
+- アニメーションに置いたブロックもScratchのブロックに変換して入れます(`core.js`（scratch-compat 部分）の `ScratchProgramExport`)。
   - シーンが複数あるときは「プログラムを書き出すか・現在のシーンだけ/すべてのシーン」を聞きます。
   - 同じスプライトを使うオブジェクトが複数あるときは、1つ目は元の名前、2つ目以降は「名前2」「名前3」…(名前が数字で終わるときは「スプライト1 2」)の複製スプライトにプログラムを入れます。
   - 位置・大きさ・向き・表示・コスチューム・変数・リスト・メッセージ・定義ブロックも書き出します。

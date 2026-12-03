@@ -4,7 +4,7 @@
    定義ブロック・ペン / カスタム拡張機能(TurboWarp形式)。 window.SCN を公開。
    実行エンジンはTurboWarp/Scratch方式(フレームのスケジューラ・コンパイラ・シルエット当たり判定)。docs/engine.md 参照。
    （旧 paint-editor.html の2つ目の <script> をそのまま移動）
-   ※ scratch-compat.js と sound-core.js より後に読み込むこと
+   ※ core.js（scratch-compat 部分・sound-core 部分）より後に読み込むこと
    ====================================================================== */
 (function(){
 'use strict';
@@ -195,7 +195,7 @@ const mq=matchMedia('(max-width:900px)');placeRun(mq.matches);mq.addEventListene
 buildProps();wire();new ResizeObserver(()=>{if(S.open){fitStage();redraw()}}).observe(body)}
 function placeRun(narrow){if(!R.bar)return;
 if(narrow){R.g2.append(R.bigb,R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.run,R.g2);R.bar.replaceChildren(R.gd,R.stSp,R.fsb)}
-else R.bar.replaceChildren(R.run,R.stSp,R.gd,R.bigb,R.fsb,R.exp,R.imp,R.file,...R.pkg);
+else {R.g2.append(R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.g2);R.bar.replaceChildren(R.run,R.stSp,R.gd,R.bigb,R.fsb)}/* 書き出し・読み込み系は、画面の広さに関わらず上のバーに置く */
 R.root.classList.toggle('run-top',!!narrow);setTimeout(()=>{if(S.open){fitStage();redraw()}},0)}
 function setPanel(k){S.panel=k;R.root.dataset.panel=k;R.tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p==k));fitStage();redraw();if(k=='code'&&H.renderWS)H.renderWS()}
 function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:2,pv=S.fs?0:10,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pv;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy)w=Math.min(517,Math.max(297,(R.root.clientHeight-130)*.5*4/3));w=Math.max(S.fs?40:160,Math.floor(w));

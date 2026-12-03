@@ -2,6 +2,8 @@
 
 機能ごとの仕様メモと調査結果を、1つにまとめたものです（以前は docs-*.md と SOUND-QUALITY.md に分かれていました）。
 
+ファイルはすべて同じ階層（サブフォルダなし）に並んでいます。一部のJSは統合されており、`scratch-compat.js` / `sound-core.js` は `core.js`、`video-audio-extract.js` は `sound-editor.js` の後半、`composer-editor.js` / `prg-label.js` は `editor-switch.js`、`sound-dsp-engines.js` は `sound-dsp-worker.js` の前半にあります（対応表は [README.md](README.md) の「統合前のファイル名」）。以下の古い記述も、この名前に読み替えてください。
+
 - [Scratch対応の音エディター](#scratch対応の音エディター)
 - [音エディター: 音程変更・速度変更の音質](#音エディター-音程変更速度変更の音質)
 - [動画音声抽出](#動画音声抽出)
@@ -104,9 +106,9 @@
 - 音量・エコー・リバーブ・フィルターで1.0を超える場合は、エコー・リバーブ・フィルターは全体を自動で少し下げ、
   音量は上限で頭打ちにして「音割れしています」と表示します。
 - 加工後の音も、従来どおりScratch互換のWAVとして保存されます（保存形式・プロジェクト形式は変わりません）。
-- 計算は `sound-core.js`（後半の「sound-effects」部分）（`PaintAudio.fx`）にあり、入力の音は書き換えず新しい音を返します。
+- 計算は `core.js` の sound-core 部分の後半「sound-effects」（`PaintAudio.fx`）にあり、入力の音は書き換えず新しい音を返します。
   長い音でも画面が固まらないよう、処理を小分けにして進めます。
-- 新しい加工を足すときは、`sound-core.js`（後半の「sound-effects」部分） の `EFFECTS` に1つ追加し、`sound-editor.js` の
+- 新しい加工を足すときは、`core.js` の sound-core 部分の後半「sound-effects」 の `EFFECTS` に1つ追加し、`sound-editor.js` の
   パネルHTML・`FX_INPUTS`・`actions` に対応するボタンを追加します。
 
 ### 保存・Scratchとの互換性
@@ -145,14 +147,14 @@ Scratchの全リアルタイム音響効果・音楽拡張・録音機能を実�
 - ADPCM対応はScratchで使われるIMA WAVEであり、すべてのADPCM方式ではありません。
 - ページ再読み込み後に続けるには、事前に保存したプロジェクトを読み込みます。
 - SoundTouchJSのライセンス・差し替え可能なモジュール本体は
-  `js/vendor/soundtouch/`に同梱しています（LGPL 2.1以降）。
+  `soundtouch.js` / `LICENSE-soundtouch` / `NOTICE-soundtouch.md` として同梱しています（LGPL 2.1以降）。
 
 主な実装：
 
-- `js/sound-core.js`：PCM／WAV／ADPCM、再生、音ブロック
-- `js/sound-dsp-worker.js`：SoundTouchのオフライン加工
-- `sound-core.js`（後半の「sound-effects」部分）：フェード・エコー・リバーブ・フィルターなど14種の加工（`PaintAudio.fx`）
-- `js/sound-editor.js`、`css/style.css`（音エディター部分）：編集UIと既存ストレージの接続
+- `core.js`（sound-core 部分）：PCM／WAV／ADPCM、再生、音ブロック
+- `sound-dsp-worker.js`：速度・音程のオフライン加工（前半が処理本体＝旧 sound-dsp-engines.js、SoundTouchは `soundtouch.js`）
+- `core.js`（sound-core 部分の後半「sound-effects」）：フェード・エコー・リバーブ・フィルターなど14種の加工（`PaintAudio.fx`）
+- `sound-editor.js`（前半）、`style.css`（音エディター部分）：編集UIと既存ストレージの接続
 
 ### テスト
 
@@ -232,14 +234,14 @@ node tests/sound-editor.mjs
 - 外部サーバーへの音声送信はありません（すべてブラウザ内のWorkerで処理）。
 
 ### エンジンの追加・戻し方
-`sound-dsp-engines.js` の `render()` が `engine` 名で分岐します。新エンジンは同じ形の関数を足して分岐と `ENGINES`（sound-core.js）・UIの選択肢に加えます。従来の動作は「従来」を選ぶか、`engine:"soundtouch"` を渡せば戻ります。検証ツールは別ファイル `sound-quality-lab.zip`（展開すればそのまま動く）。
+`sound-dsp-worker.js` 前半（旧 sound-dsp-engines.js）の `render()` が `engine` 名で分岐します。新エンジンは同じ形の関数を足して分岐と `ENGINES`（core.js の sound-core 部分）・UIの選択肢に加えます。従来の動作は「従来」を選ぶか、`engine:"soundtouch"` を渡せば戻ります。検証ツールは別ファイル `sound-quality-lab.zip`（展開すればそのまま動く）。
 
 ---
 
 <!-- 統合前: docs-video-extract.md -->
 ## 動画音声抽出
 
-音エディターの左サイドバー「動画から音声を抽出」から開く専用画面です（`video-audio-extract.js`）。動画ファイルは書き換えません。処理はすべてブラウザ内で行います。
+音エディターの左サイドバー「動画から音声を抽出」から開く専用画面です（`sound-editor.js` 後半の video-audio-extract 部分）。動画ファイルは書き換えません。処理はすべてブラウザ内で行います。
 
 ### 使い方
 1. 動画を選ぶ（またはドラッグ＆ドロップ）。ファイル名・長さ・サイズ・解像度が出ます。「別の動画を読み込む」で差し替え。
@@ -253,12 +255,12 @@ node tests/sound-editor.mjs
 ### iPhone（.mov）の動画への対応
 - iPhoneの画面収録・撮影動画（.mov、H.264＋AAC）から音声を取り出せるようにしました
 - 動画の中身（音声トラック）を直接読んで確認できた場合は、ブラウザの `audioTracks` が空でも「音声なし」にしません（iPhoneのSafari系は、読み込み直後に空になることがあり、音声があっても「音声トラックがありません」と誤判定していたため）。ブラウザの情報で「音声なし」と判断するのは、中身を直接読めない動画だけです
-- 「MP4直接読み出し」は、AACをむき出し（ADTS）で渡してデコードし、失敗したり音声が極端に短い場合は、AACフレームから小さなM4A（MP4）を組み立て直してデコードします（`composer` ではなく `video-audio-extract.js` 先頭のデマルチプレクサの `toM4a`）。M4Aの組み立ては ffmpeg で元の動画とサンプル単位で一致することを確認済み
+- 「MP4直接読み出し」は、AACをむき出し（ADTS）で渡してデコードし、失敗したり音声が極端に短い場合は、AACフレームから小さなM4A（MP4）を組み立て直してデコードします（`composer` ではなく `sound-editor.js` の video-audio-extract 部分の先頭（旧 mp4-audio.js）にあるデマルチプレクサの `toM4a`）。M4Aの組み立ては ffmpeg で元の動画とサンプル単位で一致することを確認済み
 
 ### 抽出方式（上から順に試し、失敗したら次へ）
 | 方式 | 内容 | メモリ・速度 |
 |---|---|---|
-| MP4直接読み出し | MP4/MOV(AAC・MP3)の音声トラックだけを、必要な範囲だけ読む（`video-audio-extract.js` 内のMP4読み出し部分） | 非常に軽い。40分・35MBの動画から10分を約3秒 |
+| MP4直接読み出し | MP4/MOV(AAC・MP3)の音声トラックだけを、必要な範囲だけ読む（`sound-editor.js` の video-audio-extract 部分内にあるMP4読み出し） | 非常に軽い。40分・35MBの動画から10分を約3秒 |
 | ファイル一括デコード | ファイル全体を `decodeAudioData` し、範囲を切り出す | 300MB・約19分相当まで。それ以上は使わない |
 | 再生しながら取り込み | 非表示の動画を実時間で再生して録る | 範囲の長さと同じ時間がかかる。形式を選ばない最後の手段 |
 
@@ -270,7 +272,7 @@ node tests/sound-editor.mjs
 ### 組み込み
 - `sound-editor.js` … ボタン、`PaintSoundEditor.addPcm(pcm, name)`（外部で作ったPCMを新しい音として追加）。動画画面が開いている間は音エディターのショートカットを止めます。
 - `style.css` … 末尾の「動画音声抽出」ブロック（`#video-extract`）。
-- `index.html` … `sound-editor.js` の後ろに `video-audio-extract.js`（MP4読み出し部品も含む）を読み込みます。
+- `editors.html` … `sound-editor.js` を読み込みます（動画音声抽出とMP4読み出し部品も、同じファイルの後半に統合しています）。
 
 ---
 
@@ -304,15 +306,15 @@ EditorS の4つ目のエディターです。ピアノロール・ソングエ�
 - 曲を作曲エディターで変えると「更新あり」になります。波形を編集していない音は、選んだとき・作曲エディターから戻ったときに自動で最新の曲に更新。編集済みの音は自動では上書きせず、「曲から作り直す」（元に戻す操作で戻せます）か「このまま使う」を選べます。編集を加えると、背景の音符の重ね表示は外れます（位置がずれるため）
 - 作曲エディターに曲がない（ファイルを開いていない・シーンを削除した）ときも、音としてはそのまま使えます
 - 作曲エディターの曲そのものは、これまでどおり `.bgmnp` で保存します（EditorS のプロジェクトには、変換した音（WAV）と、つながり情報だけが入ります）
-- 実装: `sound-editor.js`（`addSong` / `syncSong` など）／`composer-editor.js`（枠との通信。`PaintComposer.scenes()` / `renderScene()`）／`style.css` 末尾の「曲の音」ブロック。枠とは postMessage でやり取りするので file:// でも動きます
-- 長い曲の変換（音エディターへ渡すとき）: 曲の長さで最初の音質を決めます（約2分まで 44100Hz、それ以上は 32000Hz / 22050Hz）。うまく変換できなかったときは自動で一段ずつ軽くして最後までやり直します。変換中は画面に経過秒数が出ます。作曲エディターの枠は変換中だけ「見えないが残っている」状態（`#composer.cp-bg`）にして、画面を離れても処理が遅くならないようにしています。SF2が未読込のトラックは確認画面を出さず内蔵シンセで続け、結果の表示でお知らせします。WAVへの変換（`sound-core.js` の `encode`）とID計算（`md5`）も長い音向けに高速化しています
+- 実装: `sound-editor.js`（`addSong` / `syncSong` など）／`editor-switch.js` の composer-editor 部分（枠との通信。`PaintComposer.scenes()` / `renderScene()`）／`style.css` 末尾の「曲の音」ブロック。枠とは postMessage でやり取りするので file:// でも動きます
+- 長い曲の変換（音エディターへ渡すとき）: 曲の長さで最初の音質を決めます（約2分まで 44100Hz、それ以上は 32000Hz / 22050Hz）。うまく変換できなかったときは自動で一段ずつ軽くして最後までやり直します。変換中は画面に経過秒数が出ます。作曲エディターの枠は変換中だけ「見えないが残っている」状態（`#composer.cp-bg`）にして、画面を離れても処理が遅くならないようにしています。SF2が未読込のトラックは確認画面を出さず内蔵シンセで続け、結果の表示でお知らせします。WAVへの変換（`core.js` の sound-core 部分の `encode`）とID計算（`md5`）も長い音向けに高速化しています
 
 ### しくみ
 BGM-notpc は1ページ分の大きなアプリなので、専用の枠（iframe）に入れて組み込んでいます。EditorS 側の画面・キー操作・保存と干渉せず、BGM-notpc のコードはほぼそのままです。
 
 | ファイル | 役割 |
 |---|---|
-| `composer-editor.js` | 起動・表示切り替え・上のバー。初めて開くときに読み込む |
+| `editor-switch.js`（composer-editor 部分） | 起動・表示切り替え・上のバー。初めて開くときに読み込む |
 | `composer.html` | BGM-notpc 本体のページ（元の index.html） |
 | `composer-app.js` | 元の script.js / song-editor.js / piano-keys.js / instrument.js / sf2-extract(-ui).js / bgm-shell.js を1つにまとめたもの |
 | （`composer.html` 内の `<style>`） | 元の style.css。配色の変数を EditorS の紫・淡い背景に変え、末尾に統一用の上書きを追加 |
@@ -339,7 +341,7 @@ EditorS のコスチュームエディター・アニメーションエディタ
 <!-- 統合前: docs-engine.md -->
 ## アニメーションの実行エンジン（TurboWarp / Scratch 方式）
 
-`js/animation.js` 第2部（スクリプトを動かす部分）の仕組みメモです。
+`animation.js` 第2部（スクリプトを動かす部分）の仕組みメモです。
 
 ### なぜ作り直したか
 
@@ -420,7 +422,7 @@ PLAYWRIGHT_MODULE=... node tests/engine-collision.mjs                           
 - 「色に触れた」は毎回ステージを描き直すため重いままです。
 - 拡張機能のブロックを含むスクリプトはコンパイルされません（動作は同じで、速度はインタプリタ並み）。
 - Scratchのブロックのうち、音楽拡張・背景切り替え・回転方法など未対応のものは従来どおりです
-  （`docs/scratch-program-import.md` 参照）。
+  （この文書の「Scratchプログラムの取り込み」参照）。
 
 ---
 
@@ -489,7 +491,7 @@ Scratch の動き方（スレッドは 1 周ごとに交代／画面更新の要
 
 ### 変換内容
 
-`js/scratch-compat.js`（後半＝旧 scratch-program-import.js）がScratch 3のID参照型ブロックグラフを、
+`core.js` の scratch-compat 部分（後半＝旧 scratch-program-import.js）がScratch 3のID参照型ブロックグラフを、
 既存のPaintEditorインタープリターが使うブロックツリーへ変換します。
 別の実行エンジンは追加していません。
 
@@ -594,13 +596,13 @@ extension, not as a registered listener.
 
 ### Implementation
 
-- `index.html` + `css/style.css` + `js/costume-editor.js` + `js/animation.js` retain the complete
+- `editors.html` + `style.css` + `costume-editor.js` + `animation.js` retain the complete
   supplied editor (costume tools, effects, pen, scenes, block interpreter, loader and project
   formats). They were split out of the former single `paint-editor.html` without code changes.
-- (Restructure note) The former `src/App.tsx` React/Vite shell only displayed the editor in a
-  full-window iframe to isolate it from Tailwind/React. That shell has been removed; the editor
-  is now served directly as the static `index.html` (no build step).
-- `js/scratch-compat.js` (first half, formerly `tw-canvas-compat.js`) implements only the required renderer surface.
+- (Restructure note) The editor is a static page (`editors.html`, no build step). The animation screen is `index.html`
+  (React, CSS and app code inlined; it shows `editors.html` in a full-window iframe). Everything opens by double-click (file://)
+  and works unchanged on GitHub Pages. All files live in one flat directory (no subfolders).
+- `core.js` (scratch-compat part, first half, formerly `tw-canvas-compat.js`) implements only the required renderer surface.
   Text layout and animation remain in the **unmodified official extension**.
 - The extension's `Skin._setTexture` snapshots a Canvas into an owned Canvas
   texture. `getTexture()` runs during the existing drawing pass. The existing
@@ -723,7 +725,7 @@ reload/reset, bitmap rendering and the original project/scene save/load path.
 - 保存内容は「プロジェクトを保存(JSON)」と同じ（コスチューム・音・アニメーションのシーン）。作曲エディターを一度でも開いていれば、曲（全シーン）も一緒に保存・復元します
 - 読み込むときは、ほかの画面が古いデータを持ったままにならないよう、コスチュームエディターへ切り替えてから読み込みます
 - ブラウザのサイトデータを消すと一緒に消えます。別のブラウザ・端末へは移りません。大事なものはJSONでも保存してください。容量が足りないときは、メッセージが出ます
-- 実装: `costume-editor.js` 末尾の「サイト内の保存スペース」（`EditorSlots.open()`）／`sound-editor.js`（ボタン）／`composer-app.js` の RPC `saveText` / `loadText`／`index.html` の `#slots`
+- 実装: `costume-editor.js` 末尾の「サイト内の保存スペース」（`EditorSlots.open()`）／`sound-editor.js`（ボタン）／`composer-app.js` の RPC `saveText` / `loadText`／`editors.html` の `#slots`
 
 ## 小さい画面（スマホ・狭い画面）用のコスチュームエディター
 - 幅700px以下（または背の低い横向きのタッチ端末）で、専用の配置に切り替わります。機能は減らさず、置き方だけを変えています

@@ -82,7 +82,7 @@
       phase: 3,
       name: 'モディファイア(非破壊の積み重ね: ミラー・配列・サブディビジョン・ソリッド化・変形[ねじり/曲げ/先細り]・スムーズ・三角化・頂点の結合 / 追加・順序・オン/オフ・設定・削除・適用)',
       done: true,
-      note: '未実装: ベベル・ブーリアン・デシメート・リメッシュ・ディスプレイスなど、上記以外のモディファイア。編集モード中は、モディファイアを適用していない元のメッシュを表示します。ミラーはオブジェクトの原点を通る面で反転します(ミラー用の別オブジェクト指定は未実装)。',
+      note: '追加済み: ベベル・ブーリアン・デシメート・ディスプレイス・エッジ分割・シュリンクラップ・キャスト・ワイヤーフレーム、ミラーの基準オブジェクト、サブディビジョンのクリース/シンプル。未実装: リメッシュ・ラティス・カーブ・スクリューなど。編集モード中は、モディファイアを適用していない元のメッシュを表示します。他のオブジェクトを参照するモディファイアは、相手を動かして決定したあとに結果が更新されます。',
     },
     {
       phase: 4,
@@ -117,6 +117,9 @@
     cone: { label: '円錐', gen: () => defUV(GEN.cone(), 'cone') },
     torus: { label: 'トーラス', gen: () => defUV(GEN.torus(), 'torus') },
     plane: { label: '平面', gen: () => defUV(GEN.plane(), 'plane') },
+    circle: { label: '円', gen: () => defUV(GEN.circle(), 'plane') },
+    grid: { label: 'グリッド', gen: () => defUV(GEN.grid(), 'plane') },
+    icosphere: { label: 'アイコスフィア', gen: () => defUV(GEN.icosphere(), 'sphere') },
     mesh: { label: 'メッシュ' }, // 編集の「分離」で生まれる形(追加メニューには出ない)
   };
   const defUV = (m, kind) => {
@@ -132,6 +135,7 @@
     tab: 'outliner', // 狭い画面で見せるパネル: outliner | props | timeline
     tool: 'select', // select | move | rotate | scale
     frame: 'global', // global | local(ギズモ・軸固定の向き)
+    infMouse: true, // 変形中にマウスを無限に動かす(ポインターロック。Blender の「カーソルが画面端で反対側に回る」と同じ使い心地。PC のマウスのみ)
     snap: false,
     wire: false,
     grid: true,
@@ -658,7 +662,7 @@
     split(q('.te-vs'), 'x');
     split(q('.te-hs'), 'y');
     q('.te-tabs').addEventListener('click', (e) => {
-      const t = e.target.closest('[data-tab]');
+      const t = e.target.closest('button[data-tab]');
       if (!t) return;
       S.tab = t.dataset.tab;
       syncTabs();
@@ -699,11 +703,17 @@
     const r = mkEM(m.v.map((p) => p.slice()), m.f.map((a) => a.slice()), m.sm.slice());
     r.uv = m.uv;
     r.seam = m.seam;
+    r.sharp = m.sharp || null; // シャープの辺(辺のキーの Set)
+    r.crease = m.crease || null; // クリース(辺のキー → 0〜1 の Map)
+    r.bw = m.bw || null; // ベベルの重み(辺のキー → 0〜1 の Map)
     return r;
   };
   const keepAttr = (r, m) => {
     r.uv = m.uv;
     r.seam = m.seam;
+    r.sharp = m.sharp || null;
+    r.crease = m.crease || null;
+    r.bw = m.bw || null;
     return r;
   };
   const emptyES = () => ({ v: new Set(), e: new Set(), f: new Set() });
@@ -888,6 +898,47 @@
     plane() {
       return mkEM([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], [[0, 3, 2, 1]], [0]);
     },
+    // 円(n 角形の1枚の面。上向き)
+    circle() {
+      const n = 32;
+      const v = [];
+      for (let s = 0; s < n; s++) v.push([Math.cos((Math.PI * 2 * s) / n), 0, Math.sin((Math.PI * 2 * s) / n)]);
+      return mkEM(v, [[...Array(n).keys()].reverse()], [0]);
+    },
+    // グリッド(10×10 に分けた平面)
+    grid() {
+      const N = 10;
+      const v = [];
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) v.push([-1 + (2 * i) / N, 0, -1 + (2 * j) / N]);
+      const id = (i, j) => j * (N + 1) + i;
+      const f = [];
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) f.push([id(i, j), id(i, j + 1), id(i + 1, j + 1), id(i + 1, j)]);
+      return mkEM(v, f, f.map(() => 0));
+    },
+    // アイコスフィア(正二十面体を2回細分して球にそろえる。三角形のそろった球)
+    icosphere() {
+      const t = (1 + Math.sqrt(5)) / 2;
+      let v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm3);
+      let f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+      for (let lv = 0; lv < 2; lv++) {
+        const mid = new Map();
+        const mp = (a, b) => {
+          const k = a < b ? a + '_' + b : b + '_' + a;
+          if (!mid.has(k)) {
+            v.push(norm3([(v[a][0] + v[b][0]) / 2, (v[a][1] + v[b][1]) / 2, (v[a][2] + v[b][2]) / 2]));
+            mid.set(k, v.length - 1);
+          }
+          return mid.get(k);
+        };
+        const nf = [];
+        for (const [a, b, c] of f) {
+          const ab = mp(a, b), bc = mp(b, c), ca = mp(c, a);
+          nf.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+        }
+        f = nf;
+      }
+      return orientOutward(mkEM(v, f, f.map(() => 1)));
+    },
   };
 
   // メッシュから描画用の三角形を作る(面ごとの法線・スムーズ法線・選択の輪郭用の法線)
@@ -898,6 +949,7 @@
     e.modWarn = [];
     if (!(EDIT && EDIT.id === e.id) && !(SCULPT && SCULPT.id === e.id) && hasActiveMods(e)) m = evalList(e.em, e.mods, e.modWarn, e);
     e.dm = m;
+    e._dep = depSig(e);
     const nf = m.f.length;
     const fn = [];
     const vs = m.v.map(() => [0, 0, 0]);
@@ -1675,7 +1727,69 @@
   // ---- 形が変わったときの UV・シームの引き継ぎ(編集の操作の前後) ----
   // 変わらなかった面は、頂点の位置でそのまま写す。新しくできた面は、いちばん近い元の面の上へ投影して、その面のUVの伸び方で求める。
   const pkey = (p) => Math.round(p[0] * 1e5) + ',' + Math.round(p[1] * 1e5) + ',' + Math.round(p[2] * 1e5);
+  // 辺の属性(シャープ・クリース・ベベルの重み)を、形が変わったあとのメッシュへ引き継ぐ。
+  // 頂点番号が同じならそのまま、違えば「両端の位置が同じ辺」へ移す。分けられた辺(両端が元の辺の上にある)にも引き継ぐ
+  const EDGE_ATTRS = ['sharp', 'crease', 'bw'];
+  function edgeAttrTransfer(old, nw) {
+    if (nw === old || nw._attrSet) return;
+    const has = EDGE_ATTRS.filter((n) => old[n] && old[n].size);
+    if (!has.length) {
+      for (const n of EDGE_ATTRS) nw[n] = null;
+      return;
+    }
+    if (nw.f.length === old.f.length && nw.v.length === old.v.length && nw.f.every((f, i) => f.length === old.f[i].length && f.every((v, k) => v === old.f[i][k]))) {
+      for (const n of EDGE_ATTRS) nw[n] = old[n] || null;
+      return;
+    }
+    const nt = topo(nw);
+    const at = new Map();
+    nw.v.forEach((P, i) => {
+      const k = pkey(P);
+      if (!at.has(k)) at.set(k, []);
+      at.get(k).push(i);
+    });
+    const nEdges = [...nt.edges.values()];
+    for (const n of EDGE_ATTRS) {
+      if (!has.includes(n)) {
+        nw[n] = null;
+        continue;
+      }
+      const isSet = old[n] instanceof Set;
+      const out = isSet ? new Set() : new Map();
+      const put = (k, val) => (isSet ? out.add(k) : out.set(k, val));
+      const entries = isSet ? [...old[n]].map((k) => [k, 1]) : [...old[n]];
+      const miss = [];
+      for (const [k, val] of entries) {
+        const la = at.get(pkey(old.v[ekA(k)])), lb = at.get(pkey(old.v[ekB(k)]));
+        let ok = false;
+        if (la && lb) for (const x of la) for (const y of lb) if (x !== y && nt.edges.has(ek(x, y))) { put(ek(x, y), val); ok = true; }
+        if (!ok) miss.push([k, val]);
+      }
+      // 辺が分けられた場合: 新しい辺の両端が、元の辺の線分の上にあれば同じ値にする
+      if (miss.length && miss.length * nEdges.length <= 4e6) {
+        for (const [k, val] of miss) {
+          const A = old.v[ekA(k)], B = old.v[ekB(k)];
+          const d = sub3(B, A), L2 = dot3(d, d);
+          if (L2 < 1e-20) continue;
+          const tol = Math.sqrt(L2) * 1e-4;
+          const on = (P) => {
+            const t = dot3(sub3(P, A), d) / L2;
+            if (t < -1e-4 || t > 1 + 1e-4) return false;
+            const q2 = [A[0] + d[0] * t - P[0], A[1] + d[1] * t - P[1], A[2] + d[2] * t - P[2]];
+            return len3(q2) <= tol;
+          };
+          for (const e of nEdges) if (!(isSet ? out.has(e.k) : out.has(e.k)) && on(nw.v[e.a]) && on(nw.v[e.b])) put(e.k, val);
+        }
+      }
+      nw[n] = out.size ? out : null;
+    }
+  }
   function uvTransfer(old, nw) {
+    const r = uvTransfer0(old, nw);
+    edgeAttrTransfer(old, nw);
+    return r;
+  }
+  function uvTransfer0(old, nw) {
     if (nw === old) return nw;
     const oldUV = old.uv && old.uv.length === old.f.length ? old.uv : null;
     const oldSeam = old.seam && old.seam.size ? old.seam : null;
@@ -3432,6 +3546,73 @@
     return { m, es: copyES(es) };
   }
 
+  // 穴をふさぐ(Alt+F): 開いた縁の輪を、1枚の面でふさぐ。選択があればその範囲の縁だけ。p.sides: この辺数以下の穴だけ(0=すべて)
+  function opFillHoles(m0, es, p) {
+    const t = topo(m0);
+    const useSel = es.e.size > 0;
+    const nxt = new Map();
+    const bad = new Set();
+    for (const e of t.edges.values()) {
+      if (e.fs.length !== 1 || (useSel && !es.e.has(e.k))) continue;
+      const f = m0.f[e.fs[0]];
+      const j = f.findIndex((v, i) => ek(v, f[(i + 1) % f.length]) === e.k);
+      const a = f[j], b = f[(j + 1) % f.length];
+      if (nxt.has(b)) bad.add(b);
+      nxt.set(b, a); // ふさぐ面は、元の面と逆向き(b → a)に辺をたどる
+    }
+    const m = cloneEM(m0);
+    const lim = Math.max(0, Math.round(+p.sides || 0));
+    const used = new Set();
+    let made = 0;
+    const faces = [];
+    for (const start of nxt.keys()) {
+      if (used.has(start)) continue;
+      const loop = [];
+      let v = start;
+      let ok = true;
+      while (!used.has(v)) {
+        if (bad.has(v) || !nxt.has(v)) { ok = false; break; }
+        used.add(v);
+        loop.push(v);
+        v = nxt.get(v);
+        if (v === start) break;
+      }
+      if (!ok || v !== start || loop.length < 3) continue;
+      if (lim && loop.length > lim) continue;
+      faces.push(loop);
+    }
+    for (const lp of faces) {
+      m.f.push(lp);
+      m.sm.push(0);
+      made++;
+    }
+    if (!made) return { err: 'ふさげる穴がありません(開いた縁の輪が、頂点ごとに辺2本でつながっている必要があります)' };
+    const out = emptyES();
+    const base = m0.f.length;
+    for (let i = 0; i < made; i++) out.f.add(base + i);
+    return { m, es: out, mode: 'f' };
+  }
+
+  // 辺の属性を付ける・外す(シャープ・クリース・ベベルの重み)。形は変えない
+  function opEdgeAttr(m0, es, which, p) {
+    const t = topo(m0);
+    const keys = [...es.e].filter((k) => t.edges.has(k));
+    if (!keys.length) return { err: '辺を選んでください' };
+    const m = cloneEM(m0);
+    if (which === 'sharp') {
+      const st = new Set(m0.sharp || []);
+      for (const k of keys) (p.clear ? st.delete(k) : st.add(k));
+      m.sharp = st.size ? st : null;
+    } else {
+      const mp = new Map(m0[which] || []);
+      const w = clamp(+p.w, 0, 1);
+      for (const k of keys) (p.clear || !(w > 0) ? mp.delete(k) : mp.set(k, w));
+      m[which] = mp.size ? mp : null;
+    }
+    m._attrSet = true;
+    return { m, es: copyES(es) };
+  }
+
   // ベベル(Ctrl+B): 選んだ辺を面取りする。p.w=幅, p.n=分割数(丸め)
   // 頂点ごとに「辺の端の点」を作り直す: ベベルしない辺は、隣のベベルされる辺に押されて端が少しずれる(1辺につき1点)。
   // ベベルする辺は、両側の面それぞれに端の点を持つ(両側ともベベルなら2辺の間の二等分線上に1点)。辺には帯の面、3本以上のつながりが閉じる頂点には蓋の面を張る
@@ -4292,7 +4473,8 @@
   }
 
   // サブディビジョンサーフェス(Catmull-Clark)1回分。開いた形の縁は、縁だけを使ってなめらかにする
-  function ccOnce(m) {
+  // crease: 辺のクリース(0〜1)。1 ならすべてのレベルでその辺は鋭いまま、途中の値は鋭さが部分的(Blender の近似)。simple: 形をなめらかにせず、分割だけする
+  function ccOnce(m, simple) {
     const t = topo(m);
     const nv = m.v.length;
     const fp = m.f.map((_, fi) => faceCenter(m, fi));
@@ -4301,16 +4483,21 @@
     for (const e of t.edges.values()) eIdx.set(e.k, n++);
     const fIdx = m.f.map((_, i) => n + i);
     const out = new Array(n + m.f.length);
+    const cr = m.crease && m.crease.size ? m.crease : null;
+    const crOf = (k) => (cr ? clamp(cr.get(k) || 0, 0, 1) : 0);
     for (const e of t.edges.values()) {
       const a = m.v[e.a], b = m.v[e.b];
-      if (e.fs.length === 2) {
+      const mid = [0, 1, 2].map((i) => (a[i] + b[i]) / 2);
+      if (e.fs.length === 2 && !simple) {
         const c1 = fp[e.fs[0]], c2 = fp[e.fs[1]];
-        out[eIdx.get(e.k)] = [0, 1, 2].map((i) => (a[i] + b[i] + c1[i] + c2[i]) / 4);
-      } else out[eIdx.get(e.k)] = [0, 1, 2].map((i) => (a[i] + b[i]) / 2);
+        const sm0 = [0, 1, 2].map((i) => (a[i] + b[i] + c1[i] + c2[i]) / 4);
+        const c = crOf(e.k);
+        out[eIdx.get(e.k)] = c ? [0, 1, 2].map((i) => sm0[i] + (mid[i] - sm0[i]) * c) : sm0;
+      } else out[eIdx.get(e.k)] = mid;
     }
     for (let i = 0; i < nv; i++) {
       const P = m.v[i], es = t.ve[i], fs = t.vf[i];
-      if (!es.length || !fs.length) {
+      if (!es.length || !fs.length || simple) {
         out[i] = P.slice();
         continue;
       }
@@ -4334,7 +4521,21 @@
         const a = m.v[e.a], b = m.v[e.b];
         for (let c = 0; c < 3; c++) R[c] += (a[c] + b[c]) / 2 / es.length;
       }
-      out[i] = [0, 1, 2].map((c) => (F[c] + 2 * R[c] + (k - 3) * P[c]) / k);
+      let vp = [0, 1, 2].map((c) => (F[c] + 2 * R[c] + (k - 3) * P[c]) / k);
+      if (cr) {
+        const ce = es.filter((e) => crOf(e.k) > 0);
+        if (ce.length === 2) {
+          // クリースが2本通る頂点: クリースの線に沿ってなめらかにする(辺の上の曲線)
+          const cv = (crOf(ce[0].k) + crOf(ce[1].k)) / 2;
+          const A0 = m.v[ce[0].a === i ? ce[0].b : ce[0].a], B0 = m.v[ce[1].a === i ? ce[1].b : ce[1].a];
+          vp = [0, 1, 2].map((c) => vp[c] + ((6 * P[c] + A0[c] + B0[c]) / 8 - vp[c]) * cv);
+        } else if (ce.length >= 3) {
+          // 3本以上: 角として固定する
+          const cv = ce.reduce((a2, e) => a2 + crOf(e.k), 0) / ce.length;
+          vp = [0, 1, 2].map((c) => vp[c] + (P[c] - vp[c]) * cv);
+        }
+      }
+      out[i] = vp;
     }
     m.f.forEach((_, fi) => (out[fIdx[fi]] = fp[fi]));
     const f = [], sm = [], uv = [];
@@ -4355,6 +4556,17 @@
     });
     const rc = mkEM(out, f, sm);
     rc.uv = hu ? uv : null;
+    if (cr) {
+      // 分けた辺の両半分に、クリースを引き継ぐ
+      const nc = new Map();
+      for (const [k, c] of cr) {
+        const ei = eIdx.get(k);
+        if (ei == null || !(c > 0)) continue;
+        nc.set(ek(ekA(k), ei), c);
+        nc.set(ek(ekB(k), ei), c);
+      }
+      rc.crease = nc.size ? nc : null;
+    }
     return rc;
   }
   function modSubsurf(m, p, warn) {
@@ -4367,7 +4579,7 @@
         warn.push(`サブディビジョン: 面が多すぎるため、レベルを ${l} に制限しました`);
         break;
       }
-      cur = ccOnce(cur);
+      cur = ccOnce(cur, p.simple === true || p.simple === 'simple');
     }
     return cur;
   }
@@ -4501,6 +4713,669 @@
     return rt;
   }
 
+  /* ---- 5e-2. 追加のモディファイア(ベベル・ブーリアン・デシメート・ディスプレイス・エッジ分割・シュリンクラップ・キャスト・ワイヤーフレーム) ---- */
+  // 他のオブジェクトを参照するモディファイアは、参照先をこのオブジェクトのローカル座標へ移した「メッシュ」を使う
+  function opndMesh(ent, id) {
+    const T = global.THREE;
+    const o = id !== '' && id != null ? entry(+id) : null;
+    if (!o || !ent || o === ent || (o.type && o.type !== 'mesh') || !o.em) return null;
+    ent.mesh.updateMatrixWorld(true);
+    o.mesh.updateMatrixWorld(true);
+    const M = new T.Matrix4().copy(ent.mesh.matrixWorld).invert().multiply(o.mesh.matrixWorld);
+    const e = M.elements;
+    const src = o.dm || o.em;
+    const v = src.v.map((p) => [e[0] * p[0] + e[4] * p[1] + e[8] * p[2] + e[12], e[1] * p[0] + e[5] * p[1] + e[9] * p[2] + e[13], e[2] * p[0] + e[6] * p[1] + e[10] * p[2] + e[14]]);
+    let f = src.f.map((a) => a.slice());
+    if (M.determinant() < 0) f = f.map((a) => a.reverse());
+    return mkEM(v, f, src.sm.slice());
+  }
+  const bboxDiag = (m) => {
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (const p of m.v) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); }
+    return m.v.length ? Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) : 0;
+  };
+
+  // ベベル(モディファイア): 角度の大きい辺・シャープの辺・全辺を面取り(編集のベベルと同じ計算)
+  function modBevel(m, p, warn) {
+    const t = topo(m);
+    const es = emptyES();
+    const lim = Math.cos(deg2rad(clamp(+p.angle || 0, 0, 180)));
+    for (const e of t.edges.values()) {
+      if (e.fs.length !== 2) continue;
+      let ok = p.limit === 'all';
+      if (p.limit === 'angle') ok = dot3(faceNormal(m, e.fs[0]), faceNormal(m, e.fs[1])) <= lim;
+      else if (p.limit === 'sharp') ok = !!(m.sharp && m.sharp.has(e.k));
+      else if (p.limit === 'weight') ok = !!(m.bw && m.bw.get(e.k) > 0);
+      if (ok) es.e.add(e.k);
+    }
+    if (!es.e.size) return m;
+    const r = opBevel(m, es, { w: Math.max(1e-5, +p.w || 0.1), n: clamp(Math.round(+p.n || 1), 1, 8) });
+    if (r.err) {
+      warn.push('ベベル: ' + r.err);
+      return m;
+    }
+    if (r.m.uv && r.m.uv.length !== r.m.f.length) r.m.uv = null;
+    r.m.sharp = null;
+    return r.m;
+  }
+
+  // ---- ブーリアン: 三角形の BSP(csg.js と同じ考え方)。閉じた形どうしで使う ----
+  const CSG_TRI_LIMIT = 24000;
+  function csgPoly(vs, tag, plane) {
+    if (!plane) {
+      const n = norm3(newell({ v: vs }, vs.map((_, i) => i)));
+      plane = { n, w: dot3(n, vs[0]) };
+    }
+    return { v: vs, plane, tag };
+  }
+  const csgFlip = (pl) => {
+    pl.v.reverse();
+    pl.plane = { n: [-pl.plane.n[0], -pl.plane.n[1], -pl.plane.n[2]], w: -pl.plane.w };
+  };
+  function csgSplit(pl, poly, cf, cb, front, back, eps) {
+    let pt = 0;
+    const ty = [];
+    for (const v of poly.v) {
+      const d = dot3(pl.n, v) - pl.w;
+      const k = d < -eps ? 2 : d > eps ? 1 : 0;
+      pt |= k;
+      ty.push(k);
+    }
+    if (pt === 0) (dot3(pl.n, poly.plane.n) > 0 ? cf : cb).push(poly);
+    else if (pt === 1) front.push(poly);
+    else if (pt === 2) back.push(poly);
+    else {
+      const fv = [], bv = [];
+      const n = poly.v.length;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const ti = ty[i], tj = ty[j], vi = poly.v[i], vj = poly.v[j];
+        if (ti !== 2) fv.push(vi);
+        if (ti !== 1) bv.push(ti !== 2 ? vi.slice() : vi);
+        if ((ti | tj) === 3) {
+          const t = (pl.w - dot3(pl.n, vi)) / dot3(pl.n, sub3(vj, vi));
+          const v = [vi[0] + (vj[0] - vi[0]) * t, vi[1] + (vj[1] - vi[1]) * t, vi[2] + (vj[2] - vi[2]) * t];
+          fv.push(v);
+          bv.push(v.slice());
+        }
+      }
+      if (fv.length >= 3) front.push(csgPoly(fv, poly.tag, poly.plane));
+      if (bv.length >= 3) back.push(csgPoly(bv, poly.tag, poly.plane));
+    }
+  }
+  function CsgNode(polys, eps) {
+    this.eps = eps;
+    this.plane = null;
+    this.front = null;
+    this.back = null;
+    this.polys = [];
+    if (polys && polys.length) this.build(polys);
+  }
+  CsgNode.prototype.invert = function () {
+    for (const p of this.polys) csgFlip(p);
+    if (this.plane) this.plane = { n: [-this.plane.n[0], -this.plane.n[1], -this.plane.n[2]], w: -this.plane.w };
+    const t = this.front;
+    this.front = this.back;
+    this.back = t;
+    if (this.front) this.front.invert();
+    if (this.back) this.back.invert();
+  };
+  CsgNode.prototype.clipPolys = function (polys) {
+    if (!this.plane) return polys.slice();
+    let f = [], b = [];
+    for (const p of polys) csgSplit(this.plane, p, f, b, f, b, this.eps);
+    f = this.front ? this.front.clipPolys(f) : f;
+    b = this.back ? this.back.clipPolys(b) : [];
+    return f.concat(b);
+  };
+  CsgNode.prototype.clipTo = function (bsp) {
+    this.polys = bsp.clipPolys(this.polys);
+    if (this.front) this.front.clipTo(bsp);
+    if (this.back) this.back.clipTo(bsp);
+  };
+  CsgNode.prototype.all = function () {
+    let r = this.polys.slice();
+    if (this.front) r = r.concat(this.front.all());
+    if (this.back) r = r.concat(this.back.all());
+    return r;
+  };
+  CsgNode.prototype.build = function (polys) {
+    if (!polys.length) return;
+    if (!this.plane) this.plane = { n: polys[0].plane.n.slice(), w: polys[0].plane.w };
+    const f = [], b = [];
+    for (const p of polys) csgSplit(this.plane, p, this.polys, this.polys, f, b, this.eps);
+    if (f.length) (this.front || (this.front = new CsgNode(null, this.eps))).build(f);
+    if (b.length) (this.back || (this.back = new CsgNode(null, this.eps))).build(b);
+  };
+  function csgPolysOf(m, tagFn) {
+    const out = [];
+    m.f.forEach((fa, fi) => {
+      for (const tr of triOf(m, fa)) {
+        const vs = tr.map((i) => m.v[i].slice());
+        const pl = csgPoly(vs, tagFn(m.sm[fi]));
+        if (len3(newell({ v: vs }, [0, 1, 2])) > 1e-14) out.push(pl);
+      }
+    });
+    return out;
+  }
+  // T字の隙間をふさぐ: 辺の途中にある別の頂点を、その辺に挿入する(ブーリアンの切り口で生じる)
+  function fixTJunctions(m, eps) {
+    const diag = Math.max(bboxDiag(m), 1e-9);
+    const cell = Math.max(eps * 8, diag / 48);
+    const key = (x, y, z) => x + '_' + y + '_' + z;
+    const grid = new Map();
+    m.v.forEach((P, i) => {
+      const k = key(Math.floor(P[0] / cell), Math.floor(P[1] / cell), Math.floor(P[2] / cell));
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    });
+    const ins = new Map(); // 辺 → [{t, v}](小さい頂点番号側から)
+    const seen = new Set();
+    for (const fa of m.f) {
+      for (let i = 0; i < fa.length; i++) {
+        const a = fa[i], b = fa[(i + 1) % fa.length];
+        const k = ek(a, b);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        const A = m.v[lo], B = m.v[hi];
+        const d = sub3(B, A), L2 = dot3(d, d);
+        if (L2 < 1e-20) continue;
+        const c0 = [0, 1, 2].map((c) => Math.floor((Math.min(A[c], B[c]) - eps * 2) / cell));
+        const c1 = [0, 1, 2].map((c) => Math.floor((Math.max(A[c], B[c]) + eps * 2) / cell));
+        if ((c1[0] - c0[0] + 1) * (c1[1] - c0[1] + 1) * (c1[2] - c0[2] + 1) > 4096) continue;
+        const hits = [];
+        for (let x = c0[0]; x <= c1[0]; x++) for (let y = c0[1]; y <= c1[1]; y++) for (let z = c0[2]; z <= c1[2]; z++) {
+          const l = grid.get(key(x, y, z));
+          if (!l) continue;
+          for (const vi of l) {
+            if (vi === lo || vi === hi) continue;
+            const P = m.v[vi];
+            const t = dot3(sub3(P, A), d) / L2;
+            if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+            const q2 = [A[0] + d[0] * t - P[0], A[1] + d[1] * t - P[1], A[2] + d[2] * t - P[2]];
+            if (len3(q2) <= eps * 2) hits.push({ t, v: vi });
+          }
+        }
+        if (hits.length) ins.set(k, hits.sort((p2, q2) => p2.t - q2.t).map((h) => h.v));
+      }
+    }
+    if (!ins.size) return m;
+    const f = m.f.map((fa) => {
+      const o = [];
+      for (let i = 0; i < fa.length; i++) {
+        const a = fa[i], b = fa[(i + 1) % fa.length];
+        o.push(a);
+        const l = ins.get(ek(a, b));
+        if (l) for (const v of a < b ? l : l.slice().reverse()) o.push(v);
+      }
+      return o;
+    });
+    const r = mkEM(m.v, f, m.sm.slice());
+    r.uv = null;
+    return r;
+  }
+
+  function modBoolean(m, p, warn, ent) {
+    const B = opndMesh(ent, p.obj);
+    if (!B) {
+      warn.push('ブーリアン: 相手のオブジェクトを選んでください');
+      return m;
+    }
+    const pa = csgPolysOf(m, (s) => s);
+    const pb = csgPolysOf(B, (s) => s & 1); // 相手の面は、スムーズだけ引き継ぐ(マテリアルは先頭のスロット)
+    if (pa.length + pb.length > CSG_TRI_LIMIT) {
+      warn.push('ブーリアン: 三角形が多すぎるため(上限 ' + CSG_TRI_LIMIT + ')、飛ばしました');
+      return m;
+    }
+    const eps = Math.max(1e-7, Math.max(bboxDiag(m), bboxDiag(B)) * 1e-6);
+    const a = new CsgNode(pa, eps), b = new CsgNode(pb, eps);
+    if (p.op === 'union') {
+      a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert();
+      a.build(b.all());
+    } else if (p.op === 'inter') {
+      a.invert(); b.clipTo(a); b.invert(); a.clipTo(b); b.clipTo(a);
+      a.build(b.all());
+      a.invert();
+    } else {
+      a.invert(); a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert();
+      a.build(b.all());
+      a.invert();
+    }
+    const v = [], f = [], sm = [];
+    for (const pl of a.all()) {
+      const base = v.length;
+      for (const q2 of pl.v) v.push(q2);
+      for (let i = 1; i < pl.v.length - 1; i++) {
+        f.push([base, base + i, base + i + 1]);
+        sm.push(pl.tag);
+      }
+    }
+    if (!f.length) return mkEM([], [], []);
+    const r = fixTJunctions(weldEM(mkEM(v, f, sm), eps * 4), eps * 4);
+    r.uv = null;
+    r.seam = null;
+    return r;
+  }
+
+  // ---- デシメート(崩壊): 二次誤差(QEM)で辺をつぶして面を減らす。開いた縁は崩さないよう重みをかける ----
+  function modDecimate(m, p, warn) {
+    const ratio = clamp(+p.ratio || 1, 0.01, 1);
+    if (ratio >= 0.999) return m;
+    const tm = modTriangulate(m);
+    const V = tm.v.map((x) => x.slice());
+    const F = tm.f.map((x) => x.slice());
+    const UVs = tm.uv || null;
+    const nF0 = F.length;
+    const target = Math.max(4, Math.floor(nF0 * ratio));
+    const alive = new Uint8Array(nF0).fill(1);
+    let nAlive = nF0;
+    const vf = V.map(() => new Set());
+    F.forEach((f, i) => f.forEach((v) => vf[v].add(i)));
+    const Q = V.map(() => new Float64Array(10));
+    const addPlane = (q, a, b, c, d, w) => {
+      q[0] += w * a * a; q[1] += w * a * b; q[2] += w * a * c; q[3] += w * a * d;
+      q[4] += w * b * b; q[5] += w * b * c; q[6] += w * b * d;
+      q[7] += w * c * c; q[8] += w * c * d; q[9] += w * d * d;
+    };
+    const ecount = new Map();
+    F.forEach((f) => {
+      const n = newell({ v: V }, f);
+      const l = len3(n);
+      for (let i = 0; i < 3; i++) {
+        const k = ek(f[i], f[(i + 1) % 3]);
+        ecount.set(k, (ecount.get(k) || 0) + 1);
+      }
+      if (l < 1e-14) return;
+      const a = n[0] / l, b = n[1] / l, c = n[2] / l;
+      const d = -(a * V[f[0]][0] + b * V[f[0]][1] + c * V[f[0]][2]);
+      for (const v of f) addPlane(Q[v], a, b, c, d, l / 2);
+    });
+    F.forEach((f) => {
+      const n = norm3(newell({ v: V }, f));
+      for (let i = 0; i < 3; i++) {
+        const a = f[i], b = f[(i + 1) % 3];
+        if (ecount.get(ek(a, b)) !== 1) continue; // 縁の辺: 縁に垂直な面を足して、縁が内側へ動くのを防ぐ
+        const e = sub3(V[b], V[a]);
+        const pn = norm3(cross3(e, n));
+        const d = -dot3(pn, V[a]);
+        const w = 1000 * (dot3(e, e) + 1e-6);
+        addPlane(Q[a], pn[0], pn[1], pn[2], d, w);
+        addPlane(Q[b], pn[0], pn[1], pn[2], d, w);
+      }
+    });
+    const evalQ = (q, x, y, z) => q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
+    const bestPos = (a, b) => {
+      const q = new Float64Array(10);
+      for (let i = 0; i < 10; i++) q[i] = Q[a][i] + Q[b][i];
+      const A = V[a], B = V[b];
+      const cands = [A, B, [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2]];
+      const det = q[0] * (q[4] * q[7] - q[5] * q[5]) - q[1] * (q[1] * q[7] - q[5] * q[2]) + q[2] * (q[1] * q[5] - q[4] * q[2]);
+      if (Math.abs(det) > 1e-10) {
+        const r0 = -q[3], r1 = -q[6], r2 = -q[8];
+        const x = (r0 * (q[4] * q[7] - q[5] * q[5]) - q[1] * (r1 * q[7] - q[5] * r2) + q[2] * (r1 * q[5] - q[4] * r2)) / det;
+        const y = (q[0] * (r1 * q[7] - q[5] * r2) - r0 * (q[1] * q[7] - q[5] * q[2]) + q[2] * (q[1] * r2 - r1 * q[2])) / det;
+        const z = (q[0] * (q[4] * r2 - r1 * q[5]) - q[1] * (q[1] * r2 - r1 * q[2]) + r0 * (q[1] * q[5] - q[4] * q[2])) / det;
+        const L = len3(sub3(A, B)) + 1e-12;
+        const mid = cands[2];
+        if (Number.isFinite(x + y + z) && Math.hypot(x - mid[0], y - mid[1], z - mid[2]) < 2 * L) cands.push([x, y, z]);
+      }
+      let best = null, bc = Infinity;
+      for (const c of cands) {
+        const cc = evalQ(q, c[0], c[1], c[2]);
+        if (cc < bc) { bc = cc; best = c; }
+      }
+      return { pos: best, cost: Math.max(0, bc), q };
+    };
+    // 二分ヒープ(コスト順)。ver で古い項目を捨てる
+    const H2 = [];
+    const hpush = (it) => {
+      H2.push(it);
+      let i = H2.length - 1;
+      while (i > 0) {
+        const pI = (i - 1) >> 1;
+        if (H2[pI].c <= H2[i].c) break;
+        [H2[pI], H2[i]] = [H2[i], H2[pI]];
+        i = pI;
+      }
+    };
+    const hpop = () => {
+      const top = H2[0];
+      const last = H2.pop();
+      if (H2.length) {
+        H2[0] = last;
+        let i = 0;
+        for (;;) {
+          let l = 2 * i + 1, r = l + 1, s = i;
+          if (l < H2.length && H2[l].c < H2[s].c) s = l;
+          if (r < H2.length && H2[r].c < H2[s].c) s = r;
+          if (s === i) break;
+          [H2[s], H2[i]] = [H2[i], H2[s]];
+          i = s;
+        }
+      }
+      return top;
+    };
+    const ver = new Int32Array(V.length);
+    const removed = new Uint8Array(V.length);
+    const nbrs = (v) => {
+      const s = new Set();
+      for (const fi of vf[v]) for (const w of F[fi]) if (w !== v) s.add(w);
+      return s;
+    };
+    const pushEdge = (a, b) => {
+      const r = bestPos(a, b);
+      hpush({ c: r.cost, a, b, va: ver[a], vb: ver[b] });
+    };
+    for (const k of ecount.keys()) pushEdge(ekA(k), ekB(k));
+    let guard = 0;
+    while (nAlive > target && H2.length && guard++ < 4e6) {
+      const it = hpop();
+      const { a, b } = it;
+      if (removed[a] || removed[b] || ver[a] !== it.va || ver[b] !== it.vb) continue;
+      const shared = [];
+      for (const fi of vf[a]) if (vf[b].has(fi)) shared.push(fi);
+      if (!shared.length) continue;
+      const na = nbrs(a), nb = nbrs(b);
+      let common = 0;
+      for (const w of na) if (nb.has(w)) common++;
+      if (common !== shared.length) continue; // 位相が壊れるのでやらない
+      const { pos, q } = bestPos(a, b);
+      let ok = true;
+      const check = (v, fs) => {
+        for (const fi of fs) {
+          if (shared.includes(fi)) continue;
+          const f = F[fi];
+          const P0 = f.map((x) => V[x]);
+          const P1 = f.map((x) => (x === a || x === b ? pos : V[x]));
+          const n0 = newell({ v: P0 }, [0, 1, 2]), n1 = newell({ v: P1 }, [0, 1, 2]);
+          const l0 = len3(n0), l1 = len3(n1);
+          if (l1 < 1e-14 || (l0 > 1e-14 && dot3(n0, n1) / (l0 * l1) < 0.2)) { ok = false; return; }
+        }
+      };
+      check(a, vf[a]);
+      if (ok) check(b, vf[b]);
+      if (!ok) continue;
+      for (const fi of [...vf[b]]) {
+        if (shared.includes(fi)) {
+          alive[fi] = 0;
+          nAlive--;
+          for (const w of F[fi]) vf[w].delete(fi);
+        } else {
+          F[fi] = F[fi].map((x) => (x === b ? a : x));
+          vf[b].delete(fi);
+          vf[a].add(fi);
+        }
+      }
+      V[a] = pos;
+      Q[a] = q;
+      removed[b] = 1;
+      ver[a]++;
+      ver[b]++;
+      for (const w of nbrs(a)) {
+        ver[w] += 0;
+        pushEdge(a, w);
+      }
+    }
+    const map = new Int32Array(V.length).fill(-1);
+    const nv = [];
+    const nf = [], nsm = [], nuv = [];
+    F.forEach((f, i) => {
+      if (!alive[i]) return;
+      nf.push(f.map((x) => {
+        if (map[x] < 0) { map[x] = nv.length; nv.push(V[x]); }
+        return map[x];
+      }));
+      nsm.push(tm.sm[i]);
+      nuv.push(UVs ? UVs[i] : null);
+    });
+    const r = mkEM(nv, nf, nsm);
+    r.uv = UVs ? nuv : null;
+    return r;
+  }
+
+  // ---- ディスプレイス: ノイズなどで頂点を法線方向(または軸)へ動かす ----
+  const hash3 = (x, y, z, s) => {
+    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483629) + Math.imul(s, 1274126177)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967295;
+  };
+  const vnoise = (x, y, z, s) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    const sm = (t) => t * t * (3 - 2 * t);
+    const fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi);
+    const L = (a, b, t) => a + (b - a) * t;
+    const c = (dx, dy, dz) => hash3(xi + dx, yi + dy, zi + dz, s);
+    return L(L(L(c(0, 0, 0), c(1, 0, 0), fx), L(c(0, 1, 0), c(1, 1, 0), fx), fy), L(L(c(0, 0, 1), c(1, 0, 1), fx), L(c(0, 1, 1), c(1, 1, 1), fx), fy), fz);
+  };
+  const cellNoise = (x, y, z, s) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    let d = 9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const px = xi + a + hash3(xi + a, yi + b, zi + c, s), py = yi + b + hash3(xi + a, yi + b, zi + c, s + 7), pz = zi + c + hash3(xi + a, yi + b, zi + c, s + 13);
+      d = Math.min(d, Math.hypot(px - x, py - y, pz - z));
+    }
+    return clamp(d, 0, 1);
+  };
+  function texVal(p, x, y, z) {
+    const sc = Math.max(1e-6, +p.scale || 1);
+    x /= sc; y /= sc; z /= sc;
+    const seed = Math.round(+p.seed || 0);
+    const oc = clamp(Math.round(+p.oct || 1), 1, 8);
+    if (p.tex === 'cell') return cellNoise(x, y, z, seed);
+    if (p.tex === 'wave') return 0.5 + 0.5 * Math.sin((x + y + z) * Math.PI * 2);
+    let sum = 0, amp = 1, tot = 0, fr = 1;
+    for (let i = 0; i < oc; i++) {
+      let n = vnoise(x * fr, y * fr, z * fr, seed + i);
+      if (p.tex === 'ridged') n = 1 - Math.abs(2 * n - 1);
+      sum += n * amp;
+      tot += amp;
+      amp *= 0.5;
+      fr *= 2;
+    }
+    return sum / tot;
+  }
+  function vertNormals(m) {
+    const vn = m.v.map(() => [0, 0, 0]);
+    m.f.forEach((f, i) => {
+      const n = faceNormal(m, i), k = f.length;
+      for (let j = 0; j < k; j++) {
+        const q2 = m.v[f[j]];
+        const a = norm3(sub3(m.v[f[(j + 1) % k]], q2)), b = norm3(sub3(m.v[f[(j + k - 1) % k]], q2));
+        const w = Math.acos(clamp(dot3(a, b), -1, 1));
+        for (let c = 0; c < 3; c++) vn[f[j]][c] += n[c] * w;
+      }
+    });
+    return vn.map(norm3);
+  }
+  function modDisplace(m, p) {
+    const vn = p.dir === 'normal' ? vertNormals(m) : null;
+    const ax = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[p.dir];
+    const st = +p.strength || 0, mid = +p.mid;
+    const off = p.off || [0, 0, 0];
+    const v = m.v.map((q2, i) => {
+      const t = texVal(p, q2[0] + (+off[0] || 0), q2[1] + (+off[1] || 0), q2[2] + (+off[2] || 0));
+      const d = (t - (Number.isFinite(mid) ? mid : 0.5)) * st;
+      const dir = vn ? vn[i] : ax;
+      return [q2[0] + dir[0] * d, q2[1] + dir[1] * d, q2[2] + dir[2] * d];
+    });
+    return keepAttr(mkEM(v, m.f.map((x) => x.slice()), m.sm.slice()), m);
+  }
+
+  // ---- エッジ分割: 角度の大きい辺・シャープの辺で、頂点を分けて硬い陰影にする ----
+  function modEdgeSplit(m, p) {
+    const t = topo(m);
+    const lim = Math.cos(deg2rad(clamp(+p.angle || 0, 0, 180)));
+    const split = new Set();
+    for (const e of t.edges.values()) {
+      if (e.fs.length !== 2) continue;
+      if (p.byAngle && dot3(faceNormal(m, e.fs[0]), faceNormal(m, e.fs[1])) <= lim) split.add(e.k);
+      else if (p.bySharp && m.sharp && m.sharp.has(e.k)) split.add(e.k);
+    }
+    if (!split.size) return m;
+    const nv = m.v.map((x) => x.slice());
+    const f = m.f.map((x) => x.slice());
+    for (let v = 0; v < m.v.length; v++) {
+      const fs = t.vf[v];
+      if (fs.length < 2) continue;
+      const par = new Map(fs.map((x) => [x, x]));
+      const fnd = (x) => {
+        while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); }
+        return x;
+      };
+      for (const e of t.ve[v]) if (e.fs.length === 2 && !split.has(e.k)) par.set(fnd(e.fs[0]), fnd(e.fs[1]));
+      const idx = new Map();
+      for (const fi of fs) {
+        const r = fnd(fi);
+        if (!idx.has(r)) idx.set(r, idx.size === 0 ? v : (nv.push(m.v[v].slice()), nv.length - 1));
+        f[fi][m.f[fi].indexOf(v)] = idx.get(r);
+      }
+    }
+    const r = mkEM(nv, f, m.sm.slice());
+    r.uv = m.uv;
+    return r;
+  }
+
+  // ---- シュリンクラップ: 他のオブジェクトの表面へ頂点を寄せる ----
+  function closestOnTri(P, a, b, c) {
+    const ab = sub3(b, a), ac = sub3(c, a), ap = sub3(P, a);
+    const d1 = dot3(ab, ap), d2 = dot3(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    const bp = sub3(P, b), d3 = dot3(ab, bp), d4 = dot3(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return b;
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) { const t = d1 / (d1 - d3); return [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t]; }
+    const cp = sub3(P, c), d5 = dot3(ab, cp), d6 = dot3(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return c;
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) { const t = d2 / (d2 - d6); return [a[0] + ac[0] * t, a[1] + ac[1] * t, a[2] + ac[2] * t]; }
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const t = (d4 - d3) / (d4 - d3 + d5 - d6); return [b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t, b[2] + (c[2] - b[2]) * t]; }
+    const den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
+    return [a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww];
+  }
+  function rayTri(o, d, a, b, c) {
+    const e1 = sub3(b, a), e2 = sub3(c, a), pv = cross3(d, e2), det = dot3(e1, pv);
+    if (Math.abs(det) < 1e-14) return null;
+    const inv = 1 / det, tv = sub3(o, a), u = dot3(tv, pv) * inv;
+    if (u < 0 || u > 1) return null;
+    const qv = cross3(tv, e1), v = dot3(d, qv) * inv;
+    if (v < 0 || u + v > 1) return null;
+    return dot3(e2, qv) * inv;
+  }
+  function modShrinkwrap(m, p, warn, ent) {
+    const B = opndMesh(ent, p.obj);
+    if (!B) {
+      warn.push('シュリンクラップ: 相手のオブジェクトを選んでください');
+      return m;
+    }
+    const tris = [];
+    B.f.forEach((f) => { for (const tr of triOf(B, f)) tris.push(tr.map((i) => B.v[i])); });
+    if (m.v.length * tris.length > 8e7) {
+      warn.push('シュリンクラップ: 計算が重すぎるため飛ばしました(頂点×三角形が多すぎます)');
+      return m;
+    }
+    const off = +p.offset || 0;
+    const vn = vertNormals(m);
+    const v = m.v.map((P, i) => {
+      let hit = null;
+      if (p.mode === 'project') {
+        let bt = Infinity;
+        for (const d of [vn[i], [-vn[i][0], -vn[i][1], -vn[i][2]]]) {
+          if (len3(d) < 1e-9) continue;
+          for (const [a, b, c] of tris) {
+            const t = rayTri(P, d, a, b, c);
+            if (t != null && t >= 0 && t < bt) { bt = t; hit = [P[0] + d[0] * t, P[1] + d[1] * t, P[2] + d[2] * t]; }
+          }
+          if (hit && p.proj !== 'both') break;
+        }
+      } else {
+        let bd = Infinity;
+        for (const [a, b, c] of tris) {
+          const C = closestOnTri(P, a, b, c);
+          const d = (C[0] - P[0]) ** 2 + (C[1] - P[1]) ** 2 + (C[2] - P[2]) ** 2;
+          if (d < bd) { bd = d; hit = C; }
+        }
+      }
+      if (!hit) return P.slice();
+      if (!off) return hit;
+      const dir = norm3(sub3(P, hit));
+      const use = len3(dir) > 1e-9 ? dir : vn[i];
+      return [hit[0] + use[0] * off, hit[1] + use[1] * off, hit[2] + use[2] * off];
+    });
+    return keepAttr(mkEM(v, m.f.map((x) => x.slice()), m.sm.slice()), m);
+  }
+
+  // ---- キャスト: 球・円柱・直方体の形へ寄せる ----
+  function modCast(m, p) {
+    const fac = +p.factor || 0;
+    let c = [0, 0, 0];
+    if (m.v.length) {
+      for (const q2 of m.v) for (let i = 0; i < 3; i++) c[i] += q2[i] / m.v.length;
+    }
+    const ax = p.axes || [true, true, true];
+    const v = m.v.map((q2) => {
+      const d = [ax[0] ? q2[0] - c[0] : 0, ax[1] ? q2[1] - c[1] : 0, ax[2] ? q2[2] - c[2] : 0];
+      let r = +p.radius;
+      let tg;
+      if (p.shape === 'cuboid') {
+        const mx = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]), 1e-12);
+        const R = r > 0 ? r : len3(d);
+        tg = d.map((x) => (x / mx) * R);
+        // 立方体: いちばん長い成分を半径にそろえる
+        const k = R / mx;
+        tg = d.map((x) => x * k);
+      } else {
+        const l = p.shape === 'cylinder' ? Math.hypot(d[0], d[2]) : len3(d);
+        const R = r > 0 ? r : l;
+        const k = l > 1e-12 ? R / l : 1;
+        tg = p.shape === 'cylinder' ? [d[0] * k, d[1], d[2] * k] : d.map((x) => x * k);
+      }
+      return [0, 1, 2].map((i) => (ax[i] ? q2[i] + (c[i] + tg[i] - q2[i]) * fac : q2[i]));
+    });
+    return keepAttr(mkEM(v, m.f.map((x) => x.slice()), m.sm.slice()), m);
+  }
+
+  // ---- ワイヤーフレーム: 辺ごとに四角い角柱をつくる(辺の太さ) ----
+  function modWireframe(m, p, warn) {
+    const t = topo(m);
+    if (t.edges.size * 6 > MOD_FACE_LIMIT) {
+      warn.push('ワイヤーフレーム: 辺が多すぎるため飛ばしました');
+      return m;
+    }
+    const h = Math.max(1e-5, +p.thick || 0.05) / 2;
+    const v = [], f = [], sm = [];
+    for (const e of t.edges.values()) {
+      const A = m.v[e.a], B = m.v[e.b];
+      const d = norm3(sub3(B, A));
+      if (len3(d) < 1e-9) continue;
+      const u = norm3(Math.abs(d[1]) < 0.9 ? cross3(d, [0, 1, 0]) : cross3(d, [1, 0, 0]));
+      const w = cross3(d, u); // u × w = d になる向き
+      const wv = [u[0] * 1, u[1], u[2]];
+      const w2 = norm3(cross3(d, wv));
+      const uu = norm3(cross3(w2, d));
+      // 輪(反時計回り): +u+w, -u+w, -u-w, +u-w
+      const sg = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+      const ring = (P) => sg.map(([a, b]) => [P[0] + (uu[0] * a + w2[0] * b) * h, P[1] + (uu[1] * a + w2[1] * b) * h, P[2] + (uu[2] * a + w2[2] * b) * h]);
+      const base = v.length;
+      for (const q2 of ring(A)) v.push(q2);
+      for (const q2 of ring(B)) v.push(q2);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        f.push([base + i, base + j, base + 4 + j, base + 4 + i]);
+        sm.push(0);
+      }
+      f.push([base + 4, base + 5, base + 6, base + 7]);
+      sm.push(0);
+      f.push([base + 3, base + 2, base + 1, base]);
+      sm.push(0);
+    }
+    if (!f.length) return m;
+    const r = mkEM(v, f, sm);
+    return r;
+  }
+
   // モディファイアの種類。fields は、プロパティの設定欄を自動で作るための定義
   //   t: bool | num | int | enum | vec3 | axes   show(p): 条件つきで表示
   const AX_OPTS = [['x', 'X'], ['y', 'Y'], ['z', 'Z']];
@@ -4529,8 +5404,12 @@
     },
     subsurf: {
       label: 'サブディビジョン',
-      def: () => ({ levels: 1 }),
-      fields: [{ k: 'levels', t: 'int', label: 'レベル', min: 0, max: 4 }],
+      def: () => ({ levels: 1, simple: false }),
+      fields: [
+        { k: 'levels', t: 'int', label: 'レベル', min: 0, max: 4 },
+        { k: 'simple', t: 'bool', label: 'シンプル(分割だけ・形を丸めない)' },
+      ],
+      hint: '編集モードで辺に付けたクリース(Shift+E)が反映されます。',
       run: modSubsurf,
     },
     solidify: {
@@ -4572,6 +5451,116 @@
       run: (m, p) => weldEM(m, Math.max(0, +p.dist || 0)),
     },
   };
+  // ミラーの基準オブジェクト: そのオブジェクトの原点を通る面で反転する
+  function modMirrorObj(m, p, warn, ent) {
+    const o = p.obj !== '' && p.obj != null ? entry(+p.obj) : null;
+    if (!o || !ent || o === ent) return modMirror(m, p);
+    const T = global.THREE;
+    ent.mesh.updateMatrixWorld(true);
+    o.mesh.updateMatrixWorld(true);
+    const M = new T.Matrix4().copy(o.mesh.matrixWorld).invert().multiply(ent.mesh.matrixWorld);
+    const Mi = M.clone().invert();
+    const tf = (vs, mat) => {
+      const e = mat.elements;
+      return vs.map((q2) => [e[0] * q2[0] + e[4] * q2[1] + e[8] * q2[2] + e[12], e[1] * q2[0] + e[5] * q2[1] + e[9] * q2[2] + e[13], e[2] * q2[0] + e[6] * q2[1] + e[10] * q2[2] + e[14]]);
+    };
+    const a = mkEM(tf(m.v, M), m.f.map((x) => x.slice()), m.sm.slice());
+    a.uv = m.uv;
+    const r = modMirror(a, p);
+    r.v = tf(r.v, Mi);
+    return r;
+  }
+  MODS.mirror.def = () => ({ axes: [true, false, false], merge: true, dist: 0.001, obj: '' });
+  MODS.mirror.fields.push({ k: 'obj', t: 'obj', label: '基準オブジェクト(なければ原点)' });
+  MODS.mirror.run = modMirrorObj;
+  const ANG_FIELD = { k: 'angle', t: 'num', label: '角度(度)', min: 0, max: 180, step: 1 };
+  Object.assign(MODS, {
+    bevel: {
+      label: 'ベベル',
+      def: () => ({ w: 0.1, n: 2, limit: 'angle', angle: 30 }),
+      fields: [
+        { k: 'w', t: 'num', label: '幅(m)', min: 0.0001, step: 0.01 },
+        { k: 'n', t: 'int', label: '分割数(丸め)', min: 1, max: 8 },
+        { k: 'limit', t: 'enum', label: '対象の辺', opts: [['angle', '角度で'], ['sharp', 'シャープの辺'], ['weight', 'ベベルの重みがある辺'], ['all', 'すべての辺']] },
+        Object.assign({ show: (p) => p.limit === 'angle' }, ANG_FIELD),
+      ],
+      hint: '両側に面がある辺だけが対象です。幅が辺の長さの半分に近づくと自動で縮みます。',
+      run: modBevel,
+    },
+    boolean: {
+      label: 'ブーリアン',
+      def: () => ({ op: 'diff', obj: '' }),
+      fields: [
+        { k: 'op', t: 'enum', label: '演算', opts: [['diff', '差分(引く)'], ['union', '和(合体)'], ['inter', '交差(重なり)']] },
+        { k: 'obj', t: 'obj', label: '相手のオブジェクト' },
+      ],
+      hint: '閉じた形どうしで使います。相手を動かすと、決定(マウスを離す)のあとで結果が更新されます。結果は三角形になります。',
+      run: modBoolean,
+    },
+    decimate: {
+      label: 'デシメート',
+      def: () => ({ ratio: 0.5 }),
+      fields: [{ k: 'ratio', t: 'num', label: '残す割合', min: 0.01, max: 1, step: 0.05 }],
+      hint: '面を三角形にして、形の変化が小さい辺からつぶして減らします。開いた縁はなるべく保ちます。',
+      run: modDecimate,
+    },
+    displace: {
+      label: 'ディスプレイス',
+      def: () => ({ tex: 'fbm', dir: 'normal', strength: 0.3, mid: 0.5, scale: 1, oct: 3, seed: 0, off: [0, 0, 0] }),
+      fields: [
+        { k: 'tex', t: 'enum', label: 'パターン', opts: [['fbm', 'ノイズ(なめらか)'], ['ridged', 'ノイズ(尾根)'], ['cell', 'セル(ボロノイ)'], ['wave', '波']] },
+        { k: 'dir', t: 'enum', label: '方向', opts: [['normal', '法線'], ['x', 'X'], ['y', 'Y'], ['z', 'Z']] },
+        { k: 'strength', t: 'num', label: '強さ', step: 0.05 },
+        { k: 'mid', t: 'num', label: '基準(中間値)', min: 0, max: 1, step: 0.05 },
+        { k: 'scale', t: 'num', label: 'パターンの大きさ', min: 0.01, step: 0.1 },
+        { k: 'oct', t: 'int', label: '細かさ(重ね数)', min: 1, max: 8, show: (p) => p.tex === 'fbm' || p.tex === 'ridged' },
+        { k: 'seed', t: 'int', label: 'シード' },
+        { k: 'off', t: 'vec3', label: '位置のずらし', step: 0.1 },
+      ],
+      hint: '頂点を動かすだけなので、頂点が少ないメッシュは細かく変形しません(先にサブディビジョンなどで細かくします)。',
+      run: modDisplace,
+    },
+    edgesplit: {
+      label: 'エッジ分割',
+      def: () => ({ byAngle: true, angle: 30, bySharp: true }),
+      fields: [
+        { k: 'byAngle', t: 'bool', label: '角度で分ける' },
+        Object.assign({ show: (p) => p.byAngle }, ANG_FIELD),
+        { k: 'bySharp', t: 'bool', label: 'シャープの辺で分ける' },
+      ],
+      run: modEdgeSplit,
+    },
+    shrinkwrap: {
+      label: 'シュリンクラップ',
+      def: () => ({ mode: 'nearest', obj: '', offset: 0, proj: 'one' }),
+      fields: [
+        { k: 'mode', t: 'enum', label: '方式', opts: [['nearest', '最も近い表面'], ['project', '法線方向に投影']] },
+        { k: 'obj', t: 'obj', label: '相手のオブジェクト' },
+        { k: 'offset', t: 'num', label: 'オフセット(m)', step: 0.01 },
+        { k: 'proj', t: 'enum', label: '投影の向き', opts: [['one', '法線の向き(なければ逆)'], ['both', '両方向の近い方']], show: (p) => p.mode === 'project' },
+      ],
+      run: modShrinkwrap,
+    },
+    cast: {
+      label: 'キャスト',
+      def: () => ({ shape: 'sphere', factor: 1, radius: 0, axes: [true, true, true] }),
+      fields: [
+        { k: 'shape', t: 'enum', label: '形', opts: [['sphere', '球'], ['cylinder', '円柱(Y軸)'], ['cuboid', '直方体']] },
+        { k: 'factor', t: 'num', label: '係数', min: -2, max: 2, step: 0.1 },
+        { k: 'radius', t: 'num', label: '半径(0=自動)', min: 0, step: 0.1 },
+        { k: 'axes', t: 'axes', label: '軸' },
+      ],
+      run: modCast,
+    },
+    wireframe: {
+      label: 'ワイヤーフレーム',
+      def: () => ({ thick: 0.05 }),
+      fields: [{ k: 'thick', t: 'num', label: '太さ(m)', min: 0.0001, step: 0.01 }],
+      hint: '辺ごとに四角い角柱を置きます(つなぎ目は重なります)。',
+      run: modWireframe,
+    },
+  });
+
 
   // 積み重ねを上から順に評価する。オフのものは飛ばす。途中で失敗しても、そのモディファイアだけ飛ばして続ける
   function evalList(m0, list, warn, ent) {
@@ -5043,6 +6032,9 @@
   const SELC = [1, 0.65, 0.19];
   const UNSC = [0.2, 0.2, 0.2];
   const SEAMC = [0.9, 0.12, 0.12]; // シーム(UVを切る辺)は赤
+  const SHARPC = [0.1, 0.85, 0.95]; // シャープの辺は水色
+  const CREASEC = [0.95, 0.25, 0.85]; // クリースの辺はピンク
+  const BWC = [0.35, 0.5, 1]; // ベベルの重みの辺は青
   const DEPTH_RANGE = 1000;
 
   function applyEditMat(e) {
@@ -5088,7 +6080,7 @@
     for (const ed of vis) {
       lp.set(m.v[ed.a], i * 6);
       lp.set(m.v[ed.b], i * 6 + 3);
-      const c = es.e.has(ed.k) ? SELC : m.seam && m.seam.has(ed.k) ? SEAMC : UNSC;
+      const c = es.e.has(ed.k) ? SELC : m.seam && m.seam.has(ed.k) ? SEAMC : m.sharp && m.sharp.has(ed.k) ? SHARPC : m.crease && m.crease.has(ed.k) ? CREASEC : m.bw && m.bw.has(ed.k) ? BWC : UNSC;
       lc.set(c, i * 6);
       lc.set(c, i * 6 + 3);
       i++;
@@ -5242,6 +6234,59 @@
       if (!r) return setStatusTemp('面を選んでください(選んだ面のまわりの辺を選びます)');
       S.smode = 'e';
       setES(E, r);
+    } else if (kind === 'open' || kind === 'nonmanifold' || kind === 'sharp' || kind === 'crease' || kind === 'bw' || kind === 'seam') {
+      // 辺の性質で選ぶ: 開いた縁(面が1枚だけの辺)・非多様体(面が2枚でない辺)・シャープ・クリース・ベベルの重み・シーム
+      const t = topo(m);
+      const keys = [];
+      for (const e of t.edges.values()) {
+        const ok =
+          kind === 'open' ? e.fs.length === 1
+          : kind === 'nonmanifold' ? e.fs.length !== 2
+          : kind === 'sharp' ? !!(m.sharp && m.sharp.has(e.k))
+          : kind === 'crease' ? !!(m.crease && m.crease.get(e.k) > 0)
+          : kind === 'bw' ? !!(m.bw && m.bw.get(e.k) > 0)
+          : !!(m.seam && m.seam.has(e.k));
+        if (ok) keys.push(e.k);
+      }
+      if (!keys.length) return setStatusTemp('該当する辺はありません');
+      S.smode = 'e';
+      setES(E, selFromEdges(keys));
+    } else if (kind === 'path') {
+      // 選んだ2頂点(頂点選択)の間の最短経路(辺の長さの合計が最小)を選ぶ
+      const vs = [...es.v];
+      if (vs.length !== 2) return setStatusTemp('頂点を2つだけ選んでください(その間の最短経路を選びます)');
+      const t = topo(m);
+      const dist = new Map([[vs[0], 0]]);
+      const prev = new Map();
+      const open = [vs[0]];
+      const done = new Set();
+      while (open.length) {
+        let bi = 0;
+        for (let i = 1; i < open.length; i++) if (dist.get(open[i]) < dist.get(open[bi])) bi = i;
+        const u = open.splice(bi, 1)[0];
+        if (done.has(u)) continue;
+        done.add(u);
+        if (u === vs[1]) break;
+        for (const e of t.ve[u]) {
+          const w = e.a === u ? e.b : e.a;
+          const d = dist.get(u) + len3(sub3(m.v[u], m.v[w]));
+          if (!dist.has(w) || d < dist.get(w) - 1e-12) {
+            dist.set(w, d);
+            prev.set(w, u);
+            open.push(w);
+          }
+        }
+      }
+      if (!prev.has(vs[1])) return setStatusTemp('2つの頂点はつながっていません');
+      const keys = [];
+      for (let v = vs[1]; v !== vs[0]; v = prev.get(v)) keys.push(ek(v, prev.get(v)));
+      S.smode = 'v';
+      const r = emptyES();
+      for (const k of keys) {
+        r.v.add(ekA(k));
+        r.v.add(ekB(k));
+      }
+      setES(E, r);
     } else if (kind.startsWith('sim-')) {
       const r = selSimilar(m, es, kind.slice(4));
       if (r.err) return setStatusTemp(r.err);
@@ -5356,6 +6401,28 @@
       ],
       run: (m, es, p) => opSymmetrize(m, es, p),
     },
+    sharp: {
+      label: 'シャープの辺',
+      params: [{ k: 'clear', label: '解除', check: 1, v: 0 }],
+      run: (m, es, p) => opEdgeAttr(m, es, 'sharp', p),
+    },
+    crease: {
+      label: 'クリース',
+      params: [
+        { k: 'w', label: '値(0〜1)', v: 1, step: 0.05, min: 0, max: 1 },
+        { k: 'clear', label: '解除', check: 1, v: 0 },
+      ],
+      run: (m, es, p) => opEdgeAttr(m, es, 'crease', p),
+    },
+    bweight: {
+      label: 'ベベルの重み',
+      params: [
+        { k: 'w', label: '値(0〜1)', v: 1, step: 0.05, min: 0, max: 1 },
+        { k: 'clear', label: '解除', check: 1, v: 0 },
+      ],
+      run: (m, es, p) => opEdgeAttr(m, es, 'bw', p),
+    },
+    fillholes: { label: '穴をふさぐ', params: [{ k: 'sides', label: '辺の数の上限(0=無制限)', v: 0, step: 1, min: 0 }], run: (m, es, p) => opFillHoles(m, es, p) },
     slide: { label: 'エッジスライド', params: [{ k: 't', label: 'すべらせる量(−1〜1)', v: 0.5, step: 0.05, min: -1, max: 1 }], run: (m, es, p) => opEdgeSlide(m, es, p) },
     vslide: {
       label: '頂点スライド',
@@ -5464,6 +6531,13 @@
     slide: () => doOp('slide'),
     vslide: () => doOp('vslide'),
     bevel: () => doOp('bevel'),
+    fillholes: () => doOp('fillholes'),
+    sharp: () => doOp('sharp'),
+    unsharp: () => doOp('sharp', { clear: 1 }),
+    crease: () => doOp('crease'),
+    uncrease: () => doOp('crease', { clear: 1 }),
+    bweight: () => doOp('bweight'),
+    unbweight: () => doOp('bweight', { clear: 1 }),
     bridge: () => doOp('bridge'),
     connect: () => doOp('connect'),
     subedges: () => doOp('subedges'),
@@ -6035,11 +7109,13 @@
       if (c === 'KeyH') return EDIT_ACTIONS.reveal(), true;
       if (c === 'KeyM') return openItemsAtPointer(mergeItems()), true;
       if (c === 'KeyO') return setPropConn(!S.prop.conn), true;
+      if (c === 'KeyF') return EDIT_ACTIONS.fillholes(), true;
       if (c === 'KeyJ') return EDIT_ACTIONS.quads(), true;
       if (c === 'KeyS') return EDIT_ACTIONS.shrink(), true;
       if (c === 'KeyE') return openItemsAtPointer([{ label: '押し出し(領域)', key: 'E', act: () => EDIT_ACTIONS.extrude(false) }, { label: '面を個別に押し出し', act: EDIT_ACTIONS.extrudeIndiv }]), true;
       return false;
     }
+    if (sh && c === 'KeyE') return EDIT_ACTIONS.crease(), true;
     if (sh && c === 'KeyG') return openItemsAtPointer(selectToolItems()), true;
     if (sh && c === 'KeyV') return EDIT_ACTIONS.vslide(), true;
     if (c === 'KeyJ') return EDIT_ACTIONS.connect(), true;
@@ -6109,6 +7185,17 @@
       { label: 'なめらかにする', act: A.smooth },
     ];
   };
+  const edgeAttrItems = () => {
+    const A = EDIT_ACTIONS;
+    return [
+      { label: 'シャープをマーク', act: A.sharp },
+      { label: 'シャープを解除', act: A.unsharp },
+      { label: 'クリース(サブディビジョンの鋭さ)', key: 'Shift+E', act: A.crease },
+      { label: 'クリースを解除', act: A.uncrease },
+      { label: 'ベベルの重みをマーク', act: A.bweight },
+      { label: 'ベベルの重みを解除', act: A.unbweight },
+    ];
+  };
   const toolItemsEdge = () => {
     const A = EDIT_ACTIONS;
     return [
@@ -6119,6 +7206,8 @@
       { label: 'リップ(辺を裂く)', key: 'V', act: A.rip },
       { label: 'グリッドフィル(閉じた辺ループ)', act: A.gridfill },
       { label: '回転押し出し(スピン)', act: A.spin },
+      { sep: 1 },
+      ...edgeAttrItems(),
     ];
   };
   const toolItemsFace = () => {
@@ -6129,6 +7218,7 @@
       { label: 'ポーク(中心から三角形に)', act: A.poke },
       { label: '三角形を四角形に', key: 'Alt+J', act: A.quads },
       { label: '分割(面を切り離す)', key: 'Y', act: A.split },
+      { label: '穴をふさぐ(開いた縁を面で)', key: 'Alt+F', act: A.fillholes },
     ];
   };
   const mirrorItems = () => ['x', 'y', 'z'].map((a) => ({ label: a.toUpperCase() + ' 軸', check: S.mirror[a], act: () => setMirror(a) }));
@@ -6149,6 +7239,14 @@
     { label: 'ランダム選択', act: () => editSelOp('random') },
     { label: 'チェッカー選択解除', act: () => editSelOp('checker') },
     { label: '選択範囲の境界(辺)', act: () => editSelOp('boundary') },
+    { label: '2頂点の最短経路', act: () => editSelOp('path') },
+    { sep: 1 },
+    { label: '開いた縁(穴・端の辺)', act: () => editSelOp('open') },
+    { label: '非多様体の辺(面が2枚でない辺)', act: () => editSelOp('nonmanifold') },
+    { label: 'シャープの辺', act: () => editSelOp('sharp') },
+    { label: 'クリースの辺', act: () => editSelOp('crease') },
+    { label: 'ベベルの重みの辺', act: () => editSelOp('bw') },
+    { label: 'シームの辺', act: () => editSelOp('seam') },
     { sep: 1 },
     { label: '似た面: 向き', key: 'Shift+G', act: () => editSelOp('sim-normal') },
     { label: '似た面: 面積', act: () => editSelOp('sim-area') },
@@ -8242,11 +9340,41 @@
   }
 
   // 必要なときだけ描き直す(動きがないのに毎フレーム描かない)
+  // 他のオブジェクトを参照するモディファイア(ブーリアン・シュリンクラップ・ミラーの基準など)は、
+  // 相手や自分が動いたら結果を作り直す(変形の最中は重いので、決定したあとに更新する)
+  function depSig(e) {
+    let sig = '';
+    for (const md of e.mods || []) {
+      const M = MODS[md.type];
+      if (!md.on || !M) continue;
+      for (const f of M.fields) {
+        if (f.t !== 'obj' || md.p[f.k] === '' || md.p[f.k] == null) continue;
+        const o = entry(+md.p[f.k]);
+        if (!o) continue;
+        e.mesh.updateMatrixWorld();
+        o.mesh.updateMatrixWorld();
+        sig += o.id + ':' + o.em.uid + ':' + (o.dm ? o.dm.uid : 0) + ':' + o.mesh.matrixWorld.elements.join(',') + '|' + e.mesh.matrixWorld.elements.join(',') + ';';
+      }
+    }
+    return sig;
+  }
+  function refreshDeps() {
+    if (SES) return;
+    for (const e of O.list) {
+      if (!e.mods || !e.mods.length || (EDIT && EDIT.id === e.id) || (SCULPT && SCULPT.id === e.id)) continue;
+      const sig = depSig(e);
+      if (sig !== (e._dep || '')) {
+        rebuildGeo(e);
+        invalidate();
+      }
+    }
+  }
   function invalidate() {
     if (V.raf || !V.r || !S.open) return;
     V.raf = requestAnimationFrame(() => {
       V.raf = 0;
       if (!S.open || !V.r) return;
+      refreshDeps();
       xFrame();
       xRender();
       xAfterRender();
@@ -8484,6 +9612,7 @@
     SES.fq = sesFrameQuat();
     sesInit();
     sesApply();
+    lockMouse();
     return true;
   }
   // 選んだものの中で、親も選ばれているものは動かさない(親について動く)
@@ -8719,6 +9848,7 @@
       } else sesRestore();
     }
     SES = null;
+    unlockMouse();
     setInfo('');
     if (ok) {
       commit(s.label || { move: '移動', rotate: '回転', scale: '拡大縮小' }[s.kind]);
@@ -8732,6 +9862,85 @@
     clearTimeout(tempTimer);
     V.info.hidden = !t;
     V.info.textContent = t || '';
+  }
+  // ---- 変形中のマウス無限移動(ポインターロック) ----
+  // ロック中はブラウザが「動いた量」だけを渡してくるので、画面の端で止まらずに動かし続けられる。
+  // 変形の計算はマウス位置の差分で動いているので、そのまま動きの量を足していくだけで済む(Blender と同じ結果になる)。
+  // Esc でブラウザがロックを解くと、変形も取り消す(Blender の Esc と同じ)
+  function lockMouse() {
+    const c = V.canvas;
+    if (!S.infMouse || !c || !c.requestPointerLock || V.hp === 'touch' || V.hp === 'pen' || document.pointerLockElement === c) return;
+    V.lockFrom = { x: V.mx, y: V.my };
+    try {
+      const r = c.requestPointerLock();
+      if (r && r.catch) r.catch(() => {});
+    } catch (_) {
+      /* ロックできないブラウザでは、ふつうの動きのまま */
+    }
+  }
+  function unlockMouse() {
+    if (document.pointerLockElement === V.canvas) {
+      V.lockOwn = true;
+      try {
+        document.exitPointerLock();
+      } catch (_) {
+        /* 解除できなくても続行 */
+      }
+    }
+    if (V.lockFrom) {
+      V.mx = V.lockFrom.x;
+      V.my = V.lockFrom.y;
+      V.lockFrom = null;
+    }
+  }
+  const wrapN = (v, n) => (n > 0 ? ((v % n) + n) % n : v);
+  function onLockChange() {
+    const on = document.pointerLockElement === V.canvas;
+    if (on && SES) {
+      SES.locked = true;
+      SES.lockSkip = true;
+      V.vx = SES.lx;
+      V.vy = SES.ly;
+    } else if (!on) {
+      const own = V.lockOwn;
+      V.lockOwn = false;
+      if (SES && SES.locked && !own) endSession(false); // Esc でロックが外れた = 取り消し
+      if (SES) SES.locked = false;
+    }
+    invalidate();
+  }
+  // ロック中のカーソルの代わり(画面の端で反対側に回って見える)と、回転・拡大縮小の基準線
+  function drawLockCursor(c) {
+    if (!SES || !SES.locked) return;
+    const x = wrapN(V.vx, V.w), y = wrapN(V.vy, V.h);
+    V.mx = x;
+    V.my = y;
+    if (SES.kind === 'rotate' || SES.kind === 'scale') {
+      const p = toScreen(SES.pivot);
+      if (!p.behind) {
+        c.strokeStyle = 'rgba(255,255,255,0.7)';
+        c.lineWidth = 1;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.moveTo(p.x, p.y);
+        c.lineTo(x, y);
+        c.stroke();
+        c.setLineDash([]);
+      }
+    }
+    c.strokeStyle = '#fff';
+    c.fillStyle = '#000';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(x - 9, y);
+    c.lineTo(x + 9, y);
+    c.moveTo(x, y - 9);
+    c.lineTo(x, y + 9);
+    c.stroke();
+    c.beginPath();
+    c.arc(x, y, 2.5, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
   }
   // キーボードでの変形(G/R/S)。マウスが画面内にあればその位置から、なければ中央から始める
   function startKeyTransform(kind) {
@@ -9044,6 +10253,7 @@
     if (V.ring && EDIT) drawRing(c);
     if (SCULPT && V.inside && (V.hp !== 'touch' || SC.finger || STK)) drawBrushRing(c);
     if (SES && SES.src === 'key') drawConstraint(c);
+    drawLockCursor(c);
     xOverlays(c);
     const m = gizmoModel();
     if (m) drawGizmo(c, m);
@@ -9139,6 +10349,7 @@
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp);
     cv.addEventListener('pointercancel', onUp);
+    document.addEventListener('pointerlockchange', onLockChange);
     cv.addEventListener('pointerleave', () => {
       V.inside = false;
       if (SCULPT && !STK) redrawOverlay();
@@ -9305,6 +10516,19 @@
 
   function onMove(e) {
     if (!ready()) return;
+    if (SES && SES.locked && document.pointerLockElement === V.canvas) {
+      // ポインターロック中: 動いた量を足して、画面の外にも動かし続けられるようにする
+      if (SES.lockSkip) {
+        SES.lockSkip = false; // ロックした直後の1回目は、ブラウザによって大きく飛ぶことがあるので捨てる
+        return;
+      }
+      V.vx += clamp(e.movementX || 0, -1500, 1500);
+      V.vy += clamp(e.movementY || 0, -1500, 1500);
+      V.hp = e.pointerType;
+      sesMove(V.vx, V.vy, e);
+      invalidate();
+      return;
+    }
     const p = pxy(e);
     V.mx = p.x;
     V.my = p.y;
@@ -9662,6 +10886,8 @@
       { label: '辺ループ(選んだ辺から)', act: () => editSelOp('loop') },
       { label: '辺リング(選んだ辺から)', act: () => editSelOp('ring') },
       { sep: 1 },
+      ...edgeAttrItems(),
+      { sep: 1 },
       { label: '面を作成', key: 'F', act: A.fill },
       { label: '辺を溶解', act: A.disE },
       { label: '辺を削除', act: A.delE },
@@ -9685,6 +10911,7 @@
       { label: 'ポーク', act: A.poke },
       { label: '三角形を四角形に', key: 'Alt+J', act: A.quads },
       { label: '分割(切り離し)', key: 'Y', act: A.split },
+      { label: '穴をふさぐ', key: 'Alt+F', act: A.fillholes },
       { label: '選択した面を分離', key: 'P', act: A.separate },
       { label: '面を溶解', act: A.disF },
       { label: '面を削除', act: A.delF },
@@ -10761,6 +11988,7 @@
         { label: 'ワイヤーフレーム', check: S.wire, act: () => setWire(!S.wire), disabled: !rdy },
         { label: 'グリッド', check: S.grid, act: () => setGrid(!S.grid), disabled: !rdy },
         { label: 'スナップ', check: S.snap, act: () => setSnap(!S.snap) },
+        { label: '変形中にマウスを無限に動かす(Blender風)', check: S.infMouse, act: () => ((S.infMouse = !S.infMouse), updateUI()) },
         { sep: 1 },
         { label: '座標系: グローバル', check: S.frame === 'global', act: () => setFrame('global') },
         { label: '座標系: ローカル', check: S.frame === 'local', act: () => setFrame('local') },
@@ -10992,6 +12220,10 @@
     }
     if (f.t === 'enum')
       return `<div class="te-f1"><span>${lab}</span><select data-mp="${k}" aria-label="${lab}">${f.opts.map(([v, l]) => `<option value="${v}"${p[k] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+    if (f.t === 'obj') {
+      const opts = O.list.filter((o) => o.id !== P.id && (!o.type || o.type === 'mesh'));
+      return `<div class="te-f1"><span>${lab}</span><select data-mp="${k}" aria-label="${lab}"><option value=""${p[k] === '' || p[k] == null ? ' selected' : ''}>(未選択)</option>${opts.map((o) => `<option value="${o.id}"${String(p[k]) === String(o.id) ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>`;
+    }
     if (f.t === 'vec3')
       return `<div class="te-fr"><span>${lab}</span>${[0, 1, 2].map((i) => `<input type="number" data-mp="${k}.${i}" data-ap="obj:${P.id}/mod.${md.id}.${k}.${i}" step="${f.step || 'any'}" value="${fmt(p[k][i])}" aria-label="${lab} ${'XYZ'[i]}">`).join('')}</div>`;
     if (f.t === 'axes')
@@ -11019,7 +12251,8 @@
     const box = q('.te-mods');
     if (!box) return;
     const warn = (a.modWarn || []).join('\n');
-    const sig = (EDIT ? 'E' : SCULPT ? 'S' : 'O') + a.id + '|' + JSON.stringify(a.mods);
+    const needObj = a.mods.some((x) => MODS[x.type] && MODS[x.type].fields.some((f) => f.t === 'obj'));
+    const sig = (EDIT ? 'E' : SCULPT ? 'S' : 'O') + a.id + '|' + JSON.stringify(a.mods) + (needObj ? '|' + O.list.map((o) => o.id + ':' + o.name).join(',') : '');
     const w = box.querySelector('[data-mw]');
     if (w && modKeepDom) {
       box.dataset.sig = sig;
@@ -11173,7 +12406,7 @@
     renderRP();
     renderSP();
     updateHud();
-    for (const b of root.querySelectorAll('[data-ws]')) b.setAttribute('aria-selected', String(b.dataset.ws === UVE.ws));
+    for (const b of root.querySelectorAll('.te-ws[data-ws]')) b.setAttribute('aria-selected', String(b.dataset.ws === UVE.ws));
     syncUV();
     uvInvalidate();
     xSyncUI();
@@ -11193,7 +12426,8 @@
       true,
     );
     q('.te-menubar').addEventListener('click', (e) => {
-      const w = e.target.closest('[data-ws]');
+      // 作業画面のタブだけを対象にする(root 自身にも data-ws が付くので、'[data-ws]' だけだとメニューのクリックまで奪ってしまう)
+      const w = e.target.closest('.te-ws[data-ws]');
       if (w) return setWorkspace(w.dataset.ws);
       const b = e.target.closest('[data-menu]');
       if (!b) return;
@@ -12298,7 +13532,8 @@
         id: e.id, name: e.name, type: e.type || 'mesh', kind: e.kind, parent: e.parent, parentInv: e.parentInv ? e.parentInv.slice() : null,
         t: e.mesh.position.toArray(), q: e.mesh.quaternion.toArray(), s: e.mesh.scale.toArray(), visible: e.mesh.visible,
         slots: e.slots.slice(), mods: e.mods.map((m) => ({ id: m.id, type: m.type, on: m.on, p: xclone(m.p) })),
-        mesh: e.em.v.length ? { v: e.em.v.map((p) => p.slice()), f: e.em.f.map((f) => f.slice()), sm: e.em.sm.slice(), uv: e.em.uv ? uvDeep(e.em.uv) : null, seam: e.em.seam ? [...e.em.seam] : [] } : null,
+        mesh: e.em.v.length ? { v: e.em.v.map((p) => p.slice()), f: e.em.f.map((f) => f.slice()), sm: e.em.sm.slice(), uv: e.em.uv ? uvDeep(e.em.uv) : null, seam: e.em.seam ? [...e.em.seam] : [],
+          sharp: e.em.sharp ? [...e.em.sharp] : [], crease: e.em.crease ? [...e.em.crease] : [], bw: e.em.bw ? [...e.em.bw] : [] } : null,
         x: xclone(e.x),
       })),
       materials: JSON.parse(matsJSON()),
@@ -12376,6 +13611,9 @@
         em = mkEM(d.mesh.v.map((p) => p.slice()), d.mesh.f.map((f) => f.slice()), d.mesh.sm ? d.mesh.sm.slice() : null);
         em.uv = d.mesh.uv ? uvDeep(d.mesh.uv) : null;
         em.seam = d.mesh.seam && d.mesh.seam.length ? new Set(d.mesh.seam) : null;
+        em.sharp = d.mesh.sharp && d.mesh.sharp.length ? new Set(d.mesh.sharp) : null;
+        em.crease = d.mesh.crease && d.mesh.crease.length ? new Map(d.mesh.crease) : null;
+        em.bw = d.mesh.bw && d.mesh.bw.length ? new Map(d.mesh.bw) : null;
       }
       const kind = KINDS[d.kind] ? d.kind : 'mesh';
       const e = createEntry(kind, {
@@ -12389,6 +13627,14 @@
       e.mesh.visible = d.visible !== false;
       omap.set(d.id, e);
       made.push([d, e]);
+    }
+    // 他のオブジェクトを指すモディファイアの参照(アーマチュアなど)を、新しいIDに付け替える
+    for (const [, e] of made) {
+      for (const md of e.mods) {
+        const M = MODS[md.type];
+        const keys = md.type === 'armature' ? ['arm'] : M ? M.fields.filter((f) => f.t === 'obj').map((f) => f.k) : [];
+        for (const k of keys) if (md.p[k] !== '' && md.p[k] != null && omap.has(+md.p[k])) md.p[k] = md.type === 'armature' ? omap.get(+md.p[k]).id : String(omap.get(+md.p[k]).id);
+      }
     }
     for (const [d, e] of made) {
       if (d.parent != null && omap.has(d.parent)) attachLink(e, omap.get(d.parent), d.parentInv);
@@ -12830,6 +14076,7 @@
       scene: () => V.scene,
       camera: () => V.cam,
       size: () => ({ w: V.w, h: V.h, dpr: V.dpr }),
+      infMouse: () => !!S.infMouse, // 変形中にマウスを無限に動かす設定(ポインターロック)
       view: () => ({ t: VW.t.slice(), dist: VW.dist, yaw: VW.yaw, pitch: VW.pitch, ortho: VW.ortho }),
     },
     // G0-7
@@ -13018,7 +14265,16 @@
     // 元のメッシュ(モディファイアを通す前)の頂点と面のコピー。将来ほかのエディターと連携するときの読み取り用(書き換えは反映されません)
     meshData: (objId) => {
       const e = entry(objId);
-      return e ? { vertices: e.em.v.map((p) => p.slice()), faces: e.em.f.map((f) => f.slice()), smooth: e.em.sm.slice() } : null;
+      return e ? { vertices: e.em.v.map((p) => p.slice()), faces: e.em.f.map((f) => f.slice()), smooth: e.em.sm.slice(), sharp: e.em.sharp ? [...e.em.sharp] : [], crease: e.em.crease ? [...e.em.crease] : [], bevelWeight: e.em.bw ? [...e.em.bw] : [] } : null;
+    },
+    // 編集モードの選択操作を名前で実行(例: 'path'・'open'・'nonmanifold'・'sharp'・'crease'・'loop'・'linked')。画面のメニューと同じ
+    selectOp: (name) => { if (!editEntry()) return false; editSelOp(name); return true; },
+    // 編集中の選択(頂点・辺・面の番号)
+    editSelection: () => { const E = editEntry(); return E ? { vertices: [...E.es.v], edges: [...E.es.e].map((k) => [ekA(k), ekB(k)]), faces: [...E.es.f], mode: S.smode } : null; },
+    // モディファイアを通した表示中のメッシュの頂点と面のコピー(読み取り用)
+    evalMesh: (objId) => {
+      const e = entry(objId);
+      return e ? { vertices: e.dm.v.map((p) => p.slice()), faces: e.dm.f.map((f) => f.slice()), smooth: e.dm.sm.slice(), warnings: (e.modWarn || []).slice() } : null;
     },
     undo,
     redo,

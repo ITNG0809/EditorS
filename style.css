@@ -1020,15 +1020,15 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 /* ===== 全エディター共通の上部メニューバー（Scratchのメニューバー風）=====
    紫の帯(高さ46px)・タイトル(太字)・点線の区切り・アイコン+ラベルのメニュー項目(縁なし、ホバーで半透明の白、
    現在のエディターは濃い半透明の白)・半透明の入力欄/セレクト・半透明の枠のボタン。コスチュームエディターの #mbar が基準。 */
-#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top{display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;padding:2px 6px;min-height:46px;background:#855cd6;color:#fff}
-#sound-editor .se-header h1,#video-extract .ve-header h1,#composer .cp-header h1,#scn .sc-top b.sc-title{display:block;margin:0 8px 0 6px;font-size:15px;font-weight:700;white-space:nowrap;color:#fff}
+#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top{display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;padding:2px 6px;min-height:46px;background:#855cd6;color:#fff}
+#sound-editor .se-header h1,#video-extract .ve-header h1,#composer .cp-header h1,#fontstudio .cp-header h1,#scn .sc-top b.sc-title{display:block;margin:0 8px 0 6px;font-size:15px;font-weight:700;white-space:nowrap;color:#fff}
 #mbar .mt{display:inline-block;font-size:15px;font-weight:700;margin:0 8px 0 6px;white-space:nowrap}
 /* メニュー項目（エディター切り替え） */
-:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav{gap:2px;margin-left:2px;padding-left:8px;border-left:1px dashed #ffffff73}
-:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav-b{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;min-height:40px;min-width:0;padding:0 12px!important;border:0!important;border-radius:6px;background:transparent!important;color:#fff;font:600 14px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif!important;box-shadow:none;cursor:pointer;white-space:nowrap}
-:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav-b svg{display:inline-block;width:18px;height:18px}
-:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav-b:hover:not(.on){background:#ffffff2e!important}
-:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav-b.on{background:#ffffff4d!important;color:#fff!important;cursor:default}
+:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav{gap:2px;margin-left:2px;padding-left:8px;border-left:1px dashed #ffffff73}
+:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav-b{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;min-height:40px;min-width:0;padding:0 12px!important;border:0!important;border-radius:6px;background:transparent!important;color:#fff;font:600 14px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif!important;box-shadow:none;cursor:pointer;white-space:nowrap}
+:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav-b svg{display:inline-block;width:18px;height:18px}
+:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav-b:hover:not(.on){background:#ffffff2e!important}
+:is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav-b.on{background:#ffffff4d!important;color:#fff!important;cursor:default}
 /* コスチュームエディターのバー: 「アニメーション」の前に点線の区切り */
 #mbar #scn_open{position:relative;margin-left:8px}
 #mbar #scn_open::before{content:"";position:absolute;left:-5px;top:9px;bottom:9px;border-left:1px dashed #ffffff73}
@@ -1041,9 +1041,9 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #video-extract .ve-header button.ve-back:hover{background:#ffffff33}
 #video-extract .ve-header h1{margin-right:2px}
 @media (max-width:700px){
-  :is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav-b{padding:0 8px!important;font-size:13px!important}
-  #sound-editor .se-header h1,#video-extract .ve-header h1,#composer .cp-header h1,#scn .sc-top b.sc-title{display:none}
-  :is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#scn .sc-top) .pe-nav{border-left:0;padding-left:0;margin-left:0}
+  :is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav-b{padding:0 8px!important;font-size:13px!important}
+  #sound-editor .se-header h1,#video-extract .ve-header h1,#composer .cp-header h1,#fontstudio .cp-header h1,#scn .sc-top b.sc-title{display:none}
+  :is(#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top) .pe-nav{border-left:0;padding-left:0;margin-left:0}
 }
 
 /* ===== アニメーション: ステージモニターのチェックボックス（animation.js 第6部）===== */
@@ -1385,3 +1385,21 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
   #cp>:nth-child(10){grid-column:1/-1;grid-row:7}
   #cp>#cp_cus{grid-column:1/-1;grid-row:8;max-height:56px;overflow:auto;align-content:flex-start}
 }
+
+/* ===== Fontエディター（font-editor.js。中身は fontstudio.html / fontstudio-*.js / fontstudio.css。作曲エディターと同じ枠の作り）===== */
+#fontstudio{--cp-border:#dce0eb;position:fixed;inset:0;z-index:75;display:flex;flex-direction:column;background:#f5f6fb;color:#4b526b;font:14px system-ui,sans-serif}
+#fontstudio[hidden]{display:none}
+#fontstudio.cp-bg{visibility:hidden;pointer-events:none}
+#fontstudio .cp-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 16px;min-height:56px;background:#855cd6;color:#fff;flex:none}
+#fontstudio .cp-header h1{font-size:16px;font-weight:700;margin:0 4px 0 2px}
+#fontstudio .cp-sp{flex:1}
+#fontstudio .cp-header .pe-nav-b{display:inline-flex;flex-direction:row;justify-content:center;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:1px solid #ffffff40;border-radius:8px;background:#ffffff20;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+#fontstudio .cp-header .pe-nav-b:hover{background:#ffffff38}
+#fontstudio .cp-header .pe-nav-b.on{background:#fff;color:#855cd6;border-color:#fff;cursor:default}
+#fontstudio .cp-header .pe-nav-b svg{width:18px;height:18px}
+#fontstudio .cp-body{position:relative;flex:1;min-height:0}
+#fontstudio .cp-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f5f6fb;display:block}
+#fontstudio .cp-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#74658f;font-size:13px;z-index:1;pointer-events:none}
+#fontstudio .cp-note[hidden]{display:none}
+#fontstudio .cp-note.error{color:#bd3c60}
+@media (max-width:700px){#fontstudio .cp-header{padding:6px 10px;gap:6px 8px}#fontstudio .cp-header h1{display:none}#fontstudio .cp-header .pe-nav-b svg{display:none}}

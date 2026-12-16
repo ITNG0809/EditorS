@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Font Studio</title>
+<link rel="stylesheet" href="./fontstudio.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="mark">字</span><b>Font Studio</b></div>
+  <div id="projName" class="pname" title="現在のプロジェクト"></div>
+  <nav id="tabs" aria-label="画面切り替え">
+    <button data-view="home">ホーム</button>
+    <button data-view="glyphs">グリフ</button>
+    <button data-view="custom">独自グリフ</button>
+    <button data-view="editor">ピクセル</button>
+    <button data-view="vector">ベクター</button>
+    <button data-view="emoji">カラー絵文字</button>
+    <button data-view="image">手書き</button>
+    <button data-view="zip">ZIP読込</button>
+    <button data-view="preview">プレビュー</button>
+    <button data-view="settings">設定</button>
+    <button data-view="imgexport">画像で書き出し</button>
+    <button data-view="export">書き出し</button>
+  </nav>
+  <div class="tools">
+    <span id="saveState" class="savestate" role="status"></span>
+    <button id="btnSave" title="保存 (Ctrl+S)">保存</button>
+    <button id="btnTheme" title="ライト / ダーク切り替え"></button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <!-- ホーム -->
+  <section id="v-home" class="view">
+    <div class="home-head">
+      <h1>プロジェクト</h1>
+      <div class="row">
+        <button id="hNew" class="primary">新規プロジェクト</button>
+        <button id="hImport">JSONを読み込む</button>
+        <button id="hBackup">全プロジェクトをバックアップ</button>
+        <input id="fileJson" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div id="projList" class="plist"></div>
+  </section>
+
+  <!-- グリフ一覧 -->
+  <section id="v-glyphs" class="view">
+    <div class="gwrap">
+      <aside id="cats" class="cats" aria-label="カテゴリー"></aside>
+      <div class="gmain">
+        <div class="gbar">
+          <input id="gSearch" type="search" placeholder="文字・U+3042・U+4E00-4E2F で検索" aria-label="検索">
+          <select id="gFilter" aria-label="表示する文字">
+            <option value="all">すべて表示</option>
+            <option value="reg">登録済みのみ</option>
+            <option value="unreg">未登録のみ</option>
+          </select>
+          <button id="gMode" aria-pressed="false" title="タップで複数選択">選択モード</button>
+          <button id="gSelAll">表示中をすべて選択</button>
+          <button id="gAddText">文字を追加…</button>
+          <button id="gAddCat" class="primary">このカテゴリーを一括追加</button>
+        </div>
+        <div id="gNote" class="gnote"></div>
+        <div id="gScroll" class="vscroll" tabindex="0" aria-label="グリフ一覧">
+          <div class="vspacer"></div>
+          <div class="vlayer"></div>
+        </div>
+      </div>
+      <aside id="gPanel" class="gpanel" aria-label="グリフの設定"></aside>
+    </div>
+  </section>
+
+  <!-- 独自グリフ（custom-glyphs.js が中身を作る） -->
+  <section id="v-custom" class="view"></section>
+
+  <!-- ピクセルエディター -->
+  <section id="v-editor" class="view"></section>
+
+  <!-- ベクターエディター -->
+  <section id="v-vector" class="view"></section>
+
+  <!-- 手書きインポート -->
+  <section id="v-image" class="view"></section>
+
+  <!-- ZIP・画像ファイルの読み込み -->
+  <section id="v-zip" class="view"></section>
+
+  <!-- 文章プレビュー・カーニング -->
+  <section id="v-preview" class="view"></section>
+
+  <!-- カラー絵文字 -->
+  <section id="v-emoji" class="view"></section>
+
+  <!-- グリフのPNG書き出し -->
+  <section id="v-imgexport" class="view"></section>
+
+  <!-- フォント書き出し -->
+  <section id="v-export" class="view"></section>
+
+  <!-- 設定 -->
+  <section id="v-settings" class="view">
+    <div id="settingsBody" class="settings"></div>
+  </section>
+</main>
+
+<footer id="status">
+  <span id="stLeft"></span>
+  <span id="stRight"></span>
+</footer>
+
+<dialog id="dlg"></dialog>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="./fontstudio.js"></script>
+</body>
+</html>

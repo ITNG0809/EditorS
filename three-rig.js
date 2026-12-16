@@ -817,6 +817,7 @@
       m.matrix.copy(base).multiply(new THREE.Matrix4().makeScale(wd, len, wd));
       m.matrixWorldNeedsUpdate = true;
       const isSel = sel.has(b.id);
+      m.visible = !isHid(rig, b.id);
       m.material.color.setHex(act === b.id ? COL.act : isSel ? COL.sel : ikTips.has(b.id) ? COL.ik : b.deform === false ? COL.nodef : COL.norm);
     }
   }
@@ -1046,6 +1047,107 @@
     return true;
   }
 
+  /* ---- ボーンの選択・表示の操作(Blender と同じキー) ---- */
+  const isHid = (rig, id) => !!(rig.hide && rig.hide.includes(id));
+  function hideBones(e, ids) {
+    const rig = ensureRig(e);
+    rig.hide = [...new Set([...(rig.hide || []), ...ids])];
+    for (const id of ids) selOf(e.id).delete(id);
+    if (!selOf(e.id).has(RG.active.get(e.id))) RG.active.set(e.id, [...selOf(e.id)][0] || null);
+  }
+  function revealBones(e) {
+    const rig = ensureRig(e);
+    const had = (rig.hide || []).filter((id) => rig.bones.some((b) => b.id === id));
+    rig.hide = [];
+    for (const id of had) selOf(e.id).add(id); // 表示したボーンは選択状態にする(Blender と同じ)
+    return had.length;
+  }
+  function invertSel(e) {
+    const rig = ensureRig(e);
+    const s = selOf(e.id);
+    const now = new Set(rig.bones.filter((b) => !isHid(rig, b.id) && !s.has(b.id)).map((b) => b.id));
+    s.clear();
+    for (const id of now) s.add(id);
+    RG.active.set(e.id, [...s][0] || null);
+  }
+  // [ = 親を選ぶ / ] = 子を選ぶ(Shift で今の選択に足す)
+  function selectRelative(e, dir, extend) {
+    const rig = ensureRig(e);
+    const s = selOf(e.id);
+    const out = new Set(extend ? s : []);
+    let any = false;
+    for (const b of rig.bones) {
+      if (!s.has(b.id)) continue;
+      if (dir === 'parent') { if (b.parent != null && !isHid(rig, b.parent)) { out.add(b.parent); any = true; } }
+      else for (const c of rig.bones) if (c.parent === b.id && !isHid(rig, c.id)) { out.add(c.id); any = true; }
+    }
+    if (!any) return false;
+    s.clear();
+    for (const id of out) s.add(id);
+    const nw = [...out].filter((id) => !(extend && false));
+    RG.active.set(e.id, nw[nw.length - 1] || null);
+    return true;
+  }
+  // L = マウスの下のボーンとつながったボーンを全部選ぶ
+  function selectLinked(e, id, extend) {
+    const rig = ensureRig(e);
+    let root = id;
+    for (let g = 0; g < 200; g++) { const b = boneById(rig, root); if (!b || b.parent == null) break; root = b.parent; }
+    const ids = [root, ...boneDescendants(rig, root)].filter((i) => !isHid(rig, i));
+    const s = selOf(e.id);
+    if (!extend) s.clear();
+    for (const i of ids) s.add(i);
+    RG.active.set(e.id, id);
+  }
+  // Alt+F = ボーンの向きを逆にする(頭と先を入れ替える。親とのつながりは外れる)
+  function switchDirection(e, ids) {
+    const rig = ensureRig(e);
+    let n = 0;
+    for (const id of ids) {
+      const b = boneById(rig, id);
+      if (!b) continue;
+      const h = b.head;
+      b.head = b.tail;
+      b.tail = h;
+      b.conn = false;
+      n++;
+    }
+    fixConnected(rig);
+    return n;
+  }
+  function boneScreenSeg(e, b, sol, Wa) {
+    const M = sol ? sol.M.get(b.id) : restMatrix(b);
+    if (!M) return null;
+    return [toScreen(posOf(M).applyMatrix4(Wa)), toScreen(tailOf(b, M).applyMatrix4(Wa))];
+  }
+  // ボックス選択: 四角の中に、ボーンの線(頭〜先)が少しでもかかっていれば選ぶ
+  function boxSelectBones(e, bx, add) {
+    const rig = rigOf(e);
+    if (!rig) return;
+    const sol = RG.mode === 'bone' ? null : solveRig(e);
+    const Wa = worldOf(e);
+    const x0 = Math.min(bx.x0, bx.x1), x1 = Math.max(bx.x0, bx.x1), y0 = Math.min(bx.y0, bx.y1), y1 = Math.max(bx.y0, bx.y1);
+    const hits = [];
+    for (const b of rig.bones) {
+      if (isHid(rig, b.id)) continue;
+      const sg = boneScreenSeg(e, b, sol, Wa);
+      if (!sg) continue;
+      let ok = false;
+      for (let i = 0; i <= 10 && !ok; i++) {
+        const x = sg[0].x + (sg[1].x - sg[0].x) * (i / 10), y = sg[0].y + (sg[1].y - sg[0].y) * (i / 10);
+        ok = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      }
+      if (ok) hits.push(b.id);
+    }
+    const s = selOf(e.id);
+    if (!add) s.clear();
+    for (const id of hits) s.add(id);
+    if (hits.length) RG.active.set(e.id, hits[hits.length - 1]);
+    else if (!add) RG.active.set(e.id, null);
+    ext.viewport.invalidate();
+    UI.refresh();
+  }
+
   /* ---- ポーズの操作 ---- */
   function resetPose(e, ids, parts) {
     const rig = ensureRig(e);
@@ -1187,15 +1289,42 @@
     const heads = sel.map((b) => (edit ? v3(b.head) : posOf(sol.M.get(b.id))));
     const pivotArm = heads.reduce((a, h) => a.add(h), new THREE.Vector3()).divideScalar(heads.length);
     const pivotW = pivotArm.clone().applyMatrix4(Wa);
-    TS = { kind, axis: axis || null, e, ids: sel.map((b) => b.id), snap, edit, Wa, pivotArm, pivotW, x0, y0, sx: x0, sy: y0, moved: false, num: '' };
+    // ローカル軸(X・Y・Z を2回押す)は、アクティブなボーンの向き
+    const ab = boneById(rig, activeBone(e.id)) || sel[0];
+    const Mact = ab ? (edit ? restMatrix(ab) : sol.M.get(ab.id)) : null;
+    TS = {
+      kind, axis: axis || null, local: false, plane: false, e, ids: sel.map((b) => b.id), snap, edit, Wa, pivotArm, pivotW,
+      x0, y0, sx: x0, sy: y0, ex: x0, ey: y0, lx: x0, ly: y0, vx: x0, vy: y0, aPrev: null, aAcc: 0, moved: false, num: '', info: '',
+      Mact: Mact ? Mact.clone() : null,
+    };
+    rigLock(TS);
     return true;
   }
   const axisWorld = (ts) => {
     const THREE = T();
     if (!ts.axis) return null;
-    const a = new THREE.Vector3(ts.axis === 'x' ? 1 : 0, ts.axis === 'y' ? 1 : 0, ts.axis === 'z' ? 1 : 0);
-    return a;
+    const i = 'xyz'.indexOf(ts.axis);
+    if (ts.local && ts.Mact) {
+      // ローカル: アクティブなボーンの X・Y・Z 軸(ワールドの向き)
+      return new THREE.Vector3().setFromMatrixColumn(new THREE.Matrix4().multiplyMatrices(ts.Wa, ts.Mact), i).normalize();
+    }
+    return new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
   };
+  const numVal = (ts) => {
+    if (!ts.num || !/\d/.test(ts.num)) return null;
+    const v = parseFloat(ts.num);
+    return Number.isFinite(v) ? v : null;
+  };
+  // マウスの動きを足していく(Shift: 精密=10分の1、Ctrl: きざみ)。ロック中の無限移動でも、画面の端で止まらない
+  function tsMove(ts, x, y, e) {
+    const slow = e && e.shiftKey ? 0.1 : 1;
+    ts.ex += (x - ts.lx) * slow;
+    ts.ey += (y - ts.ly) * slow;
+    ts.lx = x;
+    ts.ly = y;
+    ts.snapOn = !!(e && (e.ctrlKey || e.metaKey));
+    applyTransform(ts, ts.ex, ts.ey);
+  }
   function applyTransform(ts, x, y) {
     const THREE = T();
     const e = ts.e;
@@ -1206,38 +1335,68 @@
     let rotQ = null;
     let sc = null;
     const ax = axisWorld(ts); // ワールド軸
+    const num = numVal(ts);
+    const axTag = ts.axis ? ` [${ts.plane ? '平面除外 ' : ''}${ts.axis.toUpperCase()} ${ts.local ? 'ローカル' : 'グローバル'}]` : '';
+    const typed = ts.num ? '  入力: ' + ts.num : '';
     if (ts.kind === 'g') {
-      const n = camDir();
-      const p0 = planeHit(ts.x0, ts.y0, ts.pivotW, n);
-      const p1 = planeHit(x, y, ts.pivotW, n);
-      if (!p0 || !p1) return;
-      let d = p1.clone().sub(p0);
-      if (ax) d = ax.clone().multiplyScalar(d.dot(ax));
+      let d;
+      if (num != null) d = (ax || new THREE.Vector3(1, 0, 0)).clone().multiplyScalar(num);
+      else {
+        const n = camDir();
+        const p0 = planeHit(ts.x0, ts.y0, ts.pivotW, n);
+        const p1 = planeHit(x, y, ts.pivotW, n);
+        if (!p0 || !p1) return;
+        d = p1.clone().sub(p0);
+        if (ax) d = ts.plane ? d.sub(ax.clone().multiplyScalar(d.dot(ax))) : ax.clone().multiplyScalar(d.dot(ax));
+        if (ts.snapOn) {
+          const st = 0.1;
+          if (ax && !ts.plane) d = ax.clone().multiplyScalar(Math.round(d.dot(ax) / st) * st);
+          else d.set(Math.round(d.x / st) * st, Math.round(d.y / st) * st, Math.round(d.z / st) * st);
+        }
+      }
+      ts.info = `移動 ${d.length().toFixed(4)} m${axTag}${typed}`;
       dArm = d.applyMatrix3(lin);
     } else if (ts.kind === 'r' || ts.kind === 'roll') {
-      const ps = toScreen(ts.pivotW);
-      const a0 = Math.atan2(ts.y0 - ps.y, ts.x0 - ps.x);
-      const a1 = Math.atan2(y - ps.y, x - ps.x);
-      let da = a1 - a0;
-      if (da > Math.PI) da -= 2 * Math.PI;
-      if (da < -Math.PI) da += 2 * Math.PI;
+      let da;
+      if (num != null) da = num * D2R;
+      else {
+        // 回した量を足していく(1周以上も回せる)
+        const ps = toScreen(ts.pivotW);
+        const a1 = Math.atan2(y - ps.y, x - ps.x);
+        if (ts.aPrev == null) ts.aPrev = Math.atan2(ts.y0 - ps.y, ts.x0 - ps.x);
+        let st = a1 - ts.aPrev;
+        if (st > Math.PI) st -= 2 * Math.PI;
+        if (st < -Math.PI) st += 2 * Math.PI;
+        ts.aAcc += st;
+        ts.aPrev = a1;
+        da = ts.aAcc;
+        if (ts.snapOn) da = Math.round(da / (5 * D2R)) * 5 * D2R;
+      }
       const fwd = camDir();
       const axisV = (ax || fwd).clone();
       const ang = da * (Math.sign(axisV.dot(fwd)) || 1); // 画面で時計まわりに動かすと、時計まわりに回る
       const axArm = axisV.applyMatrix3(lin).normalize();
       ts.angle = da;
+      ts.info = `${ts.kind === 'roll' ? 'ロール' : '回転'} ${(da * R2D).toFixed(2)}°${axTag}${typed}`;
       rotQ = new THREE.Quaternion().setFromAxisAngle(axArm, ang);
     } else if (ts.kind === 's') {
-      const ps = toScreen(ts.pivotW);
-      const d0 = Math.hypot(ts.x0 - ps.x, ts.y0 - ps.y) || 1;
-      const d1 = Math.hypot(x - ps.x, y - ps.y);
-      const f = clamp(d1 / d0, 0.01, 100);
+      let f;
+      if (num != null) f = num;
+      else {
+        const ps = toScreen(ts.pivotW);
+        const d0 = Math.hypot(ts.x0 - ps.x, ts.y0 - ps.y) || 1;
+        const d1 = Math.hypot(x - ps.x, y - ps.y);
+        f = clamp(d1 / d0, 0.01, 100);
+        if (ts.snapOn) f = Math.max(0.01, Math.round(f / 0.1) * 0.1);
+      }
       sc = new THREE.Vector3(f, f, f);
       if (ax) {
         const a = ax.clone().applyMatrix3(lin).normalize();
-        sc = new THREE.Vector3(1 + (f - 1) * Math.abs(a.x), 1 + (f - 1) * Math.abs(a.y), 1 + (f - 1) * Math.abs(a.z));
+        const w = ts.plane ? [1 - Math.abs(a.x), 1 - Math.abs(a.y), 1 - Math.abs(a.z)] : [Math.abs(a.x), Math.abs(a.y), Math.abs(a.z)];
+        sc = new THREE.Vector3(1 + (f - 1) * w[0], 1 + (f - 1) * w[1], 1 + (f - 1) * w[2]);
       }
       ts.f = f;
+      ts.info = `拡大縮小 ×${f.toFixed(3)}${axTag}${typed}`;
     }
     ts.moved = true;
     if (ts.edit) {
@@ -1280,6 +1439,7 @@
   function endTransform(ok) {
     const ts = TS;
     TS = null;
+    rigUnlock();
     if (!ts) return;
     const rig = rigOf(ts.e);
     if (!ok) {
@@ -1611,12 +1771,60 @@
   const MOUSE = { x: 0, y: 0 };
   document.addEventListener('pointermove', (e) => {
     MOUSE.x = e.clientX; MOUSE.y = e.clientY;
-    if (TS && TS.keyDrive) {
+    RG.hp = e.pointerType;
+    if (!TS) return;
+    if (TS.locked && document.pointerLockElement === gl()) {
+      // ポインターロック中: 動いた量を足していく(画面の端で止まらない)
+      if (TS.lockSkip) { TS.lockSkip = false; return; } // ロック直後の1回目は、ブラウザによって大きく飛ぶので捨てる
+      TS.vx += clamp(e.movementX || 0, -1500, 1500);
+      TS.vy += clamp(e.movementY || 0, -1500, 1500);
+      tsMove(TS, TS.vx, TS.vy, e);
+      return;
+    }
+    if (TS.keyDrive) {
       const c = gl();
       if (!c) return;
       const r = c.getBoundingClientRect();
-      applyTransform(TS, e.clientX - r.left, e.clientY - r.top);
+      tsMove(TS, e.clientX - r.left, e.clientY - r.top, e);
     }
+  }, true);
+  // ---- 変形中のマウス無限移動(ポインターロック): 3Dエディター本体の設定「変形中にマウスを無限に動かす」に従う ----
+  function rigLock(ts) {
+    const c = gl();
+    if (!c || !c.requestPointerLock || !ext.viewport.infMouse || !ext.viewport.infMouse() || RG.hp === 'touch' || RG.hp === 'pen' || document.pointerLockElement === c) return;
+    try {
+      const r = c.requestPointerLock();
+      if (r && r.catch) r.catch(() => {});
+    } catch (_) { /* ロックできないブラウザでは、ふつうの動きのまま */ }
+    void ts;
+  }
+  function rigUnlock() {
+    if (document.pointerLockElement && document.pointerLockElement === gl()) {
+      RG.lockOwn = true;
+      try { document.exitPointerLock(); } catch (_) { /* 解除できなくても続行 */ }
+    }
+  }
+  document.addEventListener('pointerlockchange', () => {
+    const on = !!gl() && document.pointerLockElement === gl();
+    if (on && TS) { TS.locked = true; TS.lockSkip = true; TS.vx = TS.lx; TS.vy = TS.ly; }
+    else if (!on) {
+      const own = RG.lockOwn;
+      RG.lockOwn = false;
+      if (TS && TS.locked && !own) endTransform(false); // Esc でロックが外れた = 取り消し
+      if (TS) TS.locked = false;
+    }
+    ext.viewport.invalidate();
+  });
+  // 右クリックで取り消し(Blender と同じ)。そのあとに出る右クリックメニューは止める
+  document.addEventListener('pointerdown', (e) => {
+    if (TS && TS.keyDrive && e.button === 2) {
+      e.preventDefault(); e.stopPropagation();
+      RG.ctxBlock = performance.now() + 500;
+      endTransform(false);
+    }
+  }, true);
+  document.addEventListener('contextmenu', (e) => {
+    if (TS || (RG.ctxBlock && performance.now() < RG.ctxBlock)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   const mouseP = () => { const r = gl().getBoundingClientRect(); return { x: MOUSE.x - r.left, y: MOUSE.y - r.top }; };
 
@@ -1758,6 +1966,7 @@
     const Wa = worldOf(e);
     let best = null, bd = 18;
     for (const b of rig.bones) {
+      if (isHid(rig, b.id)) continue;
       const M = sol ? sol.M.get(b.id) : restMatrix(b);
       if (!M) continue;
       const a = toScreen(posOf(M).applyMatrix4(Wa));
@@ -1775,7 +1984,7 @@
   RG.extend = false;
   const ptrHandler = {
     down(e, p) {
-      if (TS && TS.keyDrive) { endTransform(true); return true; } // キーで始めた変形はクリックで確定
+      if (TS && TS.keyDrive) { endTransform(e.button !== 2); return true; } // キーで始めた変形はクリックで確定(右クリックは取り消し)
       if (RG.mode === 'weight') {
         if (e.pointerType === 'touch' && !WP.finger) return false;
         if (!WPS || WP.active == null) return false;
@@ -1791,7 +2000,7 @@
       const hit = hitBone(ae, p);
       const add = e.shiftKey || RG.extend;
       if (hit != null && !(selOf(ae.id).has(hit) && RG.tool)) selectBone(ae, hit, add);
-      else if (hit == null && !RG.tool && !add) { if (e.pointerType === 'touch') return false; selectBone(ae, null, false); return true; }
+      else if (hit == null && !RG.tool) { if (e.pointerType === 'touch') return false; RG.box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, add, moved: false }; return true; } // 何もない所のドラッグ = ボックス選択(動かさずに離すと選択解除)
       if (RG.tool && selBones(ae).length) {
         if (beginTransform(RG.tool, RG.axis, p.x, p.y)) { TS.drag = true; return true; }
       }
@@ -1806,12 +2015,29 @@
         if (hit >= 0) wpDab(p.x, p.y, e.pointerType === 'mouse' ? 1 : e.pressure || 1, hit);
         return;
       }
-      if (TS && TS.drag) applyTransform(TS, p.x, p.y);
+      if (RG.box) {
+        RG.box.x1 = p.x; RG.box.y1 = p.y;
+        if (Math.hypot(p.x - RG.box.x0, p.y - RG.box.y0) > 4) RG.box.moved = true;
+        ext.viewport.invalidate();
+        return;
+      }
+      if (TS && TS.drag && !TS.locked) tsMove(TS, p.x, p.y, e);
     },
     up() {
       if (RG.mode === 'weight' && WPS && WPS.stroke) {
         WPS.stroke = null;
         wpWrite('ウェイトペイント');
+        return;
+      }
+      if (RG.box) {
+        const bx = RG.box;
+        RG.box = null;
+        const ae = activeArm();
+        if (ae) {
+          if (bx.moved) boxSelectBones(ae, bx, bx.add);
+          else if (!bx.add) selectBone(ae, null, false);
+        }
+        ext.viewport.invalidate();
         return;
       }
       if (TS && TS.drag) endTransform(true);
@@ -1821,16 +2047,31 @@
   /* ---- キー ---- */
   function startKeyTransform(kind) {
     const p = mouseP();
-    if (beginTransform(kind, null, p.x, p.y)) { TS.keyDrive = true; NOTE({ g: '移動', r: '回転', s: '拡大縮小', roll: 'ロール' }[kind] + ': クリックで確定 / Esc で取り消し / X・Y・Z で軸を固定', 2500); }
+    if (beginTransform(kind, null, p.x, p.y)) { TS.keyDrive = true; NOTE({ g: '移動', r: '回転', s: '拡大縮小', roll: 'ロール' }[kind] + ': クリック・Enter で確定 / 右クリック・Esc で取り消し / X・Y・Z(2回でローカル・Shiftで平面)/ 数字で数値入力 / Shift 精密・Ctrl きざみ', 3200); }
   }
   function rigKey(e) {
     const mode = ext.mode.current();
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const mod = e.ctrlKey || e.metaKey;
     if (TS && TS.keyDrive) {
+      const redo = () => applyTransform(TS, TS.ex, TS.ey);
       if (k === 'Escape') { endTransform(false); return true; }
-      if (k === 'Enter') { endTransform(true); return true; }
-      if (k === 'x' || k === 'y' || k === 'z') { TS.axis = TS.axis === k ? null : k; const p = mouseP(); applyTransform(TS, p.x, p.y); return true; }
+      if (k === 'Enter' || k === ' ') { endTransform(true); return true; }
+      if (k === 'x' || k === 'y' || k === 'z') {
+        // 1回押す = グローバル軸 / もう1回 = ローカル軸 / もう1回 = 解除。Shift+軸 = その軸を除いた平面
+        if (e.shiftKey) {
+          if (TS.axis === k && TS.plane) { TS.axis = null; TS.plane = false; TS.local = false; }
+          else { TS.axis = k; TS.plane = true; TS.local = false; }
+        } else if (TS.axis === k && !TS.plane && !TS.local) TS.local = true;
+        else if (TS.axis === k && !TS.plane && TS.local) { TS.axis = null; TS.local = false; }
+        else { TS.axis = k; TS.local = false; TS.plane = false; }
+        redo();
+        return true;
+      }
+      // 数値入力(移動はm・回転は度・拡大縮小は倍率)
+      if (/^[0-9]$/.test(k) || k === '.') { TS.num += k; redo(); return true; }
+      if (k === '-') { TS.num = TS.num.startsWith('-') ? TS.num.slice(1) : '-' + TS.num; redo(); return true; }
+      if (k === 'Backspace') { TS.num = TS.num.slice(0, -1); redo(); return true; }
       return true;
     }
     if (mode === 'object') {
@@ -1846,9 +2087,17 @@
       if (k === 'g' && !mod && !e.altKey) { startKeyTransform('g'); return true; }
       if (k === 'r' && !mod && !e.altKey) { startKeyTransform('r'); return true; }
       if (k === 's' && !mod && !e.altKey) { startKeyTransform('s'); return true; }
-      if (k === 'a' && !mod) { const s = selOf(ae.id); s.clear(); if (!e.altKey) for (const b of rigOf(ae).bones) s.add(b.id); ext.viewport.invalidate(); UI.refresh(); return true; }
+      if (k === 'a' && !mod) { const s = selOf(ae.id); s.clear(); if (!e.altKey) for (const b of rigOf(ae).bones) if (!isHid(rigOf(ae), b.id)) s.add(b.id); ext.viewport.invalidate(); UI.refresh(); return true; }
+      if (mod && k === 'i') { invertSel(ae); ext.viewport.invalidate(); UI.refresh(); return true; }
+      if (!mod && !e.altKey && (k === '[' || k === ']')) { if (selectRelative(ae, k === '[' ? 'parent' : 'child', e.shiftKey)) { ext.viewport.invalidate(); UI.refresh(); } else NOTE(k === '[' ? '親のボーンがありません' : '子のボーンがありません', 1600); return true; }
+      if (!mod && !e.altKey && k === 'l') { const p = mouseP(); const id = hitBone(ae, p); if (id != null) { selectLinked(ae, id, e.shiftKey); ext.viewport.invalidate(); UI.refresh(); } else NOTE('マウスの下にボーンがありません(L: つながったボーンを選びます)', 1800); return true; }
+      if (e.altKey && !mod && k === 'h') { if (revealBones(ae)) commitRig('ボーンを表示'); else NOTE('隠したボーンはありません', 1400); return true; }
+      if (!mod && !e.altKey && k === 'h') { const rg = rigOf(ae); const ids = e.shiftKey ? rg.bones.filter((b) => !selOf(ae.id).has(b.id) && !isHid(rg, b.id)).map((b) => b.id) : selBones(ae).map((b) => b.id); if (ids.length) { hideBones(ae, ids); commitRig(e.shiftKey ? '選択以外を隠す' : 'ボーンを隠す'); } return true; }
       if (mode === 'bone') {
         if (k === 'e' && !mod) { extrudeBone(ae); commitRig('ボーンの押し出し'); startKeyTransform('g'); return true; }
+        if (mod && k === 'r') { startKeyTransform('roll'); return true; }
+        if (e.altKey && !mod && k === 'f') { const n = switchDirection(ae, selBones(ae).map((b) => b.id)); if (n) commitRig('ボーンの向きを反転'); else NOTE('ボーンを選んでください', 1400); return true; }
+        if (e.altKey && !mod && k === 'p') { const ids = selBones(ae).map((b) => b.id); if (ids.length && setBoneParent(ae, ids, null, false)) commitRig('ボーンの親を解除'); return true; }
         if (k === 'x' || k === 'Delete') { const ids = selBones(ae).map((b) => b.id); if (ids.length) { deleteBones(ae, ids); commitRig('ボーンを削除'); } return true; }
         if (e.shiftKey && k === 'd') { duplicateBones(ae, selBones(ae).map((b) => b.id)); commitRig('ボーンを複製'); startKeyTransform('g'); return true; }
         if (mod && k === 'm') { mirrorBones(ae, selBones(ae).map((b) => b.id)); commitRig('ボーンをミラー'); return true; }
@@ -2305,6 +2554,56 @@
     enter() { RG.mode = 'weight'; enterWeight(); },
     exit() { modeReset(); exitWeight(); RG.mode = null; UI.refresh(); },
   });
+  // 変形中の情報(値・軸)と、ロック中のカーソル、ボックス選択の四角
+  ext.viewport.overlay((c) => {
+    const sz = ext.viewport.size();
+    if (RG.box && RG.box.moved) {
+      const b = RG.box;
+      const x = Math.min(b.x0, b.x1), y = Math.min(b.y0, b.y1), w = Math.abs(b.x1 - b.x0), h = Math.abs(b.y1 - b.y0);
+      c.fillStyle = 'rgba(255,255,255,0.08)';
+      c.fillRect(x, y, w, h);
+      c.strokeStyle = 'rgba(255,255,255,0.85)';
+      c.lineWidth = 1;
+      c.setLineDash([5, 4]);
+      c.strokeRect(x + 0.5, y + 0.5, w, h);
+      c.setLineDash([]);
+    }
+    if (!TS) return;
+    if (TS.locked) {
+      const wr = (v, n) => (n > 0 ? ((v % n) + n) % n : v);
+      const x = wr(TS.vx, sz.w), y = wr(TS.vy, sz.h);
+      if (TS.kind !== 'g') {
+        const ps = toScreen(TS.pivotW);
+        c.strokeStyle = 'rgba(255,255,255,0.7)';
+        c.lineWidth = 1;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.moveTo(ps.x, ps.y);
+        c.lineTo(x, y);
+        c.stroke();
+        c.setLineDash([]);
+      }
+      c.strokeStyle = '#fff';
+      c.fillStyle = '#000';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(x - 9, y); c.lineTo(x + 9, y); c.moveTo(x, y - 9); c.lineTo(x, y + 9);
+      c.stroke();
+      c.beginPath();
+      c.arc(x, y, 2.5, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    }
+    if (TS.info) {
+      c.font = '13px sans-serif';
+      const tw = c.measureText(TS.info).width + 20;
+      c.fillStyle = 'rgba(0,0,0,0.62)';
+      c.fillRect(8, sz.h - 34, tw, 26);
+      c.fillStyle = '#fff';
+      c.textBaseline = 'middle';
+      c.fillText(TS.info, 18, sz.h - 21);
+    }
+  });
   ext.input.key(rigKey, { priority: 50 });
   ext.input.pointer(ptrHandler, { mode: ['bone', 'pose', 'weight'] });
   wireOutlinerDrag();
@@ -2334,6 +2633,16 @@
       { label: 'ボーンを複製', key: 'Shift+D', disabled: () => ext.mode.current() !== 'bone', act: withArm((e) => { duplicateBones(e, selBones(e).map((b) => b.id)); commitRig('ボーンを複製'); }) },
       { label: 'ボーンをミラー', key: 'Ctrl+M', disabled: () => ext.mode.current() !== 'bone', act: withArm((e) => { mirrorBones(e, selBones(e).map((b) => b.id)); commitRig('ボーンをミラー'); }) },
       { label: 'ボーンを削除', key: 'X', disabled: () => ext.mode.current() !== 'bone', act: withArm((e) => { const ids = selBones(e).map((b) => b.id); if (ids.length) { deleteBones(e, ids); commitRig('ボーンを削除'); } }) },
+      { label: 'ロール(ボーンの回転軸まわり)', key: 'Ctrl+R', disabled: () => ext.mode.current() !== 'bone', act: withArm(() => startKeyTransform('roll')) },
+      { label: 'ボーンの向きを反転', key: 'Alt+F', disabled: () => ext.mode.current() !== 'bone', act: withArm((e) => { if (switchDirection(e, selBones(e).map((b) => b.id))) commitRig('ボーンの向きを反転'); }) },
+      { label: 'ボーンの親を解除', key: 'Alt+P', disabled: () => ext.mode.current() !== 'bone', act: withArm((e) => { const ids = selBones(e).map((b) => b.id); if (ids.length && setBoneParent(e, ids, null, false)) commitRig('ボーンの親を解除'); }) },
+      { sep: 1 },
+      { label: '選択を反転', key: 'Ctrl+I', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { invertSel(e); ext.viewport.invalidate(); UI.refresh(); }) },
+      { label: '親を選択', key: '[', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { selectRelative(e, 'parent', false); ext.viewport.invalidate(); UI.refresh(); }) },
+      { label: '子を選択', key: ']', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { selectRelative(e, 'child', false); ext.viewport.invalidate(); UI.refresh(); }) },
+      { label: 'ボーンを隠す', key: 'H', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { const ids = selBones(e).map((b) => b.id); if (ids.length) { hideBones(e, ids); commitRig('ボーンを隠す'); } }) },
+      { label: '選択以外を隠す', key: 'Shift+H', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { const rg = rigOf(e); const ids = rg.bones.filter((b) => !selOf(e.id).has(b.id) && !isHid(rg, b.id)).map((b) => b.id); if (ids.length) { hideBones(e, ids); commitRig('選択以外を隠す'); } }) },
+      { label: 'すべて表示', key: 'Alt+H', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { if (revealBones(e)) commitRig('ボーンを表示'); }) },
       { sep: 1 },
       { label: '選択ボーンのポーズをリセット', key: 'Alt+G/R/S', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => { resetPose(e, selBones(e).map((b) => b.id)); commitRig('ポーズをリセット'); }) },
       { label: '全ボーンのポーズをリセット', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => { resetPose(e, rigOf(e).bones.map((b) => b.id)); commitRig('ポーズをリセット'); }) },

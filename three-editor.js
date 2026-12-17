@@ -135,6 +135,8 @@
     tab: 'outliner', // 狭い画面で見せるパネル: outliner | props | timeline
     tool: 'select', // select | move | rotate | scale
     frame: 'global', // global | local(ギズモ・軸固定の向き)
+    tm: { prec: false, snap: false, plane: false, num: false }, // タッチ用の操作バーの状態(精密・きざみ・軸の平面除外・数値入力の表示)
+    thud: true, // タッチ用の操作バーを出す
     infMouse: true, // 変形中にマウスを無限に動かす(ポインターロック。Blender の「カーソルが画面端で反対側に回る」と同じ使い心地。PC のマウスのみ)
     snap: false,
     wire: false,
@@ -254,6 +256,17 @@
 #three-editor .te-tsep{flex:none;width:28px;height:1px;margin:4px 0;background:#ffffff26}
 #three-editor .te-view{grid-area:view;position:relative;min-width:0;min-height:0;background:#3d3d3d;overflow:hidden;touch-action:none}
 #three-editor .te-view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+/* タッチ用の操作バー(変形中の 確定・取消・軸・数値入力、と 移動・回転・拡大縮小・範囲選択 のはじめるボタン) */
+#three-editor .te-thud{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:30;display:none;flex-direction:column;gap:6px;align-items:center;max-width:calc(100% - 16px);pointer-events:none}
+#three-editor .te-thud.on{display:flex}
+#three-editor .te-thud .tr{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:auto;background:rgba(30,30,34,.94);border:1px solid #555;border-radius:12px;padding:6px;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+#three-editor .te-thud .ti{white-space:pre-line;font:600 13px/1.35 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.7);padding:5px 12px;border-radius:8px;pointer-events:none;max-width:100%;text-align:center}
+#three-editor .te-thud button{min-width:46px;min-height:46px;padding:0 12px;border-radius:9px;border:1px solid #555;background:#3d3d44;color:#fff;font:600 14px/1 system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#three-editor .te-thud button.on{background:var(--te-ac);border-color:#b79af0}
+#three-editor .te-thud button.ok{background:#2f8f4e;border-color:#5fd283}
+#three-editor .te-thud button.ng{background:#b0392e;border-color:#ef8a80}
+#three-editor .te-thud button:disabled{opacity:.4}
+
 #three-editor .te-view canvas.te-ov2d{pointer-events:none}
 #three-editor .te-status{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#ddd;font-size:14px;line-height:1.7;pointer-events:none}
 #three-editor .te-status[hidden]{display:none}
@@ -9376,6 +9389,7 @@
       V.raf = 0;
       if (!S.open || !V.r) return;
       refreshDeps();
+      updateThud();
       xFrame();
       xRender();
       xAfterRender();
@@ -9817,12 +9831,12 @@
   function sesMove(x, y, e) {
     const s = SES;
     if (!s) return;
-    const slow = e && e.shiftKey ? 0.1 : 1; // Shift: 精密(動きを10分の1に)
+    const slow = (e && e.shiftKey) || S.tm.prec ? 0.1 : 1; // Shift(タッチでは「精密」ボタン): 動きを10分の1に
     s.x += (x - s.lx) * slow;
     s.y += (y - s.ly) * slow;
     s.lx = x;
     s.ly = y;
-    s.snapInv = !!(e && (e.ctrlKey || e.metaKey));
+    s.snapInv = !!(e && (e.ctrlKey || e.metaKey)) || S.tm.snap; // Ctrl(タッチでは「きざみ」ボタン)
     sesApply();
   }
   function sesRestore() {
@@ -9860,10 +9874,112 @@
     invalidate();
   }
   function setInfo(t) {
+    S.infoText = t || '';
     clearTimeout(tempTimer);
     V.info.hidden = !t;
     V.info.textContent = t || '';
   }
+  /* ---- タッチ用の操作バー ----
+     キーボードがなくても、G/R/S の変形(軸の固定・数値入力・精密・きざみ・確定・取消)と、範囲選択ができるようにする。
+     内容は「記述」を返す関数から作る: 変形中は { title, info, axis, plane, local, num, onKey(k, plane), onOk, onCancel }、
+     変形していないときは { actions: [{ label, act, on }] }。拡張(ボーンなど)も ext.ui.touchHud(fn) で足せる */
+  const touchUI = () => S.thud && (V.ptype === 'touch' || (V.ptype == null && window.matchMedia && matchMedia('(pointer: coarse)').matches));
+  function meshHud() {
+    if (SES && SES.src === 'key') {
+      const s = SES;
+      const idx = idxOf(s.mask);
+      const ev = (k) => ({ key: k, code: /^[xyz]$/i.test(k) ? 'Key' + k.toUpperCase() : '', shiftKey: k.length === 1 && /^[xyz]$/i.test(k) && S.tm.plane, preventDefault() {} });
+      return {
+        key: 'ses', title: { move: '移動', rotate: '回転', scale: '拡大縮小' }[s.kind] || '変形', info: (S.infoText || '').split('\n').filter((l) => !/Enter\/クリック|数値で動かすには/.test(l)).join('\n'), // キーボード前提の説明の行は、タッチでは出さない
+        axis: idx.length === 1 ? 'XYZ'[idx[0]] : null, plane: idx.length === 2, local: !!s.local, num: s.num,
+        onKey: (k) => { sesKey(ev(k)); invalidate(); }, onOk: () => endSession(true), onCancel: () => endSession(false),
+      };
+    }
+    if (SES || SCULPT || STK) return null;
+    const has = EDIT ? editEntry() && editEntry().es.v.size > 0 : selEntries().length > 0;
+    if (!has) return null;
+    return {
+      key: 'idle', actions: [
+        { label: '移動', act: () => startKeyTransform('move') },
+        { label: '回転', act: () => startKeyTransform('rotate') },
+        { label: '拡大縮小', act: () => startKeyTransform('scale') },
+        { label: '範囲選択', act: () => { BOXONCE = true; setStatusTemp('範囲選択: 囲みたい範囲を指でなぞってください'); }, on: BOXONCE },
+        { label: S.extend ? '追加選択:入' : '追加選択', act: () => { S.extend = !S.extend; updateUI(); }, on: !!S.extend },
+      ],
+    };
+  }
+  let THUD = null, THUD_DESC = null, THUD_SIG = '';
+  function updateThud() {
+    if (!V.view) return;
+    let d = null;
+    if (touchUI()) {
+      for (const fn of X.huds) {
+        try {
+          d = fn();
+        } catch (_) {
+          d = null;
+        }
+        if (d) break;
+      }
+      if (!d) d = meshHud();
+    }
+    if (!THUD) {
+      THUD = document.createElement('div');
+      THUD.className = 'te-thud';
+      THUD.addEventListener('pointerdown', (e) => e.stopPropagation()); // バーの上の操作が、3D画面の操作にならないように
+      THUD.addEventListener('click', thudClick);
+      V.view.appendChild(THUD);
+    }
+    THUD_DESC = d;
+    // ボタンの並びが変わるときだけ作り直す(値の文字だけが変わるときは、文字だけ差し替える。押している最中のボタンが入れ替わらないように)
+    const sig = d ? JSON.stringify([d.key, !!(d.info || d.title), d.axis, d.plane, d.local, d.num, S.tm, (d.actions || []).map((a) => a.label + (a.on ? '*' : ''))]) : '';
+    if (sig === THUD_SIG) {
+      const ti = THUD.querySelector('.ti');
+      const txt = d ? d.info || d.title : '';
+      if (ti && ti.textContent !== txt) ti.textContent = txt;
+      return;
+    }
+    THUD_SIG = sig;
+    THUD.classList.toggle('on', !!d);
+    if (!d) {
+      THUD.innerHTML = '';
+      return;
+    }
+    const b = (id, label, cls) => `<button type="button" data-h="${id}"${cls ? ' class="' + cls + '"' : ''}>${label}</button>`;
+    let h = '';
+    if (d.actions) h = `<div class="tr">${d.actions.map((a, i) => b('a' + i, a.label, a.on ? 'on' : '')).join('')}</div>`;
+    else {
+      const T = S.tm;
+      if (d.info || d.title) h += `<div class="ti">${esc(d.info || d.title)}</div>`;
+      h += '<div class="tr">' + b('ok', '✓ 確定', 'ok') + b('ng', '✕ 取消', 'ng');
+      for (const k of ['x', 'y', 'z']) h += b('k:' + k, k.toUpperCase(), d.axis === k.toUpperCase() ? 'on' : '');
+      h += b('plane', '平面除外', T.plane ? 'on' : '') + b('local', 'ローカル', d.local ? 'on' : '') + b('num', '数値', T.num || d.num ? 'on' : '') + b('prec', '精密', T.prec ? 'on' : '') + b('snap', 'きざみ', T.snap ? 'on' : '') + '</div>';
+      if (T.num || d.num) h += '<div class="tr">' + [...'0123456789.-'].map((k) => b('k:' + k, k)).join('') + b('k:Backspace', '⌫') + '</div>';
+    }
+    THUD.innerHTML = h;
+  }
+  function thudClick(e) {
+    const bt = e.target.closest('button[data-h]');
+    const d = THUD_DESC;
+    if (!bt || !d) return;
+    const id = bt.dataset.h;
+    e.stopPropagation();
+    if (id[0] === 'a' && d.actions) d.actions[+id.slice(1)].act();
+    else if (id === 'ok') d.onOk();
+    else if (id === 'ng') d.onCancel();
+    else if (id.startsWith('k:')) d.onKey(id.slice(2), S.tm.plane);
+    else if (id === 'local') {
+      if (d.axis) d.onKey(d.axis.toLowerCase(), false); // 同じ軸をもう一度 = ローカル ⇔ グローバル
+      else setStatusTemp('先に X・Y・Z のどれかを押してください');
+    } else if (id === 'plane') S.tm.plane = !S.tm.plane;
+    else if (id === 'num') S.tm.num = !S.tm.num;
+    else if (id === 'prec') S.tm.prec = !S.tm.prec;
+    else if (id === 'snap') S.tm.snap = !S.tm.snap;
+    THUD_SIG = '';
+    updateThud();
+    invalidate();
+  }
+
   // ---- 変形中のマウス無限移動(ポインターロック) ----
   // ロック中はブラウザが「動いた量」だけを渡してくるので、画面の端で止まらずに動かし続けられる。
   // 変形の計算はマウス位置の差分で動いているので、そのまま動きの量を足していくだけで済む(Blender と同じ結果になる)。
@@ -9948,7 +10064,15 @@
     if (EDIT ? !editEntry().es.v.size : !selEntries().length) return setStatusTemp(EDIT ? '頂点・辺・面を選んでから操作してください' : 'オブジェクトを選んでから操作してください');
     const x = Number.isFinite(V.mx) ? V.mx : V.w / 2;
     const y = Number.isFinite(V.my) ? V.my : V.h / 2;
-    beginSession(kind, { src: 'key', x, y });
+    if (!beginSession(kind, { src: 'key', x, y })) return;
+    if (V.ptype === 'touch' && SES && kind !== 'move') {
+      // 指で操作するときは、回転・拡大縮小の「ダイヤル」の基準を、ピボットから少し離れた位置にする(指の動きの量で回る・大きくなる)
+      const pv = toScreen(SES.pivot);
+      SES.x0 = SES.x = SES.lx = pv.x + 110;
+      SES.y0 = SES.y = SES.ly = pv.y;
+      sesReset();
+      sesApply();
+    }
   }
   // 変形中のキー。処理したら true
   function sesKey(e) {
@@ -10389,8 +10513,16 @@
     V.mx = p.x;
     V.my = p.y;
     V.ptype = e.pointerType;
+    V.hp = e.pointerType; // ロックの判定(タッチ・ペンでは使わない)より先に、いま触れたものの種類を記録する
     if (SES && SES.src === 'key') {
       e.preventDefault();
+      if (e.pointerType === 'touch') {
+        // 指: 触れただけでは確定しない。指を動かすと変形が進む(確定・取消は操作バーのボタン)
+        SES.lx = p.x;
+        SES.ly = p.y;
+        DR = { kind: 'sesdrag', id: e.pointerId };
+        return;
+      }
       endSession(e.button !== 2);
       return;
     }
@@ -10492,6 +10624,12 @@
         DR = { kind: 'knife', id: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y };
         return;
       }
+      if (BOXONCE && !S.nav) {
+        // 範囲選択(操作バーの「範囲選択」): 次のドラッグを1回だけボックス選択にする
+        BOXONCE = false;
+        DR = { kind: 'click', id: e.pointerId, x0: p.x, y0: p.y, box: true, extend: S.extend };
+        return;
+      }
       const d1 = { kind: 'touch1', id: e.pointerId, nav: S.nav || 'orbit', x0: p.x, y0: p.y, lx: p.x, ly: p.y, t: performance.now(), moved: false, extend: S.extend, lp: 0 };
       DR = d1;
       // 長押し(動かさずに約0.55秒)でコンテキストメニュー(右クリックの代わり)
@@ -10583,7 +10721,7 @@
       return;
     }
     if (DR.id !== e.pointerId) return;
-    if (DR.kind === 'gizmo') sesMove(p.x, p.y, e);
+    if (DR.kind === 'gizmo' || DR.kind === 'sesdrag') sesMove(p.x, p.y, e);
     else if (DR.kind === 'sculpt') sculptMove(p.x, p.y, e);
     else if (DR.kind === 'circle') circleApply(p.x, p.y);
     else if (DR.kind === 'knife') {
@@ -10663,7 +10801,9 @@
         if (d.box) boxSelect(d, p.x, p.y, d.extend);
         else clickPick(p.x, p.y, d.extend);
       }
-    } else if (d.kind === 'touch1' && !cancel && !d.moved && performance.now() - d.t < CFG.tapMs) clickPick(p.x, p.y, d.extend);
+    } else if (d.kind === 'touch1' && !cancel && !d.moved && performance.now() - d.t < CFG.tapMs) {
+      if (!xPtrTap(e, p)) clickPick(p.x, p.y, d.extend);
+    }
     invalidate();
   }
 
@@ -11990,6 +12130,7 @@
         { label: 'グリッド', check: S.grid, act: () => setGrid(!S.grid), disabled: !rdy },
         { label: 'スナップ', check: S.snap, act: () => setSnap(!S.snap) },
         { label: '変形中にマウスを無限に動かす(Blender風)', check: S.infMouse, act: () => ((S.infMouse = !S.infMouse), updateUI()) },
+        { label: 'タッチ用の操作バー(変形の確定・軸・数値入力)', check: S.thud, act: () => ((S.thud = !S.thud), updateUI()) },
         { sep: 1 },
         { label: '座標系: グローバル', check: S.frame === 'global', act: () => setFrame('global') },
         { label: '座標系: ローカル', check: S.frame === 'local', act: () => setFrame('local') },
@@ -12776,6 +12917,7 @@
     menus: new Map(), menuDefs: new Map(), toolbar: new Map(), wsDefs: new Map(), wsPanels: new Map(),
     modes: new Map(), keyFns: [], ptrFns: [], sections: new Map(), propCbs: [],
     badges: [], rowBtns: [], serial: new Map(), animProv: new Map(), helpSections: [],
+    huds: [], // タッチ用の操作バーの内容を返す関数(拡張から追加できる)
     before: [], after: [], overlays: [], pendingScene: [], sceneObjs: new Set(),
     camOv: null, renderFn: null, studio: true, fold: new Set(), tlTouched: false,
   };
@@ -13677,6 +13819,14 @@
     }
     return false;
   }
+  // 指でちょんと触れた(動かさずに離した)とき、モードの処理が先に受け取れる(true を返すと、オブジェクトの選択はしない)
+  function xPtrTap(e, p) {
+    for (const h of X.ptrFns) {
+      if (h.mode && !(Array.isArray(h.mode) ? h.mode : [h.mode]).includes(S.mode)) continue;
+      if (h.h.tap && xtry('ポインター', h.h.tap, e, p)) return true;
+    }
+    return false;
+  }
   function xPtrDown(e, p) {
     for (const h of X.ptrFns) {
       if (h.mode && !(Array.isArray(h.mode) ? h.mode : [h.mode]).includes(S.mode)) continue;
@@ -13914,6 +14064,12 @@
     },
     // G0-5
     ui: {
+      // タッチ用の操作バーの内容を返す関数を足す(返す記述は、変形中 / 変形していないとき の2通り。three-editor.js の meshHud を参照)
+      touchHud(fn) {
+        X.huds.push(fn);
+        invalidate();
+        return () => X.huds.splice(X.huds.indexOf(fn), 1);
+      },
       menu: {
         add(menu, items, o) {
           o = o || {};
@@ -14078,6 +14234,9 @@
       camera: () => V.cam,
       size: () => ({ w: V.w, h: V.h, dpr: V.dpr }),
       infMouse: () => !!S.infMouse, // 変形中にマウスを無限に動かす設定(ポインターロック)
+      touchMods: () => S.tm, // タッチ用の操作バーの「精密・きざみ」の状態
+      // ワールド座標 [x,y,z] を、ビューポート上の画面座標(CSSピクセル)にする
+      project: (w) => { const q = toScreen(new THREE.Vector3(w[0], w[1], w[2])); return { x: q.x, y: q.y, behind: !!q.behind }; },
       view: () => ({ t: VW.t.slice(), dist: VW.dist, yaw: VW.yaw, pitch: VW.pitch, ortho: VW.ortho }),
       // 視点を指定する(注視点 t・距離 dist・向き yaw/pitch(ラジアン))
       setView(o) {

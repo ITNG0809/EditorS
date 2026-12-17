@@ -1318,12 +1318,13 @@
   };
   // マウスの動きを足していく(Shift: 精密=10分の1、Ctrl: きざみ)。ロック中の無限移動でも、画面の端で止まらない
   function tsMove(ts, x, y, e) {
-    const slow = e && e.shiftKey ? 0.1 : 1;
+    const tm = ext.viewport.touchMods ? ext.viewport.touchMods() : {};
+    const slow = (e && e.shiftKey) || tm.prec ? 0.1 : 1; // Shift(タッチでは「精密」)
     ts.ex += (x - ts.lx) * slow;
     ts.ey += (y - ts.ly) * slow;
     ts.lx = x;
     ts.ly = y;
-    ts.snapOn = !!(e && (e.ctrlKey || e.metaKey));
+    ts.snapOn = !!(e && (e.ctrlKey || e.metaKey)) || !!tm.snap; // Ctrl(タッチでは「きざみ」)
     applyTransform(ts, ts.ex, ts.ey);
   }
   function applyTransform(ts, x, y) {
@@ -1512,7 +1513,7 @@
   }
 
   /* ============================ ウェイトペイント ============================ */
-  const WP = { brush: 'add', radius: 60, strength: 0.5, falloff: 'smooth', value: 1, front: true, sym: [false, false, false], pressStr: true, pressSize: false, finger: false, heat: true, norm: true, active: null };
+  const WP = { brush: 'add', radius: 60, strength: 0.5, falloff: 'smooth', value: 1, front: true, sym: [false, false, false], pressStr: true, pressSize: false, finger: false, heat: true, norm: true, active: null, pick: false, showBones: true, filter: '' };
   const WP_BRUSHES = { add: '追加', sub: '減算', blend: 'ブレンド', smooth: 'スムーズ', mix: 'ミックス' };
   const FALLOFFS = { smooth: (t) => 1 - (3 * t * t - 2 * t * t * t), sphere: (t) => Math.sqrt(Math.max(0, 1 - t * t)), root: (t) => Math.sqrt(Math.max(0, 1 - t)), sharp: (t) => (1 - t) * (1 - t), linear: (t) => 1 - t, constant: () => 1 };
   const FALLOFF_NAMES = { smooth: 'スムーズ', sphere: '球', root: 'ルート', sharp: 'シャープ', linear: 'リニア', constant: '一定' };
@@ -1599,7 +1600,10 @@
     if (!t) return;
     const rig = rigOf(t.ae);
     WPS = { e: t.e, ae: t.ae, md: t.md, vw: vwFromVG(t.e), heat: null, stroke: null, dirty: false, mir: {} };
-    const first = rig.bones.find((b) => b.id === WP.active && b.deform !== false) || rig.bones.find((b) => b.deform !== false);
+    // ボーン編集・ポーズで選んでいたボーンがあれば、それを描くボーンにする
+    const ab = activeBone(t.ae.id);
+    const fromArm = ab != null ? rig.bones.find((b) => b.id === ab && b.deform !== false) : null;
+    const first = fromArm || rig.bones.find((b) => b.id === WP.active && b.deform !== false) || rig.bones.find((b) => b.deform !== false);
     WP.active = first ? first.id : null;
     wpBuild();
     UI.refresh();
@@ -1725,6 +1729,130 @@
     let bi = best.t[0], bdd = Infinity;
     for (const i of best.t) { const dd = w.W[i].distanceTo(best.p); if (dd < bdd) { bdd = dd; bi = i; } }
     return bi;
+  }
+  /* ---- 描くボーンを選ぶ(ビューポートで直接) ---- */
+  const distSeg = (px, py, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const u = l2 > 1e-9 ? clamp(((px - a.x) * dx + (py - a.y) * dy) / l2, 0, 1) : 0;
+    return Math.hypot(px - (a.x + dx * u), py - (a.y + dy * u));
+  };
+  // 画面の (px,py) に近いボーン(線分への距離が tol 以内で最も近いもの)
+  function wpBoneAt(px, py, tol) {
+    const w = WPS;
+    if (!w) return null;
+    const rig = rigOf(w.ae);
+    const sol = solveRig(w.ae);
+    const Wa = worldOf(w.ae);
+    let best = null, bd = tol;
+    for (const b of rig.bones) {
+      if (b.deform === false || isHid(rig, b.id)) continue;
+      const sg = boneScreenSeg(w.ae, b, sol, Wa);
+      if (!sg) continue;
+      const d = distSeg(px, py, sg[0], sg[1]);
+      if (d < bd) { bd = d; best = b.id; }
+    }
+    return best;
+  }
+  // メッシュの表面の (px,py) を、いちばん強く動かしているボーン
+  function wpSampleBone(px, py) {
+    const w = WPS;
+    if (!w) return null;
+    const hit = wpHit(px, py);
+    if (hit < 0) return null;
+    const o = w.vw[hit];
+    if (!o) return null;
+    let bid = null, bw = 0;
+    for (const k of Object.keys(o)) if (o[k] > bw) { bw = o[k]; bid = +k; }
+    return bid;
+  }
+  // 描くボーンを決める。ボーン編集・ポーズの選択も同じボーンにそろえる
+  function setWeightBone(id, notify) {
+    const w = WPS;
+    if (!w || id == null) return;
+    const rig = rigOf(w.ae);
+    const b = boneById(rig, id);
+    if (!b) return;
+    WP.active = id;
+    const s = selOf(w.ae.id);
+    s.clear();
+    s.add(id);
+    RG.active.set(w.ae.id, id);
+    wpColors();
+    if (notify !== false) NOTE('描くボーン: ' + b.name, 1400);
+    UI.refresh();
+    setTimeout(() => {
+      const row = document.querySelector('#three-editor .rg-list .act');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+    }, 80);
+  }
+  // クリック・タップで描くボーンを選ぶ: ボーンの近くならそのボーン、なければ、その場所を動かしているボーン
+  function wpPickAt(px, py, pointerType) {
+    const tol = pointerType === 'touch' ? 26 : 14;
+    const id = wpBoneAt(px, py, tol);
+    const pick = id != null ? id : wpSampleBone(px, py);
+    if (pick == null) { NOTE('そこにはボーンも、ウェイトのある面もありません', 1500); return false; }
+    setWeightBone(pick);
+    return true;
+  }
+  // 親へ・子へ(Blender のボーン選択の [ と ] と同じ)
+  function wpStep(dir) {
+    const w = WPS;
+    if (!w) return;
+    const rig = rigOf(w.ae);
+    const cur = boneById(rig, WP.active);
+    if (!cur) return;
+    let next = null;
+    if (dir === 'parent') next = cur.parent != null ? boneById(rig, cur.parent) : null;
+    else next = rig.bones.find((b) => b.parent === cur.id && b.deform !== false);
+    if (next && next.deform === false) next = null;
+    if (next) setWeightBone(next.id);
+    else NOTE(dir === 'parent' ? '親のボーンがありません' : '子のボーンがありません', 1400);
+  }
+  // ウェイトペイント中のボーン表示(画面の手前に重ねる。描くボーンは黄色・ロックは赤)
+  function drawWeightBones(c) {
+    const w = WPS;
+    if (!w || !WP.showBones) return;
+    const rig = rigOf(w.ae);
+    const sol = solveRig(w.ae);
+    const Wa = worldOf(w.ae);
+    const lock = lockMap(w);
+    c.lineCap = 'round';
+    let act = null;
+    for (const b of rig.bones) {
+      if (b.deform === false || isHid(rig, b.id)) continue;
+      const sg = boneScreenSeg(w.ae, b, sol, Wa);
+      if (!sg) continue;
+      if (b.id === WP.active) { act = [b, sg]; continue; }
+      c.strokeStyle = lock[b.id] ? 'rgba(255,110,110,0.85)' : 'rgba(255,255,255,0.55)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(sg[0].x, sg[0].y);
+      c.lineTo(sg[1].x, sg[1].y);
+      c.stroke();
+      c.fillStyle = c.strokeStyle;
+      c.beginPath();
+      c.arc(sg[0].x, sg[0].y, 3, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (act) {
+      const [b, sg] = act;
+      c.strokeStyle = 'rgba(0,0,0,0.7)';
+      c.lineWidth = 8;
+      c.beginPath(); c.moveTo(sg[0].x, sg[0].y); c.lineTo(sg[1].x, sg[1].y); c.stroke();
+      c.strokeStyle = '#ffd84a';
+      c.lineWidth = 5;
+      c.beginPath(); c.moveTo(sg[0].x, sg[0].y); c.lineTo(sg[1].x, sg[1].y); c.stroke();
+      c.fillStyle = '#ffd84a';
+      c.beginPath(); c.arc(sg[0].x, sg[0].y, 5, 0, Math.PI * 2); c.fill();
+      c.font = '600 13px system-ui, sans-serif';
+      const tw = c.measureText(b.name).width + 14;
+      const lx = (sg[0].x + sg[1].x) / 2 + 10, ly = (sg[0].y + sg[1].y) / 2 - 10;
+      c.fillStyle = 'rgba(0,0,0,0.72)';
+      c.fillRect(lx, ly - 11, tw, 22);
+      c.fillStyle = '#ffd84a';
+      c.textBaseline = 'middle';
+      c.fillText(b.name, lx + 7, ly);
+    }
   }
   // 操作ボタン
   function wpOp(kind) {
@@ -1985,9 +2113,22 @@
   RG.extend = false;
   const ptrHandler = {
     down(e, p) {
-      if (TS && TS.keyDrive) { endTransform(e.button !== 2); return true; } // キーで始めた変形はクリックで確定(右クリックは取り消し)
+      RG.hp = e.pointerType; // タッチ・ペンではポインターロックを使わない(ロックの判定より先に記録する)
+      MOUSE.x = e.clientX; MOUSE.y = e.clientY;
+      if (TS && TS.keyDrive) {
+        if (e.pointerType === 'touch') { TS.lx = p.x; TS.ly = p.y; return true; } // 指: 触れただけでは確定しない。動かすと変形が進む(確定・取消は操作バー)
+        endTransform(e.button !== 2);
+        return true;
+      }
+      if (RG.boxOnce && RG.mode !== 'weight') { RG.boxOnce = false; RG.box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: !!(e.shiftKey || RG.extend), moved: false }; return true; } // 範囲選択(操作バー) // キーで始めた変形はクリックで確定(右クリックは取り消し)
       if (RG.mode === 'weight') {
+        // ボーンを選ぶ: 「ボーンを選ぶ」モード中、または Ctrl+クリック(マウス)
+        if (WPS && (WP.pick || e.ctrlKey || e.metaKey)) {
+          if (e.pointerType === 'touch') return false; // 指のタップは tap() で選ぶ(ドラッグは視点操作)
+          if (e.button === 0) { wpPickAt(p.x, p.y, e.pointerType); return true; }
+        }
         if (e.pointerType === 'touch' && !WP.finger) return false;
+        if (e.pointerType === 'touch' && WP.pick) return false;
         if (!WPS || WP.active == null) return false;
         if (e.pointerType !== 'touch' && e.button !== 0) return false;
         const hit = wpHit(p.x, p.y);
@@ -2006,6 +2147,19 @@
         if (beginTransform(RG.tool, RG.axis, p.x, p.y)) { TS.drag = true; return true; }
       }
       return hit != null || e.pointerType !== 'touch';
+    },
+    // 指で何もない所をちょんと触れた: ボーンの選択だけを解除する(アーマチュアのオブジェクトの選択は外さない)
+    tap(e, p) {
+      if (RG.mode === 'weight') {
+        // ウェイトペイント中の指のタップ: 「ボーンを選ぶ」モードならボーンを選ぶ。そうでなければ何もしない(メッシュの選択が外れて、ウェイトペイントが終わってしまわないように)
+        if (WPS && WP.pick) wpPickAt(p.x, p.y, e.pointerType);
+        return !!WPS;
+      }
+      const ae = activeArm();
+      if (!ae || !RG.mode) return false;
+      if (hitBone(ae, p) != null) return false;
+      if (!(e.shiftKey || RG.extend)) selectBone(ae, null, false);
+      return true;
     },
     move(e, p) {
       if (RG.mode === 'weight' && WPS && WPS.stroke) {
@@ -2047,7 +2201,20 @@
 
   /* ---- キー ---- */
   function startKeyTransform(kind) {
-    const p = mouseP();
+    let p = mouseP();
+    if (RG.hp === 'touch') {
+      // 指で操作するときは、回転・拡大縮小の「ダイヤル」の基準を、ピボットから少し離れた位置にする
+      const ae = activeArm();
+      const sel = ae ? selBones(ae) : [];
+      if (sel.length && kind !== 'g') {
+        const sol = RG.mode === 'bone' ? null : solveRig(ae);
+        const Wa = worldOf(ae);
+        const hs = sel.map((b) => (sol ? posOf(sol.M.get(b.id)) : v3(b.head)));
+        const c = hs.reduce((a, h) => a.add(h), new (T().Vector3)()).divideScalar(hs.length).applyMatrix4(Wa);
+        const sp = toScreen(c);
+        p = { x: sp.x + 110, y: sp.y };
+      }
+    }
     if (beginTransform(kind, null, p.x, p.y)) { TS.keyDrive = true; NOTE({ g: '移動', r: '回転', s: '拡大縮小', roll: 'ロール' }[kind] + ': クリック・Enter で確定 / 右クリック・Esc で取り消し / X・Y・Z(2回でローカル・Shiftで平面)/ 数字で数値入力 / Shift 精密・Ctrl きざみ', 3200); }
   }
   function rigKey(e) {
@@ -2075,6 +2242,7 @@
       if (k === 'Backspace') { TS.num = TS.num.slice(0, -1); redo(); return true; }
       return true;
     }
+    if (mode === 'weight' && WPS && !mod && !e.altKey && (k === '[' || k === ']')) { wpStep(k === '[' ? 'parent' : 'child'); return true; } // 描くボーンを、親へ・子へ
     if (mode === 'object') {
       if (mod && k === 'p') { parentMenu(); return true; }
       if (e.altKey && k === 'p') { clearParent(); return true; }
@@ -2402,7 +2570,14 @@
         h += `<div class="rg-r">対称 ${[0, 1, 2].map((i) => `<label><input type="checkbox" data-a="w-sym" data-i="${i}"${WP.sym[i] ? ' checked' : ''}>${'XYZ'[i]}</label>`).join('')}<label><input type="checkbox" data-a="w-set" data-f="pressStr"${WP.pressStr ? ' checked' : ''}>筆圧→強さ</label><label><input type="checkbox" data-a="w-set" data-f="pressSize"${WP.pressSize ? ' checked' : ''}>筆圧→半径</label></div>`;
         h += `<div class="rg-r"><label><input type="checkbox" data-a="w-set" data-f="finger"${WP.finger ? ' checked' : ''}>指でも描く(タブレット)</label></div>`;
         h += `<div class="rg-h">ウェイトの操作</div><div class="rg-r">${['normalize|正規化', 'limit|影響数を4に制限', 'clean|クリーン(0.01未満を消す)', 'mirror|ミラー(+X→-X)', 'invert|アクティブを反転', 'clear|アクティブを消す'].map((s) => btn('w-op', s.split('|')[0], s.split('|')[1])).join('')}</div>`;
-        h += `<div class="rg-h">描くボーン(🔒=ロック)</div><div class="rg-list">${rig.bones.filter((b) => b.deform !== false).map((b) => { const lk = e.x.rig.lock && e.x.rig.lock[b.id]; return `<div class="rg-r" style="gap:2px"><button type="button" data-a="w-pick" data-id="${b.id}" class="${WP.active === b.id ? 'act' : ''}" style="flex:1">${esc(b.name)}</button><button type="button" data-a="w-lock" data-id="${b.id}" aria-pressed="${!!lk}" title="ロック" style="min-width:36px">${lk ? '🔒' : '🔓'}</button></div>`; }).join('')}</div>`;
+        const actB = rig.bones.find((b) => b.id === WP.active);
+        const depthOf = (b) => { let d = 0, c = b; while (c && c.parent != null && d < 40) { c = rig.bones.find((x) => x.id === c.parent); d++; } return d; };
+        const flt = (WP.filter || '').trim().toLowerCase();
+        h += `<div class="rg-h">描くボーンを選ぶ</div><div class="rg-r">${btn('w-pickmode', null, 'ボーンを選ぶモード', { on: WP.pick })}${btn('w-showbones', null, 'ボーン表示', { on: WP.showBones })}</div>`;
+        h += `<div class="rg-r"><span style="flex:1">いま描くボーン: <b>${actB ? esc(actB.name) : '(なし)'}</b></span>${btn('w-step', 'parent', '↑親')}${btn('w-step', 'child', '↓子')}</div>`;
+        h += `<div class="rg-r" style="font-size:11px;opacity:.75">${WP.pick ? 'クリック/タップ: ボーンの近く→そのボーン、メッシュ上→そこを動かしているボーンを選びます' : 'Ctrl+クリックでも選べます(ボーンの近く/メッシュ上)'}</div>`;
+        h += `<div class="rg-r"><input type="search" data-a="w-filter" placeholder="ボーン名で絞り込み" value="${esc(WP.filter || '')}" style="flex:1"></div>`;
+        h += `<div class="rg-h">描くボーン(🔒=ロック)</div><div class="rg-list">${rig.bones.filter((b) => b.deform !== false).map((b) => { const lk = e.x.rig.lock && e.x.rig.lock[b.id]; const hid = flt && !b.name.toLowerCase().includes(flt); return `<div class="rg-r" style="gap:2px${hid ? ';display:none' : ''}"><button type="button" data-a="w-pick" data-id="${b.id}" class="${WP.active === b.id ? 'act' : ''}" style="flex:1;text-align:left;padding-left:${6 + depthOf(b) * 10}px">${esc(b.name)}</button><button type="button" data-a="w-lock" data-id="${b.id}" aria-pressed="${!!lk}" title="ロック" style="min-width:36px">${lk ? '🔒' : '🔓'}</button></div>`; }).join('')}</div>`;
       }
     }
     return h + '</div>';
@@ -2422,11 +2597,24 @@
       else if (a === 'm-auto') { const md = e.mods.find((m) => m.type === 'armature'); const ae = md && ext.core.entry(md.p.arm); if (ae) { autoWeights(e, ae, {}); if (WPS) WPS.vw = vwFromVG(e); SKIN_SIG.delete(e.id); ext.core.rebuild(e.id); commitRig('自動ウェイト'); if (WPS) wpBuild(); } }
       else if (a === 'w-brush') { WP.brush = t.dataset.v; UI.refresh(); }
       else if (a === 'w-op') wpOp(t.dataset.v);
-      else if (a === 'w-pick') { WP.active = +t.dataset.id; wpColors(); UI.refresh(); }
+      else if (a === 'w-pick') setWeightBone(+t.dataset.id, false);
+      else if (a === 'w-pickmode') { WP.pick = !WP.pick; UI.refresh(); }
+      else if (a === 'w-showbones') { WP.showBones = !WP.showBones; ext.viewport.invalidate(); UI.refresh(); }
+      else if (a === 'w-step') wpStep(t.dataset.v);
       else if (a === 'w-lock') { e.x.rig.lock = e.x.rig.lock || {}; const k = +t.dataset.id; if (e.x.rig.lock[k]) delete e.x.rig.lock[k]; else e.x.rig.lock[k] = true; commitRig('ウェイトのロック'); }
       return;
     }
     if (!isChange && ev.type !== 'input') return;
+    if (a === 'w-filter') {
+      // 入力のたびに一覧を作り直すと入力欄の選択が外れるので、表示の出し入れだけをその場で行う
+      WP.filter = t.value;
+      const f = (t.value || '').trim().toLowerCase();
+      for (const row of t.closest('.rg9').querySelectorAll('.rg-list > .rg-r')) {
+        const nm = (row.querySelector('[data-a="w-pick"]') || {}).textContent || '';
+        row.style.display = f && !nm.toLowerCase().includes(f) ? 'none' : '';
+      }
+      return;
+    }
     if (a === 'w-set') {
       const f = t.dataset.f;
       if (t.type === 'checkbox') WP[f] = t.checked;
@@ -2558,6 +2746,7 @@
   // 変形中の情報(値・軸)と、ロック中のカーソル、ボックス選択の四角
   ext.viewport.overlay((c) => {
     const sz = ext.viewport.size();
+    if (RG.mode === 'weight') drawWeightBones(c);
     if (RG.box && RG.box.moved) {
       const b = RG.box;
       const x = Math.min(b.x0, b.x1), y = Math.min(b.y0, b.y1), w = Math.abs(b.x1 - b.x0), h = Math.abs(b.y1 - b.y0);
@@ -2605,6 +2794,38 @@
       c.fillText(TS.info, 18, sz.h - 21);
     }
   });
+  // タッチ用の操作バー: 変形中は 確定・取消・軸・数値入力、そうでないときは 移動・回転・拡大縮小・範囲選択 のはじめるボタン
+  ext.ui.touchHud(() => {
+    if (RG.mode === 'weight' && WPS) {
+      return { key: 'wp', actions: [
+        { label: 'ボーンを選ぶ', act: () => { WP.pick = !WP.pick; UI.refresh(); }, on: !!WP.pick },
+        { label: '↑親', act: () => wpStep('parent') },
+        { label: '↓子', act: () => wpStep('child') },
+        { label: 'ボーン表示', act: () => { WP.showBones = !WP.showBones; ext.viewport.invalidate(); UI.refresh(); }, on: !!WP.showBones },
+      ] };
+    }
+    const ae = activeArm();
+    if (!RG.mode || !ae || RG.mode === 'weight') return null;
+    if (TS) {
+      if (!TS.keyDrive) return null;
+      const fk = (k, sh) => ({ key: k, shiftKey: !!sh, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {} });
+      return {
+        key: 'rig', title: { g: '移動', r: '回転', s: '拡大縮小', roll: 'ロール' }[TS.kind] || '変形', info: TS.info,
+        axis: TS.axis ? TS.axis.toUpperCase() : null, plane: !!TS.plane, local: !!TS.local, num: TS.num,
+        onKey: (k, sh) => { rigKey(fk(k, sh)); ext.viewport.invalidate(); },
+        onOk: () => endTransform(true), onCancel: () => endTransform(false),
+      };
+    }
+    const has = selBones(ae).length > 0;
+    const acts = [];
+    if (has) {
+      acts.push({ label: '移動', act: () => startKeyTransform('g') }, { label: '回転', act: () => startKeyTransform('r') }, { label: '拡大縮小', act: () => startKeyTransform('s') });
+      if (RG.mode === 'bone') acts.push({ label: 'ロール', act: () => startKeyTransform('roll') });
+    }
+    acts.push({ label: '範囲選択', act: () => { RG.boxOnce = true; NOTE('範囲選択: 囲みたい範囲を指でなぞってください', 2400); }, on: !!RG.boxOnce });
+    acts.push({ label: RG.extend ? '追加選択:入' : '追加選択', act: () => { RG.extend = !RG.extend; UI.refresh(); }, on: !!RG.extend });
+    return { key: 'rig-idle:' + RG.mode + (has ? 1 : 0), actions: acts };
+  });
   ext.input.key(rigKey, { priority: 50 });
   ext.input.pointer(ptrHandler, { mode: ['bone', 'pose', 'weight'] });
   wireOutlinerDrag();
@@ -2644,6 +2865,17 @@
       { label: 'ボーンを隠す', key: 'H', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { const ids = selBones(e).map((b) => b.id); if (ids.length) { hideBones(e, ids); commitRig('ボーンを隠す'); } }) },
       { label: '選択以外を隠す', key: 'Shift+H', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { const rg = rigOf(e); const ids = rg.bones.filter((b) => !selOf(e.id).has(b.id) && !isHid(rg, b.id)).map((b) => b.id); if (ids.length) { hideBones(e, ids); commitRig('選択以外を隠す'); } }) },
       { label: 'すべて表示', key: 'Alt+H', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { if (revealBones(e)) commitRig('ボーンを表示'); }) },
+      { sep: 1 },
+      { label: '全選択', key: 'A', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { const s = selOf(e.id); s.clear(); const rg = rigOf(e); for (const b of rg.bones) if (!isHid(rg, b.id)) s.add(b.id); ext.viewport.invalidate(); UI.refresh(); }) },
+      { label: '選択を解除', key: 'Alt+A', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { selOf(e.id).clear(); ext.viewport.invalidate(); UI.refresh(); }) },
+      { label: 'つながったボーンをすべて選択', key: 'L', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm((e) => { const sel = selBones(e); if (!sel.length) return; for (const b of sel) selectLinked(e, b.id, true); ext.viewport.invalidate(); UI.refresh(); }) },
+      { label: '移動(ドラッグ・数値入力)', key: 'G', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm(() => startKeyTransform('g')) },
+      { label: '回転', key: 'R', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm(() => startKeyTransform('r')) },
+      { label: '拡大縮小', key: 'S', disabled: () => !['bone', 'pose'].includes(ext.mode.current()), act: withArm(() => startKeyTransform('s')) },
+      { label: '接続の切り替え(親とつなぐ/切る)', key: 'Alt+C', disabled: () => ext.mode.current() !== 'bone', act: withArm((e) => { if (toggleConnect(e, selBones(e).map((b) => b.id))) commitRig('接続の切り替え'); }) },
+      { label: 'ポーズをコピー', key: 'Ctrl+C', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => NOTE(copyPose(e, selBones(e).map((b) => b.id)) + '本のポーズをコピーしました', 1600)) },
+      { label: 'ポーズを貼り付け', key: 'Ctrl+V', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => { if (pastePose(e, false)) commitRig('ポーズの貼り付け'); }) },
+      { label: 'ポーズをミラー貼り付け', key: 'Shift+Ctrl+V', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => { if (pastePose(e, true)) commitRig('ミラー貼り付け'); }) },
       { sep: 1 },
       { label: '選択ボーンのポーズをリセット', key: 'Alt+G/R/S', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => { resetPose(e, selBones(e).map((b) => b.id)); commitRig('ポーズをリセット'); }) },
       { label: '全ボーンのポーズをリセット', disabled: () => ext.mode.current() !== 'pose', act: withArm((e) => { resetPose(e, rigOf(e).bones.map((b) => b.id)); commitRig('ポーズをリセット'); }) },
@@ -2774,6 +3006,7 @@
     skinned: (meshId) => { const e = ext.core.entry(meshId); const md = e.mods.find((m) => m.type === 'armature'); if (!md) return null; return skinVerts(e, A(md.p.arm), e.em.v, null); },
     libSave: (armId, name) => { const id = libSave(A(armId), name); commitRig('ポーズを保存'); return id; },
     libApply: (armId, id, o) => { const n = libApply(A(armId), id, o); commitRig('ポーズを適用'); return n; },
+    selected: (armId) => [...selOf(armId)], // いま選んでいるボーンのID
     selectBones: (armId, ids) => { const e = A(armId); const s = selOf(armId); s.clear(); ids.forEach((i) => s.add(i)); RG.active.set(armId, ids[0] == null ? null : ids[0]); ext.viewport.invalidate(); UI.refresh(); void e; },
     mode: (m) => (m === 'object' || !m ? ext.mode.exit() : ext.mode.enter(m)),
     weightBrush: Object.assign(WP, {}),

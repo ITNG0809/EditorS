@@ -8696,3 +8696,22 @@
   FS.PixelEditor.init(FS.app); FS.VectorEditor.init(FS.app); FS.ImageImport.init(FS.app); FS.ZipImport.init(FS.app); FS.Preview.init(FS.app); FS.Export.init(FS.app); FS.FontImport.init(FS.app); FS.ColorEmoji.init(FS.app); FS.ImageExport.init(FS.app); FS.Custom.init(FS.app);
   init();
 })();
+
+/* 作ったフォントを EditorS の他のエディターへ渡す */
+;(function () {
+  var btn = document.getElementById('btnUse'); if (!btn) return;
+  btn.addEventListener('click', async function () {
+    var A = window.FS.app, P = A && A.project();
+    if (!P) return A.toast('先にプロジェクトを開いてください', true);
+    var io = null; try { io = window.parent !== window && window.parent.CEIO; } catch (e) {}
+    if (!io || !io.addFont) return A.toast('EditorSの中の「Font」から使ってください', true);
+    btn.disabled = true;
+    try {
+      var r = window.FS.builder.buildSfnt(P, { format: 'ttf', style: 'Regular', weight: 400, fsType: 0, kerning: true, liga: true, subs: true, legacyKern: false, tol: 0.5, color: true });
+      var url = await new Promise(function (ok, ng) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = ng; fr.readAsDataURL(new Blob([r.bytes], { type: 'font/ttf' })); });
+      var n = await io.addFont(P.name || 'MyFont', url);
+      A.toast('「' + n + '」を追加しました。コスチュームとアニメーションのフォント一覧で選べます');
+    } catch (e) { A.toast('フォントを渡せませんでした: ' + (e && e.message), true); }
+    finally { btn.disabled = false; }
+  });
+})();

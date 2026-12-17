@@ -169,7 +169,7 @@ const WEBF=[['Archivo','Archivo'],['Archivo Black','Archivo Black'],['Playful(�
 const baseFL=()=>FL0.concat(WEBF.map(w=>({n:w[0],fam:w[1],css:`"${w[1]}",sans-serif`,web:1})));let FL=baseFL();let pal={recent:[],custom:[]};try{Object.assign(pal,JSON.parse(localStorage.getItem('ced_pal')||'{}'))}catch(e){}
 const fillFonts=()=>{const e=$('#fn'),v=e.value||'0';buildFpop();e.value=FL[+v]?v:'0'};
 async function regFont(f){if(f.data){try{const ff=new FontFace(f.n,`url(${f.data})`);await ff.load();document.fonts.add(ff)}catch(e){badFont.add(f.n);alert('フォントを読み込めませんでした: '+f.n)}}
-if(!FL.some(x=>x.n==f.n||x.fam==f.n))FL.push({n:f.n,css:`"${f.n}",${f.fb||'sans-serif'}`});fillFonts();cs.forEach(c=>{c._bb=undefined;c.sh.forEach(s=>s.t=='txt'&&tm(s))});thumbs(true);draw()}
+if(!FL.some(x=>x.n==f.n||x.fam==f.n))FL.push({n:f.n,css:`"${f.n}",${f.fb||'sans-serif'}`});fillFonts();if(f.data&&window.AE_FONTS){const v=`"${f.n}",sans-serif`;if(!window.AE_FONTS.includes(v))window.AE_FONTS.push(v)}cs.forEach(c=>{c._bb=undefined;c.sh.forEach(s=>s.t=='txt'&&tm(s))});thumbs(true);draw()}
 const webLoaded=new Set(),webFail=new Set(),webPrev=new Set(),webOk=new Set(),badFont=new Set();
 async function ensureWeb(f){if(!f.web||webLoaded.has(f.fam)||fonts.some(x=>x.n==f.fam))return;webLoaded.add(f.fam);
 try{const css=await(await fetch('https://fonts.googleapis.com/css2?family='+encodeURIComponent(f.fam).replace(/%20/g,'+')+'&display=swap')).text();
@@ -1244,6 +1244,8 @@ finally{progEnd();svgImport.q=0}}
 $('#czo').onclick=()=>czout();$('#czi').onclick=()=>$('#czf').click();$('#czf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)czin(f)};
 // .sprite3 / .sb3 のボタンはプログラミングエディター側にある。そこから呼ぶための窓口(入出力エンジン本体はこのファイルのまま)
 window.CEIO={s3out:sp=>s3out(sp),sb3out:()=>sb3out(),s3in:f=>s3in(f),czout:sp=>czout(sp),czin:f=>czin(f)};
+// Fontエディターで作ったフォントを登録する(同じ名前は新しいもので置き換え)
+window.CEIO.addFont=async(name,data)=>{const n=String(name).replace(/["'\\,;{}]/g,'').trim()||'MyFont',o={n,data,fb:'sans-serif'};for(const ff of [...document.fonts])if(ff.family.replace(/"/g,'')===n)document.fonts.delete(ff);const i=fonts.findIndex(x=>x.n==n);if(i<0)fonts.push(o);else fonts[i]=o;badFont.delete(n);await regFont(o);if(badFont.has(n))throw Error('フォントを読み込めませんでした');$('#fn').value=FL.findIndex(x=>x.n==n);const l=$('#fnb .fnt');if(l)l.textContent=n;return n};
 // Fontエディター(iframe)向け: スプライトとコスチュームの一覧、選んだコスチュームの画像を渡す
 window.CEIO.fontList=()=>{bcommit();spSave();return SPS.map((s,i)=>({i,name:s.stage?'Stage':s.n,costumes:(s.cs||[]).map((c,j)=>({j,name:c.n}))})).filter(s=>s.costumes.length)};
 window.CEIO.fontAsset=async(i,j)=>{const c=SPS[i].cs[j],a=await costAsset(c);return{data:a.d,ext:a.meta.dataFormat,name:c.n,sprite:SPS[i].n,cx:a.meta.rotationCenterX,cy:a.meta.rotationCenterY,res:a.meta.bitmapResolution||1}};

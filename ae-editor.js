@@ -33,6 +33,7 @@
     ['overlay', 'オーバーレイ', 'overlay'], ['darken', '比較(暗)', 'darken'], ['lighten', '比較(明)', 'lighten'], ['difference', '差の絶対値', 'difference']];
   const PRESETS = [['1920×1080 (HD)', 1920, 1080], ['1280×720 (HD)', 1280, 720], ['1080×1920 (縦)', 1080, 1920], ['1080×1080 (正方形)', 1080, 1080]];
   const FONTS = ['sans-serif', 'serif', 'monospace', 'cursive', '"Hiragino Sans","Noto Sans JP",sans-serif', '"Yu Mincho","Noto Serif JP",serif', 'Impact,sans-serif'];
+  window.AE_FONTS = FONTS; // Fontエディターや追加したフォントもここに入る
   const SHAPES = { rect: '長方形', ellipse: '楕円', polygon: '多角形', star: '星' };
   const LTYPE = { image: '画像', svg: 'SVG', text: 'テキスト', shape: 'シェイプ', solid: '平面', null: 'ヌル', comp: 'コンポジション', sprite: 'スプライト' };
   const LCOL = { image: '#58a6ff', svg: '#58d6a5', text: '#ffd166', shape: '#ff8fa3', solid: '#c792ea', null: '#9aa3b8', comp: '#ff9f43', sprite: '#4dd0e1' };

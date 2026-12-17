@@ -3614,7 +3614,8 @@
   function addItem(path, bytes, extra) {
     var base = path.split('/').pop(), ext = extOf(base);
     if (!MIME[ext]) return false;
-    if (/^\./.test(base) || /(^|\/)__MACOSX\//.test(path)) return false;
+    // コスチューム名が「.」などでも読み込む。隠しファイル扱いは普通のファイルだけ（「..png」は「.」の画像）
+    if ((!extra && /^\./.test(base) && !/^\.\.[a-z]+$/i.test(base)) || /(^|\/)__MACOSX\//.test(path)) return false;
     var blob = new Blob([bytes], { type: MIME[ext] }), dot = base.lastIndexOf('.');
     var it = { path: path, fileBase: dot >= 0 ? base.slice(0, dot) : base, nameBase: null, ext: ext, blob: blob, url: URL.createObjectURL(blob), cp: null, manual: false, skip: false, dup: false, S: null, SC: null,
       dx: 0, dy: 0, sc: 100, adv: null, origin: null };

@@ -3709,6 +3709,58 @@
     } finally { Z.busy = false; setStatus(''); refresh(); }
   }
 
+  /* ================= コスチュームエディターから直接読み込む ================= */
+  function costumeAPI() {
+    try { var io = window.parent !== window && window.parent.CEIO; return io && io.fontList ? io : null; } catch (e) { return null; }
+  }
+  function pickCostumes() {
+    var io = costumeAPI();
+    if (!io) return A.toast('コスチュームと連携するには、EditorSを公開先やローカルサーバーで開き、その中の「Font」から使ってください', true);
+    if (Z.busy) return;
+    var list = io.fontList();
+    if (!list.length) return A.toast('コスチュームがまだありません', true);
+    var d = document.createElement('dialog'), cs = getComputedStyle(document.body);
+    d.style.cssText = 'width:min(460px,92vw);max-height:80vh;overflow:auto;border-radius:12px;background:' + cs.backgroundColor + ';color:' + cs.color;
+    d.innerHTML = '<h3>コスチュームを選ぶ</h3><p class="help">スプライト名のチェックで全部、下のチェックで1個ずつ選べます。コスチューム名が文字になります。</p>' +
+      list.map(function (s) {
+        return '<fieldset><legend><label><input type="checkbox" data-all> <b>' + esc(s.name) + '</b>（' + s.costumes.length + '個）</label></legend>' +
+          s.costumes.map(function (c) { return '<label style="display:block;padding:4px 0"><input type="checkbox" data-s="' + s.i + '" data-c="' + c.j + '"> ' + esc(c.name) + '</label>'; }).join('') + '</fieldset>';
+      }).join('') +
+      '<div class="row" style="position:sticky;bottom:0;background:inherit;padding:8px 0"><button data-x="ok" class="primary">読み込む</button><button data-x="no">キャンセル</button></div>';
+    d.addEventListener('change', function (e) {
+      var f = e.target.closest('fieldset'); if (!f) return;
+      var boxes = Array.from(f.querySelectorAll('[data-s]')), all = f.querySelector('[data-all]');
+      if (e.target === all) boxes.forEach(function (b) { b.checked = all.checked; });
+      else { var n = boxes.filter(function (b) { return b.checked; }).length; all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+    });
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-x]'); if (!b) return;
+      var picks = Array.from(d.querySelectorAll('[data-s]:checked')).map(function (x) { return [+x.dataset.s, +x.dataset.c]; });
+      if (b.dataset.x === 'ok' && !picks.length) return A.toast('コスチュームを選んでください', true);
+      d.close();
+      if (b.dataset.x === 'ok') loadCostumes(io, picks);
+    });
+    d.addEventListener('close', function () { d.remove(); });
+    document.body.appendChild(d); d.showModal();
+  }
+  async function loadCostumes(io, picks) {
+    Z.busy = true; resetItems(); var sprites = new Set(), failed = 0;
+    try {
+      for (var i = 0; i < picks.length; i++) {
+        setStatus('コスチュームを読み込み中… ' + (i + 1) + '/' + picks.length);
+        try {
+          var c = await io.fontAsset(picks[i][0], picks[i][1]); sprites.add(c.sprite);
+          var safe = function (t) { return String(t).replace(/[\\\/]/g, '_'); };
+          addItem(safe(c.sprite) + '/' + (i + 1) + '/' + safe(c.name) + '.' + c.ext, new Uint8Array(c.data), { name: c.name, origin: { x: c.cx, y: c.cy }, res: c.res, sprite: c.sprite });
+        } catch (e) { failed++; console.warn(e); }
+      }
+      Z.meta = { kind: 'EditorS', sprite: sprites.size === 1 ? Array.from(sprites)[0] : '', count: picks.length };
+      Z.name = 'コスチュームエディター'; Z.useName = true; Z.useOrigin = true;
+      syncMetaUI(); applyRule(); clearSources(); Z.sel = Z.items.length ? 0 : -1;
+      A.toast(Z.items.length + '個のコスチュームを読み込みました' + (failed ? '／失敗 ' + failed + '個' : ''), failed > 0);
+    } finally { Z.busy = false; setStatus(''); refresh(); }
+  }
+
   /* ================= 画像の二値化 ================= */
   function decode(it) {
     return new Promise(function (resolve, reject) {
@@ -3854,7 +3906,7 @@
     root = document.getElementById('v-zip'); var P = Z.P;
     root.innerHTML =
       '<div class="zwrap"><div class="gmain">' +
-      '<div class="gbar"><button data-za="open" class="primary">ZIP・画像を選ぶ</button><input type="file" id="zFile" accept=".zip,.sprite3,.sb3,application/zip,image/*" multiple hidden>' +
+      '<div class="gbar"><button data-za="open" class="primary">ZIP・画像を選ぶ</button><button data-za="costume" class="primary">コスチュームから選ぶ</button><input type="file" id="zFile" accept=".zip,.sprite3,.sb3,application/zip,image/*" multiple hidden>' +
       '<select id="zFilter" aria-label="表示"><option value="all">すべて表示</option><option value="bad">未認識のみ</option><option value="dup">重複のみ</option><option value="skip">除外のみ</option></select>' +
       '<button data-za="skipbad" title="文字が決まらない画像をすべて取り込み対象から外す">未認識を除外</button><button data-za="clear">すべて消す</button><span id="zStatus" class="edinfo"></span></div>' +
       '<div id="zNote" class="gnote"></div>' +
@@ -3920,6 +3972,7 @@
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-za]'); if (!b || b.disabled) return; var a = b.dataset.za;
       if (a === 'open') $('#zFile').click();
+      else if (a === 'costume') pickCostumes();
       else if (a === 'setref') { var cur = Z.items[Z.sel]; if (!cur || cur.cp === null) { A.toast('文字が決まっている画像を選んでください', true); return; } Z.P.refChar = itemChar(cur); root.querySelector('[data-zp=refChar]').value = Z.P.refChar; updateScaleUI(); paintPreview(); }
       else if (a === 'reg') registerAll();
       else if (a === 'assign' || a === 'assignsel') assignOrder(a === 'assignsel');
@@ -4806,6 +4859,11 @@
       // 検証：書き出したZIPを読み戻して、ファイル数と目次を確認する
       var back = FS.zip.parse(await blob.arrayBuffer());
       if (back.length !== files.length) throw new Error('書き出したZIPの検証に失敗しました（ファイル数が一致しません）');
+      if (X.send) {
+        // コスチューム画面へ切り替えてから、追加先(現在のスプライト/新しいスプライト)を選んでもらう
+        var p = window.parent; p.PaintNav.go('costume'); p.CEIO.czin(new p.File([blob], name + '.zip'));
+        return;
+      }
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.' + ext;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
       A.toast(items.length + '字を書き出しました（' + name + '.' + ext + '／' + (blob.size / 1024).toFixed(0) + 'KB）' + (skipped ? '／空の ' + skipped + '字は除く' : ''));
@@ -4863,7 +4921,7 @@
       '<div class="grid2"><label><span>文字色</span><input type="color" id="xFg" value="#000000"></label>' +
       '<div><label class="inline"><input type="checkbox" id="xTrans" checked> 背景を透明にする</label><label id="xRowBg"><span>背景色</span><input type="color" id="xBg" value="#ffffff"></label></div></div>' +
       '<h2>プレビュー</h2><canvas id="xPv" class="ipv"></canvas>' +
-      '<p id="xCount" class="help"></p><div class="row"><button data-xa="go" class="primary">書き出す</button><span id="xStatus" class="help"></span></div>' +
+      '<p id="xCount" class="help"></p><div class="row"><button data-xa="go" class="primary">書き出す</button><button data-xa="send">コスチュームエディターへ送る</button><span id="xStatus" class="help"></span></div>' +
       '<p class="help">この書き出しは画像用です。フォントファイル（TTF・OTF・WOFF・WOFF2）の書き出しは、別の機能として用意します。</p></div>';
     var on = function (id, ev, fn) { $(id).addEventListener(ev, fn); };
     on('#xFmt', 'change', function (e) { X.fmt = e.target.value; update(); });
@@ -4879,7 +4937,16 @@
     on('#xFg', 'change', function (e) { X.fg = e.target.value; update(); });
     on('#xBg', 'change', function (e) { X.bg = e.target.value; update(); });
     on('#xTrans', 'change', function (e) { X.transparent = e.target.checked; update(); });
-    root.addEventListener('click', function (e) { var b = e.target.closest('[data-xa=go]'); if (b && !b.disabled) run(); });
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-xa=go],[data-xa=send]'); if (!b || b.disabled || X.busy) return;
+      X.send = b.dataset.xa === 'send';
+      if (X.send) {
+        var io = null; try { io = window.parent !== window && window.parent.CEIO; } catch (err) {}
+        if (!io || !io.czin) return A.toast('EditorSを公開先やローカルサーバーで開き、その中の「Font」から使ってください', true);
+        X.fmt = 'editors'; $('#xFmt').value = 'editors'; update();
+      }
+      run();
+    });
     built = true;
   }
   function show() {

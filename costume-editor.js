@@ -1244,6 +1244,9 @@ finally{progEnd();svgImport.q=0}}
 $('#czo').onclick=()=>czout();$('#czi').onclick=()=>$('#czf').click();$('#czf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)czin(f)};
 // .sprite3 / .sb3 のボタンはプログラミングエディター側にある。そこから呼ぶための窓口(入出力エンジン本体はこのファイルのまま)
 window.CEIO={s3out:sp=>s3out(sp),sb3out:()=>sb3out(),s3in:f=>s3in(f),czout:sp=>czout(sp),czin:f=>czin(f)};
+// Fontエディター(iframe)向け: スプライトとコスチュームの一覧、選んだコスチュームの画像を渡す
+window.CEIO.fontList=()=>{bcommit();spSave();return SPS.map((s,i)=>({i,name:s.stage?'Stage':s.n,costumes:(s.cs||[]).map((c,j)=>({j,name:c.n}))})).filter(s=>s.costumes.length)};
+window.CEIO.fontAsset=async(i,j)=>{const c=SPS[i].cs[j],a=await costAsset(c);return{data:a.d,ext:a.meta.dataFormat,name:c.n,sprite:SPS[i].n,cx:a.meta.rotationCenterX,cy:a.meta.rotationCenterY,res:a.meta.bitmapResolution||1}};
 
 // ===== コスチュームZIP(画像ファイル + manifest.json。manifest.jsonのない一般的な画像ZIPも読み込める) =====
 const CZ_FMT='EditorS-costumes',CZ_VER=1,CZ_MAX=5000;

@@ -5,7 +5,7 @@
  *   ・プロジェクトの保存（IndexedDB「fontstudio-v1」）・JSON・フォント書き出し(TTF/OTF/WOFF など)・ZIP/画像の読み込みは、Font Studio 本来の機能がそのまま動く
  *   ・Font Studio の元の14個のJSは、ファイル数を減らすため fontstudio.js 1本につないである（見出しで探せる）。独自グリフ機能(custom-glyphs.js の節)もここに入っている
  * 開き方: メニューバーの「Font」、またはほかのエディターの切り替えボタン（PaintNav）の「Font」
- * 今は EditorS の他のエディターとのデータ連携はしない（見た目・連携は今後）。連携の入口として open / close / ready / on / state / frame だけ用意している */
+ * コスチュームエディターとは window.parent.CEIO を通して連携する（ZIP読込の「コスチュームから選ぶ」／画像で書き出しの「コスチュームエディターへ送る」）。連携の入口として open / close / ready / on / state / frame だけ用意している */
 (function (global) {
   "use strict";
   const SRC = "./fontstudio.html";

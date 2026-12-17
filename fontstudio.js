@@ -3463,7 +3463,7 @@
 
   /* ================= 状態 ================= */
   var Z = { items: [], view: [], sel: -1, rule: 'auto', auto: true, thr: 128, invert: false, filter: 'all', P: null, busy: false, name: '',
-    meta: null, useName: true, useOrigin: false, frameMode: 'auto', frameW: 16, frameH: 16, fr: null };
+    meta: null, useName: true, useOrigin: false, frameMode: 'auto', frameW: 16, frameH: 16, cx: 0, cy: 0, fr: null };
   var built = false, root, grid;
   var $ = function (s) { return root.querySelector(s); };
 
@@ -3492,8 +3492,8 @@
   function eff(it) { return (Z.useOrigin && Z.fr && it.SC) ? it.SC : it.S; }
   function originOf(it) {
     var S = it.S, rs = S.rs || 1;
-    if (it.origin) return [Math.round(it.origin.x * rs), Math.round(it.origin.y * rs)];
-    return [Math.round(S.W / 2), Math.round(S.H / 2)];
+    var x = it.origin ? it.origin.x : S.W / rs / 2, y = it.origin ? it.origin.y : S.H / rs / 2;
+    return [Math.round((x + Z.cx) * rs), Math.round((y + Z.cy) * rs)]; // Z.cx/cy = もともとの中心からのずれ
   }
   function buildFrame() {
     Z.items.forEach(function (it) { it.SC = null; }); Z.fr = null;
@@ -3576,6 +3576,7 @@
     var glob = mode === 'median' || mode === 'max' || mode === 'ref';
     show('#zRowRef', glob); show('#zRowChar', mode === 'ref'); show('#zRowUpp', mode === 'fixed'); show('#zRowRuler', glob); show('#zRowMetric', glob);
     var m = A.project().metrics, em = m.ascender - m.descender, txt, fi = $('#zFrameInfo');
+    if (Z.frameMode === 'auto' && Z.fr) { $('#zFrameW').value = Z.fr.W; $('#zFrameH').value = Z.fr.H; }
     var plan = items_ready();
     if (fi) fi.textContent = !Z.useOrigin ? '' : (Z.fr ? '座標でそろえた枠: ' + Z.fr.W + '×' + Z.fr.H + ' px（コスチュームの原点が枠の中での位置になります）' : (activeItems().length ? '枠を計算しています…' : '文字が割り当てられた画像があると、座標でそろえる枠を計算します'));
     if (plan.pending) {
@@ -3602,7 +3603,7 @@
 
   /* ================= 読み込み ================= */
   function setStatus(t) { var e = $('#zStatus'); if (e) e.textContent = t; }
-  function resetItems() {
+  function resetItems() { Z.cx = 0; Z.cy = 0; Z.frameMode = 'auto';
     Z.items.forEach(function (it) { if (it.url) URL.revokeObjectURL(it.url); });
     Z.items = []; Z.sel = -1; Z.meta = null; Z.fr = null;
   }
@@ -3858,7 +3859,7 @@
     info.textContent = has ? ({ EditorS: 'EditorSのコスチュームZIP', sprite3: 'Scratchのスプライト（sprite3）', sb3: 'Scratchのプロジェクト（sb3）' }[Z.meta.kind]) + '：' + (Z.meta.sprite ? '「' + Z.meta.sprite + '」 ' : '') + Z.meta.count + '個のコスチューム。' : 'コスチューム情報（manifest.json／sprite.json）のないZIPです。';
     $('#zUseName').disabled = !has; $('#zUseOrigin').disabled = !has; $('#zUseName').checked = Z.useName; $('#zUseOrigin').checked = Z.useOrigin;
     $('#zFrameMode').value = Z.frameMode; $('#zFrameW').value = Z.frameW; $('#zFrameH').value = Z.frameH;
-    $('#zFrameRow').hidden = !Z.useOrigin || Z.frameMode !== 'manual';
+    $('#zFrameRow').hidden = !Z.useOrigin; $('#zCx').value = Z.cx; $('#zCy').value = Z.cy;
     $('#zFrameModeWrap').hidden = !Z.useOrigin;
   }
   function renderSel() {
@@ -3918,7 +3919,7 @@
       '<label class="chk"><input type="checkbox" id="zUseName" disabled> コスチューム名を文字として読む（ファイル名の代わり）</label>' +
       '<label class="chk"><input type="checkbox" id="zUseOrigin" disabled> X・Y座標（回転中心）で位置をそろえる</label>' +
       '<div class="fld" id="zFrameModeWrap"><label><span>そろえる枠の決め方</span><select id="zFrameMode"><option value="auto">全画像の範囲（自動）</option><option value="manual">大きさを指定</option></select></label>' +
-      '<div id="zFrameRow" class="fld" style="grid-column:1/-1"><label><span>枠の幅(px)</span><input type="number" id="zFrameW" min="1" max="512" value="16"></label><label><span>枠の高さ(px)</span><input type="number" id="zFrameH" min="1" max="512" value="16"></label></div></div>' +
+      '<div id="zFrameRow" class="fld" style="grid-column:1/-1"><label><span>読み込む幅(px)</span><input type="number" id="zFrameW" min="1" max="1024" value="16"></label><label><span>読み込む高さ(px)</span><input type="number" id="zFrameH" min="1" max="1024" value="16"></label><label><span>中心 X（もとの中心から・右が＋）</span><input type="number" id="zCx" step="1" value="0"></label><label><span>中心 Y（もとの中心から・下が＋）</span><input type="number" id="zCy" step="1" value="0"></label><div class="row"><button data-za="center">コスチュームの中心に戻す</button></div></div></div>' +
       '<p id="zFrameInfo" class="help"></p>' +
       '<p class="help">読み取れない名前は「？」と赤枠で表示されます。選んで文字を入力するか、下で順番に割り当てられます。</p>' +
       '<textarea id="zAssign" placeholder="例: あいうえお…（画像の並び順に1文字ずつ割り当てます）"></textarea>' +
@@ -3962,8 +3963,25 @@
     $('#zUseName').addEventListener('change', function (e) { Z.useName = e.target.checked; applyRule(); });
     $('#zUseOrigin').addEventListener('change', function (e) { Z.useOrigin = e.target.checked; refresh(); paintPreview(); });
     $('#zFrameMode').addEventListener('change', function (e) { Z.frameMode = e.target.value; refresh(); paintPreview(); });
-    ['zFrameW', 'zFrameH'].forEach(function (id) {
-      $('#' + id).addEventListener('change', function (e) { var v = Math.max(1, Math.min(512, Math.round(Number(e.target.value)) || 16)); if (id === 'zFrameW') Z.frameW = v; else Z.frameH = v; e.target.value = v; refresh(); paintPreview(); });
+    // 大きさや中心を変えたら「大きさを指定」にする（それまでの自動の大きさを引き継ぐ）
+    async function toManual() {
+      if (Z.frameMode !== 'manual') {
+        // 自動の枠がまだ無いとき（文字が未割り当て）は、選択中の画像の大きさを使う
+        var size = Z.fr;
+        if (!size && Z.items[Z.sel]) { try { var img = await decode(Z.items[Z.sel]); size = { W: Math.min(1024, img.naturalWidth), H: Math.min(1024, img.naturalHeight) }; } catch (err) {} }
+        if (size) { Z.frameW = size.W; Z.frameH = size.H; }
+        Z.frameMode = 'manual';
+      }
+    }
+    ['zFrameW', 'zFrameH', 'zCx', 'zCy'].forEach(function (id) {
+      $('#' + id).addEventListener('change', async function (e) {
+        var v = Math.round(Number(e.target.value)) || 0;
+        await toManual();
+        if (id === 'zCx') Z.cx = Math.max(-2048, Math.min(2048, v));
+        else if (id === 'zCy') Z.cy = Math.max(-2048, Math.min(2048, v));
+        else Z[id === 'zFrameW' ? 'frameW' : 'frameH'] = Math.max(1, Math.min(1024, v || 16));
+        refresh(); paintPreview();
+      });
     });
     $('#zAuto').addEventListener('change', function (e) { Z.auto = e.target.checked; $('#zThr').disabled = Z.auto; clearSources(); updateScaleUI(); paintPreview(); });
     $('#zThr').addEventListener('input', function (e) { Z.thr = +e.target.value; $('#zThrV').textContent = e.target.value; });
@@ -3973,6 +3991,7 @@
       var b = e.target.closest('[data-za]'); if (!b || b.disabled) return; var a = b.dataset.za;
       if (a === 'open') $('#zFile').click();
       else if (a === 'costume') pickCostumes();
+      else if (a === 'center') { Z.cx = 0; Z.cy = 0; refresh(); paintPreview(); }
       else if (a === 'setref') { var cur = Z.items[Z.sel]; if (!cur || cur.cp === null) { A.toast('文字が決まっている画像を選んでください', true); return; } Z.P.refChar = itemChar(cur); root.querySelector('[data-zp=refChar]').value = Z.P.refChar; updateScaleUI(); paintPreview(); }
       else if (a === 'reg') registerAll();
       else if (a === 'assign' || a === 'assignsel') assignOrder(a === 'assignsel');

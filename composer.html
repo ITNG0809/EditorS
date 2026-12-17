@@ -520,6 +520,19 @@ button.ib.on,button.ib.on:hover,.fx button.on,#sgbar .sgbar2 button.on,#sgh .sgh
 #scBusy[hidden]{display:none}
 @media(max-width:700px){#scbar{flex-wrap:wrap}#scbar .sc-lab,#scbar .sc-count{display:none}#scTabs{flex-basis:100%;order:-1}#scbar .sc-tools{flex-wrap:wrap}}
 </style>
+<style>
+@media (max-width:700px),(max-height:520px) and (pointer:coarse){
+body>header{flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;overflow-x:auto!important;overflow-y:hidden!important;gap:3px!important;height:auto!important;min-height:44px!important;max-width:100%;min-width:0;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+body>header::-webkit-scrollbar{display:none}
+body>header>*{flex:0 0 auto!important;width:auto;order:0!important;margin-top:0!important;margin-bottom:0!important}
+body>header *{white-space:nowrap}
+body>header div,body>header nav{flex-wrap:nowrap!important}
+#st{flex-basis:auto!important}
+dialog{max-width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px);overflow:auto;box-sizing:border-box}
+dialog div{flex-wrap:wrap;min-width:0}
+}
+@media (max-width:360px){aside{width:128px}}
+</style>
 </head>
 <body>
 <!-- アイコン: Lucide (https://lucide.dev, ISC License) をインラインSVGとして埋め込み。外部ファイル・通信は不要 -->

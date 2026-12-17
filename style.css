@@ -1403,3 +1403,16 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
 #fontstudio .cp-note[hidden]{display:none}
 #fontstudio .cp-note.error{color:#bd3c60}
 @media (max-width:700px){#fontstudio .cp-header{padding:6px 10px;gap:6px 8px}#fontstudio .cp-header h1{display:none}#fontstudio .cp-header .pe-nav-b svg{display:none}}
+
+/* ===== 小さい画面(初代iPhone SE: 320×568)対応 ===== */
+@media (max-width:700px),(max-height:520px) and (pointer:coarse){
+#mbar,#sound-editor .se-header,#video-extract .ve-header,#composer .cp-header,#fontstudio .cp-header,#scn .sc-top,#ae .ae-top,#three-editor .te-header{flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;overflow-x:auto!important;overflow-y:hidden!important;gap:3px!important;height:auto!important;min-height:44px!important;max-width:100%;min-width:0;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+#mbar::-webkit-scrollbar,#sound-editor .se-header::-webkit-scrollbar,#video-extract .ve-header::-webkit-scrollbar,#composer .cp-header::-webkit-scrollbar,#fontstudio .cp-header::-webkit-scrollbar,#scn .sc-top::-webkit-scrollbar,#ae .ae-top::-webkit-scrollbar,#three-editor .te-header::-webkit-scrollbar{display:none}
+#mbar>*,#sound-editor .se-header>*,#video-extract .ve-header>*,#composer .cp-header>*,#fontstudio .cp-header>*,#scn .sc-top>*,#ae .ae-top>*,#three-editor .te-header>*{flex:0 0 auto!important;width:auto;order:0!important;margin-top:0!important;margin-bottom:0!important}
+#mbar *,#sound-editor .se-header *,#video-extract .ve-header *,#composer .cp-header *,#fontstudio .cp-header *,#scn .sc-top *,#ae .ae-top *,#three-editor .te-header *{white-space:nowrap}
+#mbar div,#sound-editor .se-header div,#video-extract .ve-header div,#composer .cp-header div,#fontstudio .cp-header div,#scn .sc-top div,#ae .ae-top div,#three-editor .te-header div,#mbar nav,#sound-editor .se-header nav,#video-extract .ve-header nav,#composer .cp-header nav,#fontstudio .cp-header nav,#scn .sc-top nav,#ae .ae-top nav,#three-editor .te-header nav{flex-wrap:nowrap!important}
+#sound-editor .se-header label{margin-left:4px}
+dialog{max-width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px);overflow:auto;box-sizing:border-box}
+dialog div{flex-wrap:wrap;min-width:0}
+input,select,textarea{max-width:100%}
+}

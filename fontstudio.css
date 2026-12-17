@@ -383,3 +383,17 @@ dialog::backdrop { background: rgba(40, 30, 70, .45); }
 .cgmode legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .cgopt { display: flex !important; align-items: center; gap: 8px; margin: 6px 0 !important; flex-wrap: wrap; }
 .cgopt input[type=text] { width: 12em; }
+
+/* ===== 小さい画面(初代iPhone SE: 320×568)対応 ===== */
+@media (max-width:700px),(max-height:520px) and (pointer:coarse){
+header#top{flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;overflow-x:auto!important;overflow-y:hidden!important;gap:3px!important;height:auto!important;min-height:44px!important;max-width:100%;min-width:0;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+header#top::-webkit-scrollbar{display:none}
+header#top>*{flex:0 0 auto!important;width:auto;order:0!important;margin-top:0!important;margin-bottom:0!important}
+header#top *{white-space:nowrap}
+header#top div,header#top nav{flex-wrap:nowrap!important}
+dialog{max-width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px);overflow:auto;box-sizing:border-box}
+dialog div{flex-wrap:wrap;min-width:0}
+input,select,textarea{max-width:100%}
+.grid2,.fld{grid-template-columns:minmax(0,1fr)!important}
+.row,.gbar{flex-wrap:wrap}
+}

@@ -3463,7 +3463,7 @@
 
   /* ================= 状態 ================= */
   var Z = { items: [], view: [], sel: -1, rule: 'auto', auto: true, thr: 128, invert: false, filter: 'all', P: null, busy: false, name: '',
-    meta: null, useName: true, useOrigin: false, frameMode: 'auto', frameW: 16, frameH: 16, cx: 0, cy: 0, fr: null };
+    meta: null, useName: true, useOrigin: false, frameMode: 'auto', frameW: 16, frameH: 16, cx: 0, cy: 0, fr: null, K: 1, KP: null };
   var built = false, root, grid;
   var $ = function (s) { return root.querySelector(s); };
 
@@ -3492,8 +3492,8 @@
   function eff(it) { return (Z.useOrigin && Z.fr && it.SC) ? it.SC : it.S; }
   function originOf(it) {
     var S = it.S, rs = S.rs || 1;
-    var x = it.origin ? it.origin.x : S.W / rs / 2, y = it.origin ? it.origin.y : S.H / rs / 2;
-    return [Math.round((x + Z.cx) * rs), Math.round((y + Z.cy) * rs)]; // Z.cx/cy = もともとの中心からのずれ
+    var x = it.origin ? it.origin.x : S.W / rs / 2, y = it.origin ? it.origin.y : S.H / rs / 2; // 画像のpx
+    return [Math.round(x * rs + Z.cx * Z.K), Math.round(y * rs + Z.cy * Z.K)]; // Z.cx/cy = もともとの中心からのずれ
   }
   function buildFrame() {
     Z.items.forEach(function (it) { it.SC = null; }); Z.fr = null;
@@ -3504,7 +3504,10 @@
       var o = originOf(it);
       minX = Math.min(minX, -o[0]); minY = Math.min(minY, -o[1]); maxX = Math.max(maxX, -o[0] + it.S.W); maxY = Math.max(maxY, -o[1] + it.S.H);
     });
-    if (Z.frameMode === 'manual') { minX = -Math.round(Z.frameW / 2); minY = -Math.round(Z.frameH / 2); maxX = minX + Z.frameW; maxY = minY + Z.frameH; }
+    if (Z.frameMode === 'manual') { // frameW/H はコスチュームのpx
+      var fw = Math.min(2048, Math.round(Z.frameW * Z.K)), fh = Math.min(2048, Math.round(Z.frameH * Z.K));
+      minX = -Math.round(Z.frameW / 2 * Z.K); minY = -Math.round(Z.frameH / 2 * Z.K); maxX = minX + fw; maxY = minY + fh;
+    }
     var W = maxX - minX, H = maxY - minY; if (W < 1 || H < 1) return;
     Z.fr = { minX: minX, minY: minY, W: W, H: H };
     list.forEach(function (it) {
@@ -3576,9 +3579,9 @@
     var glob = mode === 'median' || mode === 'max' || mode === 'ref';
     show('#zRowRef', glob); show('#zRowChar', mode === 'ref'); show('#zRowUpp', mode === 'fixed'); show('#zRowRuler', glob); show('#zRowMetric', glob);
     var m = A.project().metrics, em = m.ascender - m.descender, txt, fi = $('#zFrameInfo');
-    if (Z.frameMode === 'auto' && Z.fr) { $('#zFrameW').value = Z.fr.W; $('#zFrameH').value = Z.fr.H; }
+    if (Z.frameMode === 'auto' && Z.fr) { $('#zFrameW').value = Math.ceil(Z.fr.W / Z.K); $('#zFrameH').value = Math.ceil(Z.fr.H / Z.K); }
     var plan = items_ready();
-    if (fi) fi.textContent = !Z.useOrigin ? '' : (Z.fr ? '座標でそろえた枠: ' + Z.fr.W + '×' + Z.fr.H + ' px（コスチュームの原点が枠の中での位置になります）' : (activeItems().length ? '枠を計算しています…' : '文字が割り当てられた画像があると、座標でそろえる枠を計算します'));
+    if (fi) fi.textContent = !Z.useOrigin ? '' : (Z.fr ? '座標でそろえた枠: ' + Math.ceil(Z.fr.W / Z.K) + '×' + Math.ceil(Z.fr.H / Z.K) + ' px（コスチュームの原点が枠の中での位置になります）' : (activeItems().length ? '枠を計算しています…' : '文字が割り当てられた画像があると、座標でそろえる枠を計算します'));
     if (plan.pending) {
       if (Z.gDone) txt = '読み込めない画像があるため、基準を計算できません。';
       else {
@@ -3603,7 +3606,7 @@
 
   /* ================= 読み込み ================= */
   function setStatus(t) { var e = $('#zStatus'); if (e) e.textContent = t; }
-  function resetItems() { Z.cx = 0; Z.cy = 0; Z.frameMode = 'auto';
+  function resetItems() { Z.K = 1; Z.KP = null; Z.cx = 0; Z.cy = 0; Z.frameMode = 'auto';
     Z.items.forEach(function (it) { if (it.url) URL.revokeObjectURL(it.url); });
     Z.items = []; Z.sel = -1; Z.meta = null; Z.fr = null;
   }
@@ -3773,9 +3776,11 @@
   }
   function ensureSource(it) {
     if (it.S) return Promise.resolve(it.S);
-    return decode(it).then(function (img) {
+    return Promise.all([decode(it), costumeScale()]).then(function (r) {
+      var img = r[0];
       var w0 = img.naturalWidth || 512, h0 = img.naturalHeight || 512, sc = Math.min(1, 1200 / Math.max(w0, h0));
       if (it.ext === 'svg' && (!img.naturalWidth || Math.max(w0, h0) < 256)) sc = 512 / Math.max(w0, h0);
+      if (it.origin) sc = Z.K / (it.res || 1); // コスチュームは全部同じ倍率（1pxの大きさをそろえる）
       var W = Math.max(1, Math.round(w0 * sc)), H = Math.max(1, Math.round(h0 * sc));
       var c = document.createElement('canvas'); c.width = W; c.height = H;
       var x = c.getContext('2d', { willReadFrequently: true });
@@ -3793,6 +3798,17 @@
       it.S = { W: W, H: H, mask: mask, alpha: hasAlpha, rs: sc };
       return it.S;
     });
+  }
+
+  /* 回転中心を持つ画像（コスチューム）の共通倍率 Z.K を、一番大きいものに合わせて決める */
+  function costumeScale() {
+    if (!Z.KP) Z.KP = Promise.all(Z.items.filter(function (it) { return it.origin; }).map(function (it) {
+      return decode(it).then(function (img) { return Math.max(img.naturalWidth, img.naturalHeight) / (it.res || 1); }, function () { return 0; });
+    })).then(function (v) {
+      var max = v.reduce(function (a, b) { return Math.max(a, b); }, 0);
+      Z.K = !max ? 1 : (max <= 256 ? Math.floor(256 / max) : Math.min(1, 1200 / max));
+    });
+    return Z.KP;
   }
 
   /* ================= 登録 ================= */
@@ -3967,8 +3983,8 @@
     async function toManual() {
       if (Z.frameMode !== 'manual') {
         // 自動の枠がまだ無いとき（文字が未割り当て）は、選択中の画像の大きさを使う
-        var size = Z.fr;
-        if (!size && Z.items[Z.sel]) { try { var img = await decode(Z.items[Z.sel]); size = { W: Math.min(1024, img.naturalWidth), H: Math.min(1024, img.naturalHeight) }; } catch (err) {} }
+        var size = Z.fr && { W: Math.ceil(Z.fr.W / Z.K), H: Math.ceil(Z.fr.H / Z.K) };
+        if (!size && Z.items[Z.sel]) { try { var img = await decode(Z.items[Z.sel]); size = { W: Math.min(1024, Math.ceil(img.naturalWidth / (Z.items[Z.sel].res || 1))), H: Math.min(1024, Math.ceil(img.naturalHeight / (Z.items[Z.sel].res || 1))) }; } catch (err) {} }
         if (size) { Z.frameW = size.W; Z.frameH = size.H; }
         Z.frameMode = 'manual';
       }

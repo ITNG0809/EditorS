@@ -36,6 +36,7 @@
   const ONE = [1, 1, 1];
   const ZERO = [0, 0, 0];
   const MAX_INFL = 4;
+  const SKIN_INFL = 8; // スキンの計算に使う、1頂点あたりの影響ボーンの上限(.blend から読み込んだ重みを、Blender と同じように変形するため)
   const VERT_WARN = 100000; // これを超える頂点のスキニングは負荷警告
 
   // ボーンの休め姿勢の行列(アーマチュア空間): 原点=head、Y軸=head→tail、roll は Y軸まわり
@@ -511,8 +512,8 @@
       const a = arr[i];
       if (!a) continue;
       a.sort((p, q) => q[1] - p[1]);
-      if (a.length > MAX_INFL) a.length = MAX_INFL;
-      const s = a.reduce((t, x) => t + x[1], 0);
+      if (a.length > SKIN_INFL) a.length = SKIN_INFL; // 変形の計算は8つまで(ウェイトペイントで描く時は MAX_INFL=4 のまま)
+      const s = a.reduce((t2, x) => t2 + x[1], 0);
       if (s > 1) for (const x of a) x[1] /= s;
     }
     return arr;

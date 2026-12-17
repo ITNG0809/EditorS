@@ -2286,13 +2286,18 @@
       let used = 0;
       j.mm.dw.forEach((ws, vi) => {
         if (!ws) return;
-        const top = ws
-          .map(([gi, w]) => [ai.byName.get(j.mm.groups[gi]), w])
-          .filter(([bid]) => bid != null)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 4);
-        for (const [bid, w] of top) (vg[bid] || (vg[bid] = [])).push([vi, rd(w, 1e5)]);
-        if (top.length) used++;
+        // 同じボーンに複数のグループが当たる場合は足す。影響の大きい8つまで残し、合計を1にそろえる
+        // (Blender のアーマチュア変形は、重みの合計で割って必ず100%ボーンに追従させる。合計が1未満でも、残りは元の位置に混ざらない)
+        const acc = new Map();
+        for (const [gi, w] of ws) {
+          const bid = ai.byName.get(j.mm.groups[gi]);
+          if (bid != null) acc.set(bid, (acc.get(bid) || 0) + w);
+        }
+        const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 8);
+        const sum = top.reduce((t, x) => t + x[1], 0);
+        if (!(sum > 1e-9)) return;
+        for (const [bid, w] of top) if (w / sum > 1e-4) (vg[bid] || (vg[bid] = [])).push([vi, rd(w / sum, 1e5)]);
+        used++;
       });
       if (!used) continue;
       j.o.x.rig = { vg, lock: {} };
@@ -2301,7 +2306,7 @@
     }
     const ign = Object.entries(ignoredTypes);
     if (ign.length) warn.add('次のオブジェクトは形が読み込まれません(位置だけの空として入ります): ' + ign.map(([k, v]) => k + ' ' + v + '個').join('、'));
-    if (skinWarn) warn.add('スキン(アーマチュア変形)を ' + skinWarn + ' 個のメッシュに読み込みました(1頂点あたり影響の大きいボーン4つまで)');
+    if (skinWarn) warn.add('スキン(アーマチュア変形)を ' + skinWarn + ' 個のメッシュに読み込みました(1頂点あたり影響の大きいボーン8つまで・合計を1にそろえました)');
     if (modWarn) warn.add('モディファイアは読み込まれません(' + modWarn + ' 個のオブジェクトに付いています。適用前の形で入ります)');
     if (deltaWarn) warn.add('デルタ変換(位置のずれ)は読み込まれません');
     if (parTypeWarn) warn.add('ボーン・頂点への親子付けはオブジェクトの親子付けとして読み込みました');

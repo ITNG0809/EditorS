@@ -1211,7 +1211,8 @@
     const T = global.THREE;
     const t = new T.Texture(im.el);
     t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = 4;
+    // 斜めから見たときの細かい模様のにじみを減らす(GPU が対応する上限まで。最大16)
+    t.anisotropy = V && V.r && V.r.capabilities ? Math.min(16, V.r.capabilities.getMaxAnisotropy() || 4) : 4;
     t.repeat.set(+mat.tile[0] || 1, +mat.tile[1] || 1);
     t.offset.set(+mat.off[0] || 0, +mat.off[1] || 0);
     t.rotation = deg2rad(+mat.rot || 0);
@@ -14078,6 +14079,17 @@
       size: () => ({ w: V.w, h: V.h, dpr: V.dpr }),
       infMouse: () => !!S.infMouse, // 変形中にマウスを無限に動かす設定(ポインターロック)
       view: () => ({ t: VW.t.slice(), dist: VW.dist, yaw: VW.yaw, pitch: VW.pitch, ortho: VW.ortho }),
+      // 視点を指定する(注視点 t・距離 dist・向き yaw/pitch(ラジアン))
+      setView(o) {
+        o = o || {};
+        if (o.t) VW.t = o.t.slice();
+        if (o.dist) VW.dist = o.dist;
+        if (o.yaw != null) VW.yaw = o.yaw;
+        if (o.pitch != null) VW.pitch = o.pitch;
+        if (o.ortho != null) VW.ortho = !!o.ortho;
+        applyCamera();
+        invalidate();
+      },
     },
     // G0-7
     material: {

@@ -3463,7 +3463,7 @@
 
   /* ================= 状態 ================= */
   var Z = { items: [], view: [], sel: -1, rule: 'auto', auto: true, thr: 128, invert: false, filter: 'all', P: null, busy: false, name: '',
-    meta: null, useName: true, useOrigin: false, frameMode: 'auto', frameW: 16, frameH: 16, cx: 0, cy: 0, fr: null, K: 1, KP: null };
+    meta: null, useName: true, useOrigin: false, frameMode: 'auto', frameW: 16, frameH: 16, cx: 0, cy: 0, fr: null, K: 1, KP: null, mag: 100 };
   var built = false, root, grid;
   var $ = function (s) { return root.querySelector(s); };
 
@@ -3618,7 +3618,7 @@
     if ((!extra && /^\./.test(base) && !/^\.\.[a-z]+$/i.test(base)) || /(^|\/)__MACOSX\//.test(path)) return false;
     var blob = new Blob([bytes], { type: MIME[ext] }), dot = base.lastIndexOf('.');
     var it = { path: path, fileBase: dot >= 0 ? base.slice(0, dot) : base, nameBase: null, ext: ext, blob: blob, url: URL.createObjectURL(blob), cp: null, manual: false, skip: false, dup: false, S: null, SC: null,
-      dx: 0, dy: 0, sc: 100, adv: null, origin: null };
+      dx: 0, dy: 0, sc: Z.mag, adv: null, origin: null };
     if (extra) { it.nameBase = extra.name; it.origin = extra.origin; it.res = extra.res; it.spriteName = extra.sprite; }
     Z.items.push(it); return true;
   }
@@ -3924,7 +3924,7 @@
     root = document.getElementById('v-zip'); var P = Z.P;
     root.innerHTML =
       '<div class="zwrap"><div class="gmain">' +
-      '<div class="gbar"><button data-za="open" class="primary">ZIP・画像を選ぶ</button><button data-za="costume" class="primary">コスチュームから選ぶ</button><input type="file" id="zFile" accept=".zip,.sprite3,.sb3,application/zip,image/*" multiple hidden>' +
+      '<div class="gbar"><button data-za="open" class="primary">ZIP・画像を選ぶ</button><button data-za="costume" class="primary">コスチュームから選ぶ</button><label>読み込み倍率（%） <input type="number" id="zMag" min="10" max="400" step="5" value="100" style="width:6em"></label><input type="file" id="zFile" accept=".zip,.sprite3,.sb3,application/zip,image/*" multiple hidden>' +
       '<select id="zFilter" aria-label="表示"><option value="all">すべて表示</option><option value="bad">未認識のみ</option><option value="dup">重複のみ</option><option value="skip">除外のみ</option></select>' +
       '<button data-za="skipbad" title="文字が決まらない画像をすべて取り込み対象から外す">未認識を除外</button><button data-za="clear">すべて消す</button><span id="zStatus" class="edinfo"></span></div>' +
       '<div id="zNote" class="gnote"></div>' +
@@ -3980,6 +3980,11 @@
     $('#zUseName').addEventListener('change', function (e) { Z.useName = e.target.checked; applyRule(); });
     $('#zUseOrigin').addEventListener('change', function (e) { Z.useOrigin = e.target.checked; refresh(); paintPreview(); });
     $('#zFrameMode').addEventListener('change', function (e) { Z.frameMode = e.target.value; refresh(); paintPreview(); });
+    // 倍率は読み込み済みの画像すべてと、このあと読み込む画像に使う
+    $('#zMag').addEventListener('change', function (e) {
+      Z.mag = Math.max(10, Math.min(400, Math.round(Number(e.target.value)) || 100)); e.target.value = Z.mag;
+      Z.items.forEach(function (it) { it.sc = Z.mag; }); grid.invalidate(); refresh(); paintPreview();
+    });
     // 大きさや中心を変えたら「大きさを指定」にする（それまでの自動の大きさを引き継ぐ）
     async function toManual() {
       if (Z.frameMode !== 'manual') {

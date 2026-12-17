@@ -116,7 +116,7 @@
     };
   })();
 
-  // メニューバーに「Font」ボタンを追加(3Dのボタンの隣)
+  // メニューバーに「Font」ボタンを追加(マップ・シート・3Dのボタンの隣。読み込み順は index.html の通り)
   (function addMenuButton() {
     const M = document.querySelector("#mbar");
     if (!M) return;
@@ -128,7 +128,7 @@
     b.setAttribute("aria-label", "Fontエディター");
     b.title = "Fontエディター: フォントを作る・編集する・書き出す（Font Studio）";
     b.onclick = () => (global.PaintNav ? global.PaintNav.go("font") : open());
-    const a = document.querySelector("#three_open") || document.querySelector("#ae_open") || document.querySelector("#composer_open");
+    const a = document.querySelector("#map_open") || document.querySelector("#sprite_open") || document.querySelector("#three_open") || document.querySelector("#ae_open") || document.querySelector("#composer_open");
     if (a) a.after(b);
     else M.append(b);
   })();

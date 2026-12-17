@@ -986,3 +986,11 @@ Blender の編集モードにあって足りなかったツールを追加しま
 - **.blend の書き出しは実機の Blender で未確認**です(この開発環境に Blender がないため)。Blender 4.2 のメッシュの持ち方に合わせ、必要な構造だけを定義した最小の SDNA で Object・Mesh・Material・Camera・Light を書きます。Scene は書かないので、ファイルを開くと空のシーンになり、「ファイル → アペンド → (このファイル) → Object」で取り込みます。自分の読み込み処理での往復テストは通っていますが、Blender 本体が受け付けるかは未確認です。確実に Blender へ送るなら .glb(Blender の「インポート → glTF」)を使ってください。
 - **.blend の読み込みも、実際の Blender が作ったファイルでは未確認**です(構造定義を読んで名前でメンバーを探す方式なので、バージョン差には強い作りです。Blender 5.x のメッシュ形式は特に推測を含みます)。読めないときは、画面に理由が出ます。
 - 公開API: `PaintThree.io.importFiles(files, { append, silent })` / `PaintThree.io.exportFile('glb'|'gltf'|'blend', { name, scope:'all'|'sel', mods, hidden })` / 変換だけ使うなら `EditorS3DIO.gltfRead(bytes)` ほか(`PaintThree.io.codec`)。
+
+## 追加: スプライトシートエディター・マップコスチュームエディター(`sprite-editor.js` / `map-editor.js` / `es-common.js`)
+
+- **構成**: 共通部品 `es-common.js`(`window.EsX`)＋ 各エディター本体。どちらも既存エディターのJS/CSSを変更せず、PaintNav と `#mbar` に外側から「シート」「マップ」を足す(`EsX.register`)。`index.html` では `three-io.js` の後・`font-editor.js` の前に読み込む(`font-editor.js` はメニューのボタンを `#map_open` の隣に置く)。
+- **シートのデータ**: `P = { name, assets[], sheet, cuts, anims }`。保存形式は `EditorS-spritesheet`(v1)、拡張子 `.spritesheet.json`、画像はデータURL同梱。
+- **マップのデータ**: `P = { name, tilesets[], images[], ctypes, costumes[], cur }`。保存形式は `EditorS-mapcostume`(v1)、拡張子 `.mapcostume.json`、画像はデータURL同梱。マップ1枚(costume)は `{ w, h, gw, gh, bg, smooth, layers[] }`、レイヤーは `type: tile | object | bg | other`(当たり判定は同じレイヤーの形で別に持つ)。タイルは `cells{"x,y": [タイルセットid, 番号(-1=オートタイル), 回転, 反転]}`、オートタイルは 4方向16種 / 47種。上限は 16384px・100万セル。
+- **橋渡し**: `EsX.bridge.costumes()`(コスチュームの読み取り)・`sendCostumes()`(`CEIO.czin` 経由でコスチュームZIPを渡す)・`sendToAE()`(`PaintAE.importFiles`)。窓口が無いときは、例外で止めずに使えないと返す。
+- **確認したこと**(ヘッドレスChromium・file://で `index.html` を開いて): 起動時のエラーなし、シート/マップ/3D/Font/コスチュームの切り替え(開いているのは常に1つ)、シートへの画像の読み込み(2枚)→配置→PNG書き出し→別画面へ移って戻っても内容が残ること、マップ画面が開くこと。マップの描画・保存・読み込みの細かい操作と実機のタブレットは未確認。

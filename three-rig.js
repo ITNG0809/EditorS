@@ -2993,6 +2993,13 @@
     mirror: (armId, ids) => { const r = mirrorBones(A(armId), ids); commitRig('ボーンをミラー'); return r.map((b) => b.id); },
     setPose: (armId, boneId, p) => { const e = A(armId); const rig = ensureRig(e); const cur = poseOf(rig, boneId); if (p.t) cur.t = p.t.slice(); if (p.q) cur.q = p.q.slice(); if (p.rot) cur.q = qOfEuler(p.rot); if (p.s) cur.s = p.s.slice(); ext.viewport.invalidate(); commitRig('ポーズ'); },
     pose: (armId, boneId) => clone(rigOf(A(armId)).pose[boneId] || null),
+    // 書き出し用: ボーンごとの休め姿勢(rest)と、いまの姿勢(pose)の行列(どちらもアーマチュア空間・列優先16個)。IK・コンストレイントも反映した結果
+    skeleton: (armId) => {
+      const e = A(armId), rig = e && rigOf(e);
+      if (!rig) return null;
+      const sol = solveRig(e);
+      return { bones: rig.bones.map((b) => { const rest = restMatrix(b), M = sol && sol.M.get(b.id); return { id: b.id, name: b.name, parent: b.parent == null ? null : b.parent, deform: b.deform !== false, rest: rest.elements.slice(), pose: (M || rest).elements.slice() }; }) };
+    },
     boneWorld: (armId, boneId) => { const e = A(armId); const s = solveRig(e); const M = s && s.M.get(boneId); if (!M) return null; const w = worldOf(e).multiply(M); return { head: posOf(w).toArray(), tail: tailOf(boneById(rigOf(e), boneId), w).toArray() }; },
     solve: (armId) => { const s = solveRig(A(armId)); return s ? { warn: s.warn.slice() } : null; },
     addIK: (armId, boneId, o) => { const ik = addIK(A(armId), boneId, o); commitRig('IKを追加'); return ik.id; },

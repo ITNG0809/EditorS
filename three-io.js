@@ -10,7 +10,7 @@
 
  ■ このファイルの構成(節の見出しで検索できます)
    1. 小道具           … バイト列・Base64・4×4行列・色
-   2. glTF 書き出し    … メッシュ(三角形化・法線・UV・スロット別プリミティブ)・マテリアル・テクスチャ・階層・カメラ・ライト
+   2. glTF 書き出し    … メッシュ(三角形化・法線・UV・スロット別プリミティブ)・マテリアル・テクスチャ(ノードの画像テクスチャ・粗さ/メタリックの合成を含む)・階層・カメラ・ライト・ボーン(スキン・重み)・アニメーション(オブジェクトとボーン)
    3. glTF 読み込み    … .glb / .gltf(アクセサー・スパース・三角形ストリップ/ファン・KHR_lights_punctual・KHR_texture_transform ほか)
    4. 圧縮の解凍       … gzip(ブラウザ標準)と zstd(自前の解凍器)。.blend の圧縮保存に使う
    5. .blend 読み込み  … SDNA(構造定義)を読んで構造を組み立てる方式。メッシュ・UV・マテリアル・オブジェクト・親子・カメラ・ライト・埋め込み画像・アーマチュア(ボーン・ロール・ポーズ)・スキンの重み(頂点グループ)・ノード経由のテクスチャ
@@ -100,6 +100,19 @@
       const ix = sx ? 1 / sx : 0, iy = sy ? 1 / sy : 0, iz = sz ? 1 / sz : 0;
       const r = [m[0] * ix, m[1] * ix, m[2] * ix, m[4] * iy, m[5] * iy, m[6] * iy, m[8] * iz, m[9] * iz, m[10] * iz];
       return { t: [m[12], m[13], m[14]], q: quatFromRot(r), s: [sx, sy, sz] };
+    },
+    inv(m) {
+      const a = m, o = new Array(16);
+      const b00 = a[0] * a[5] - a[1] * a[4], b01 = a[0] * a[6] - a[2] * a[4], b02 = a[0] * a[7] - a[3] * a[4], b03 = a[1] * a[6] - a[2] * a[5], b04 = a[1] * a[7] - a[3] * a[5], b05 = a[2] * a[7] - a[3] * a[6];
+      const b06 = a[8] * a[13] - a[9] * a[12], b07 = a[8] * a[14] - a[10] * a[12], b08 = a[8] * a[15] - a[11] * a[12], b09 = a[9] * a[14] - a[10] * a[13], b10 = a[9] * a[15] - a[11] * a[13], b11 = a[10] * a[15] - a[11] * a[14];
+      let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+      if (!det) return M4.ident();
+      det = 1 / det;
+      o[0] = (a[5] * b11 - a[6] * b10 + a[7] * b09) * det; o[1] = (a[2] * b10 - a[1] * b11 - a[3] * b09) * det; o[2] = (a[13] * b05 - a[14] * b04 + a[15] * b03) * det; o[3] = (a[10] * b04 - a[9] * b05 - a[11] * b03) * det;
+      o[4] = (a[6] * b08 - a[4] * b11 - a[7] * b07) * det; o[5] = (a[0] * b11 - a[2] * b08 + a[3] * b07) * det; o[6] = (a[14] * b02 - a[12] * b05 - a[15] * b01) * det; o[7] = (a[8] * b05 - a[10] * b02 + a[11] * b01) * det;
+      o[8] = (a[4] * b10 - a[5] * b08 + a[7] * b06) * det; o[9] = (a[1] * b08 - a[0] * b10 - a[3] * b06) * det; o[10] = (a[12] * b04 - a[13] * b02 + a[15] * b00) * det; o[11] = (a[9] * b02 - a[8] * b04 - a[11] * b00) * det;
+      o[12] = (a[5] * b07 - a[4] * b09 - a[6] * b06) * det; o[13] = (a[0] * b09 - a[1] * b07 + a[2] * b06) * det; o[14] = (a[13] * b01 - a[12] * b03 - a[14] * b00) * det; o[15] = (a[8] * b03 - a[9] * b01 + a[10] * b00) * det;
+      return o;
     },
     isIdent(m, eps) {
       eps = eps || 1e-9;
@@ -307,7 +320,7 @@
     }
     addAccessor(arr, type, comp, o) {
       o = o || {};
-      const ncomp = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type];
+      const ncomp = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type];
       const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
       const view = this.addView(bytes, o.target);
       const acc = { bufferView: view, componentType: comp, count: arr.length / ncomp, type };
@@ -328,12 +341,209 @@
     const tile = m.tile || [1, 1], off = m.off || [0, 0];
     const sx = num(tile[0], 1), sy = num(tile[1], 1), tx = num(off[0], 0), ty = num(off[1], 0);
     if (Math.abs(num(m.rot, 0)) > 1e-9) {
-      warn.add('テクスチャの回転(' + (m.name || '') + ')は書き出されません');
+      warn.add('テクスチャの回転(' + (m.name || '') + ')は書き出されません(回転を0にするか、画像を回しておいてください)');
       return null;
     }
     if (sx === 1 && sy === 1 && tx === 0 && ty === 0) return null;
     return { offset: [rd(tx), rd(1 - sy - ty)], scale: [sx, sy] };
   }
+
+  /* ---- ノードのマテリアル(mat.nodes)→ glTF に書ける形 ---- */
+  // マテリアル出力につながったシェーダーから、色・金属度・粗さ・発光・アルファ・ノーマルと、それぞれのテクスチャ(画像)を取り出す。
+  // 画像テクスチャ(マッピング・色の掛け算・RGB分離・数式の掛け算を経由してもよい)はテクスチャとして書き出す。
+  // ノイズなどの手続き的なノードは glTF に書けないので、警告を出して、そのまま使えるところだけ書き出す。
+  const NODE_LABEL = { noise: 'ノイズ', checker: 'チェッカー', gradient: 'グラデーション', voronoi: 'ボロノイ', brick: 'レンガ', wave: '波', ramp: 'カラーランプ', bricon: '明るさ/コントラスト', hsv: '色相/彩度/明度', gamma: 'ガンマ', invert: '反転', fresnel: 'フレネル', geometry: 'ジオメトリ情報', texcoord: 'テクスチャ座標', bump: 'バンプ', group: 'ノードグループ', vecmath: 'ベクトル演算' };
+  const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  function nodeMaterial(m) {
+    const g = m && m.nodes;
+    if (!g || g.off || !Array.isArray(g.nodes) || !Array.isArray(g.links)) return m;
+    const warns = new Set(), proc = new Set();
+    const N = new Map(g.nodes.map((n) => [n.id, n]));
+    const labelOf = (n) => NODE_LABEL[n.type] || n.type;
+    const linkOf = (n, sock) => g.links.find((l) => l.to[0] === n.id && l.to[1] === sock) || null;
+    const srcOf = (n, sock) => {
+      let l = linkOf(n, sock), k = 0;
+      while (l && k++ < 60) {
+        const s = N.get(l.from[0]);
+        if (!s) return null;
+        if (s.type !== 'reroute') return { node: s, out: l.from[1] };
+        l = linkOf(s, 'in');
+      }
+      return null;
+    };
+    const val = (n, sock, d) => (n.inputs && n.inputs[sock] !== undefined && n.inputs[sock] !== null ? n.inputs[sock] : d);
+    // 画像ノードのマッピング(タイル・ずらし)
+    const xfOf = (n) => {
+      const s = srcOf(n, 'vec');
+      if (!s || s.node.type === 'texcoord') return null;
+      if (s.node.type !== 'mapping') {
+        proc.add('UVの変形(' + labelOf(s.node) + ')');
+        return null;
+      }
+      const mp = s.node, ty = (mp.props && mp.props.type) || 'p5';
+      if (['loc', 'rot', 'scale'].some((k) => linkOf(mp, k))) {
+        proc.add('マッピングの入力につないだノード');
+        return null;
+      }
+      const up = srcOf(mp, 'vec');
+      if (up && up.node.type !== 'texcoord') proc.add('マッピングの前のUV変形');
+      const loc = val(mp, 'loc', [0, 0, 0]), rot = val(mp, 'rot', [0, 0, 0]), sc = val(mp, 'scale', [1, 1, 1]);
+      if (ty === 'texture') {
+        const sx = num(sc[0], 1) || 1, sy = num(sc[1], 1) || 1;
+        return { tile: [1 / sx, 1 / sy], off: [-num(loc[0], 0) / sx, -num(loc[1], 0) / sy], rot: num(rot[2], 0), name: m.name };
+      }
+      return { tile: [num(sc[0], 1), num(sc[1], 1)], off: [num(loc[0], 0), num(loc[1], 0)], rot: num(rot[2], 0), name: m.name };
+    };
+    const imgTex = (n, ch) => (n.props && n.props.img != null ? { lin: [1, 1, 1], f: 1, tex: { img: n.props.img, ch, xf: xfOf(n) } } : null);
+    function colorOf(n, sock, d) {
+      const s = srcOf(n, sock);
+      return s ? colorFrom(s.node, s.out) : { lin: hexToLin(val(n, sock, d)), tex: null };
+    }
+    function colorFrom(n, out) {
+      if (n.type === 'rgb') return { lin: hexToLin((n.props && n.props.c) || '#cccccc'), tex: null };
+      if (n.type === 'image' && out === 'color') {
+        const r = imgTex(n, 'color');
+        if (r) return r;
+        proc.add('画像が選ばれていない画像テクスチャ');
+        return { lin: [0.8, 0.8, 0.8], tex: null };
+      }
+      if (n.type === 'mixcolor') {
+        const blend = (n.props && n.props.blend) || 'mix', fac = linkOf(n, 'fac') ? null : num(val(n, 'fac', 0.5), 0.5);
+        const a = colorOf(n, 'a', '#808080'), b = colorOf(n, 'b', '#808080');
+        if (fac !== null) {
+          if (fac <= 0.001) return a;
+          if (fac >= 0.999 && blend === 'mix') return b;
+          if (fac >= 0.999 && blend === 'multiply' && !(a.tex && b.tex)) return { lin: a.lin.map((x, i) => x * b.lin[i]), tex: a.tex || b.tex };
+        }
+        proc.add('色のミックス(掛け算・ファクター1以外)');
+        return a.tex ? a : b.tex ? b : a;
+      }
+      proc.add(labelOf(n));
+      return { lin: [0.8, 0.8, 0.8], tex: null };
+    }
+    function floatOf(n, sock, d) {
+      const s = srcOf(n, sock);
+      return s ? floatFrom(s.node, s.out) : { f: num(val(n, sock, d), d), tex: null };
+    }
+    function floatFrom(n, out) {
+      if (n.type === 'value') return { f: num(n.props && n.props.v, 0.5), tex: null };
+      if (n.type === 'image' && out === 'alpha') {
+        const r = imgTex(n, 'alpha');
+        return r ? { f: 1, tex: r.tex } : { f: 1, tex: null };
+      }
+      if (n.type === 'math' && n.props && n.props.op === 'mul') {
+        const a = floatOf(n, 'a', 0.5), b = floatOf(n, 'b', 0.5);
+        if (a.tex && b.tex) {
+          proc.add('数式(画像どうしの掛け算)');
+          return a;
+        }
+        return { f: a.f * b.f, tex: a.tex || b.tex };
+      }
+      if (n.type === 'seprgb') {
+        const c = colorOf(n, 'color', '#808080'), i = 'rgb'.indexOf(out);
+        if (c.tex && c.tex.ch === 'color' && i >= 0) return { f: c.lin[i], tex: Object.assign({}, c.tex, { ch: out }) };
+        return { f: c.lin[Math.max(0, i)], tex: null };
+      }
+      if (n.type === 'rgbbw') {
+        const c = colorOf(n, 'color', '#808080');
+        return { f: c.tex ? 1 : luma(c.lin[0], c.lin[1], c.lin[2]), tex: c.tex };
+      }
+      proc.add(labelOf(n));
+      return { f: 0.5, tex: null };
+    }
+    function normalOf(n, sock) {
+      const s = srcOf(n, sock);
+      if (!s) return null;
+      if (s.node.type === 'normalmap') {
+        const c = colorOf(s.node, 'color', '#8080ff');
+        if (c.tex && c.tex.ch === 'color') return { tex: c.tex, str: num(floatOf(s.node, 'str', 1).f, 1) };
+        proc.add('ノーマルマップ(画像でないもの)');
+        return null;
+      }
+      proc.add(labelOf(s.node));
+      return null;
+    }
+    function shaderOf(n, depth) {
+      if (depth > 20) return null;
+      const t = n.type;
+      if (t === 'principled') return { kind: 'pbr', n };
+      if (t === 'diffuse' || t === 'toon') return { kind: 'diffuse', n };
+      if (t === 'glossy') return { kind: 'glossy', n };
+      if (t === 'emission') return { kind: 'emission', n };
+      if (t === 'mixshader' || t === 'addshader') {
+        const sa = srcOf(n, 'a'), sb = srcOf(n, 'b');
+        const A = sa && shaderOf(sa.node, depth + 1), Bb = sb && shaderOf(sb.node, depth + 1);
+        if (A && Bb) {
+          if (A.kind === 'emission' && Bb.kind !== 'emission') return Object.assign({}, Bb, { emit: A });
+          if (Bb.kind === 'emission' && A.kind !== 'emission') return Object.assign({}, A, { emit: Bb });
+          warns.add('マテリアル「' + (m.name || '') + '」: ミックスシェーダー・加算シェーダーは、1つ目のシェーダーだけを書き出しました');
+          return A;
+        }
+        return A || Bb || null;
+      }
+      return null;
+    }
+    const outN = g.nodes.find((n) => n.type === 'output');
+    const first = outN && srcOf(outN, 'surface');
+    const S = first && shaderOf(first.node, 0);
+    if (!S) return m;
+    const n = S.n;
+    let base = { lin: [0.8, 0.8, 0.8], tex: null }, metal = { f: 0, tex: null }, rough = { f: 0.5, tex: null }, emitC = { lin: [0, 0, 0], tex: null }, estr = 1, alpha = { f: 1, tex: null }, nrm = null;
+    if (S.kind === 'pbr') {
+      base = colorOf(n, 'base', '#b4b4b4');
+      metal = floatOf(n, 'metal', 0);
+      rough = floatOf(n, 'rough', 0.5);
+      emitC = colorOf(n, 'emit', '#000000');
+      if (srcOf(n, 'estr')) proc.add('発光の強さにつないだノード');
+      else estr = num(val(n, 'estr', 1), 1);
+      alpha = floatOf(n, 'alpha', 1);
+      nrm = normalOf(n, 'normal');
+    } else if (S.kind === 'diffuse') {
+      base = colorOf(n, 'color', '#cccccc');
+      rough = { f: 1, tex: null };
+      nrm = normalOf(n, 'normal');
+    } else if (S.kind === 'glossy') {
+      base = colorOf(n, 'color', '#ffffff');
+      metal = { f: 1, tex: null };
+      rough = floatOf(n, 'rough', 0.2);
+      nrm = normalOf(n, 'normal');
+    } else if (S.kind === 'emission') {
+      base = { lin: [0, 0, 0], tex: null };
+      emitC = colorOf(n, 'color', '#ffffff');
+      estr = num(val(n, 'str', 1), 1);
+    }
+    if (S.emit) {
+      const en = S.emit.n;
+      emitC = colorOf(en, 'color', '#ffffff');
+      estr = num(val(en, 'str', 1), 1);
+    }
+    let blend = 'opaque', opacity = 1;
+    if (alpha.tex) {
+      if (alpha.tex.ch === 'alpha' && base.tex && base.tex.img === alpha.tex.img) {
+        blend = m.blend === 'clip' ? 'clip' : 'blend';
+        opacity = clamp(alpha.f, 0, 1);
+      } else proc.add('ベースカラーと別の画像のアルファ');
+    } else if (alpha.f < 0.999) {
+      blend = 'blend';
+      opacity = clamp(alpha.f, 0, 1);
+    }
+    if (proc.size) warns.add('マテリアル「' + (m.name || '') + '」: ' + [...proc].join('・') + ' は、そのままでは書き出せません(色や数値だけ書き出しました)。ノードの「ベイク…」で画像にして、画像テクスチャとしてつなぐと、テクスチャとして書き出せます');
+    return Object.assign({}, m, {
+      isNode: true,
+      nt: { base: base.tex, emit: emitC.tex, normal: nrm && nrm.tex, rough: rough.tex, metal: metal.tex },
+      colorLin: base.lin, metal: clamp(metal.f, 0, 1), rough: clamp(rough.f, 0, 1), emitLin: emitC.lin, emitStr: estr, opacity, blend, normalStr: nrm ? nrm.str : 1, warns: [...warns],
+    });
+  }
+  // 書き出し用のマテリアル(m)と、テクスチャの一覧(D: base/rough/metal/normal/emit、それぞれ {img, ch, xf} か null)
+  function matInfo(m0) {
+    const m = nodeMaterial(m0);
+    if (m.isNode) return { m, D: m.nt };
+    const t = m.tex || {};
+    const L = (k, ch) => (t[k] != null ? { img: t[k], ch, xf: m } : null);
+    return { m, D: { base: L('base', 'color'), rough: L('rough', 'g'), metal: null, normal: L('normal', 'color'), emit: L('emit', 'color') } };
+  }
+  const mrPart = (d) => (d ? d.img + '.' + d.ch : '-');
+  const mrKeyOf = (r, mt) => 'mr:' + mrPart(r) + ':' + mrPart(mt);
 
   // scene: エディターの共通データ(exportScene の形)。メッシュは書き出したい形(モディファイア適用後など)にしておく
   // opts: { format:'glb'|'gltf', includeHidden, aspect, images: Map(key→{mime,bytes}), name }
@@ -347,35 +557,31 @@
     const bin = new BinBuilder();
     const J = { asset: { version: '2.0', generator: 'EditorS 3D (three-io.js)' }, scene: 0, scenes: [{ nodes: [] }], nodes: [] };
     const used = new Set();
-    const stats = { nodes: 0, meshes: 0, materials: 0, images: 0, triangles: 0 };
+    const stats = { nodes: 0, meshes: 0, materials: 0, images: 0, triangles: 0, bones: 0, animations: 0 };
 
     // ---- 画像・テクスチャ ----
     const imgIndex = new Map(); // key → image 番号
-    const texIndex = new Map(); // key|usage → texture 番号
+    const texIndex = new Map(); // key → texture 番号
     let samplerIdx = -1;
-    function imageBytes(id, usage) {
-      const k = usage === 'rough' ? id + ':rough' : String(id);
+    function imageBytes(id) {
+      const k = String(id);
       if (opts.images && opts.images.has(k)) return { key: k, ...opts.images.get(k) };
-      if (usage === 'rough' && opts.images && opts.images.has(String(id))) return { key: String(id), ...opts.images.get(String(id)) };
       const im = imgs.get(id);
       if (!im || !im.src) return null;
       const p = parseDataUrl(im.src);
       if (!p) return null;
-      return { key: String(id), mime: sniffImage(p.bytes) || p.mime, bytes: p.bytes };
+      return { key: k, mime: sniffImage(p.bytes) || p.mime, bytes: p.bytes };
     }
-    function texture(id, usage) {
-      if (id == null) return null;
-      const key = id + '|' + usage;
-      if (texIndex.has(key)) return texIndex.get(key);
-      const d = imageBytes(id, usage);
+    function addTexture(cacheKey, d, name) {
+      if (texIndex.has(cacheKey)) return texIndex.get(cacheKey);
       if (!d || !/^image\/(png|jpeg|webp)$/.test(d.mime)) {
-        warn.add('画像「' + ((imgs.get(id) || {}).name || id) + '」は PNG/JPEG/WebP として書き出せないため、テクスチャを省きました');
-        texIndex.set(key, null);
+        warn.add('画像「' + name + '」は PNG/JPEG/WebP として書き出せないため、テクスチャを省きました');
+        texIndex.set(cacheKey, null);
         return null;
       }
       if (!imgIndex.has(d.key)) {
         const view = bin.addView(d.bytes);
-        (J.images = J.images || []).push({ bufferView: view, mimeType: d.mime, name: (imgs.get(id) || {}).name || 'image' });
+        (J.images = J.images || []).push({ bufferView: view, mimeType: d.mime, name });
         imgIndex.set(d.key, J.images.length - 1);
         stats.images++;
       }
@@ -384,16 +590,19 @@
         samplerIdx = 0;
       }
       (J.textures = J.textures || []).push({ sampler: samplerIdx, source: imgIndex.get(d.key) });
-      texIndex.set(key, J.textures.length - 1);
+      texIndex.set(cacheKey, J.textures.length - 1);
       return J.textures.length - 1;
     }
+    const texture = (id) => (id == null ? null : addTexture('i|' + id, imageBytes(id), (imgs.get(id) || {}).name || 'image'));
+    const textureMR = (key) => addTexture('m|' + key, opts.images && opts.images.has(key) ? { key, ...opts.images.get(key) } : null, '粗さ・メタリック');
     const ext = new Set();
     const matIndex = new Map();
     function material(id) {
       if (id == null || !mats.has(id)) return undefined;
       if (matIndex.has(id)) return matIndex.get(id);
-      const m = mats.get(id);
-      const base = hexToLin(m.color);
+      const { m, D } = matInfo(mats.get(id));
+      (m.warns || []).forEach((w) => warn.add(w));
+      const base = m.colorLin || hexToLin(m.color);
       const op = m.blend === 'blend' ? clamp(num(m.opacity, 1), 0, 1) : 1;
       const g = { name: m.name || 'Material', pbrMetallicRoughness: { baseColorFactor: [rd(base[0]), rd(base[1]), rd(base[2]), rd(op)], metallicFactor: clamp(num(m.metal, 0), 0, 1), roughnessFactor: clamp(num(m.rough, 0.65), 0, 1) } };
       if (m.blend === 'blend') g.alphaMode = 'BLEND';
@@ -402,24 +611,25 @@
         g.alphaCutoff = 0.5;
       }
       if (m.side !== 'front') g.doubleSided = true;
-      const xf = texXform(m, warn);
-      const tinfo = (tid) => {
+      const tinfo = (tid, d) => {
         const t = { index: tid, texCoord: 0 };
+        const xf = d && d.xf ? texXform(d.xf, warn) : null;
         if (xf) {
           t.extensions = { KHR_texture_transform: { offset: xf.offset.slice(), scale: xf.scale.slice() } };
           ext.add('KHR_texture_transform');
         }
         return t;
       };
-      const tex = m.tex || {};
-      const tb = texture(tex.base, 'base');
-      if (tb != null) g.pbrMetallicRoughness.baseColorTexture = tinfo(tb);
-      const tr = texture(tex.rough, 'rough');
-      if (tr != null) g.pbrMetallicRoughness.metallicRoughnessTexture = tinfo(tr);
-      const tn = texture(tex.normal, 'normal');
-      if (tn != null) g.normalTexture = Object.assign(tinfo(tn), { scale: num(m.normalStr, 1) });
-      const te = texture(tex.emit, 'emit');
-      const ec = hexToLin(m.emit || '#000000');
+      const tb = D.base ? texture(D.base.img) : null;
+      if (tb != null) g.pbrMetallicRoughness.baseColorTexture = tinfo(tb, D.base);
+      if (D.rough || D.metal) {
+        const tr = textureMR(mrKeyOf(D.rough, D.metal));
+        if (tr != null) g.pbrMetallicRoughness.metallicRoughnessTexture = tinfo(tr, D.rough || D.metal);
+      }
+      const tn = D.normal ? texture(D.normal.img) : null;
+      if (tn != null) g.normalTexture = Object.assign(tinfo(tn, D.normal), { scale: num(m.normalStr, 1) });
+      const te = D.emit ? texture(D.emit.img) : null;
+      const ec = m.emitLin || hexToLin(m.emit || '#000000');
       const es = Math.max(0, num(m.emitStr, 1));
       if (ec[0] + ec[1] + ec[2] > 0 || te != null) {
         const f = es > 1 ? ec : ec.map((x) => x * es);
@@ -428,7 +638,7 @@
           g.extensions = { KHR_materials_emissive_strength: { emissiveStrength: es } };
           ext.add('KHR_materials_emissive_strength');
         }
-        if (te != null) g.emissiveTexture = tinfo(te);
+        if (te != null) g.emissiveTexture = tinfo(te, D.emit);
       }
       (J.materials = J.materials || []).push(g);
       matIndex.set(id, J.materials.length - 1);
@@ -437,10 +647,18 @@
     }
 
     // ---- メッシュ ----
-    function meshOf(o) {
+    // 皮膚(ボーン)つきのメッシュは、ワールドの座標で書き出す(メッシュのノードは原点・親なしに置く。ボーンの動きがそのまま効く)
+    const normalMat3 = (W) => {
+      const a = W[0], b = W[1], c = W[2], d = W[4], e = W[5], f = W[6], g = W[8], h = W[9], i = W[10];
+      const A = e * i - f * h, Bq = f * g - d * i, C = d * h - e * g, det = a * A + b * Bq + c * C;
+      const k = Math.abs(det) > 1e-20 ? 1 / det : 0;
+      return [A * k, Bq * k, C * k, (c * h - b * i) * k, (a * i - c * g) * k, (b * g - a * h) * k, (b * f - c * e) * k, (c * d - a * f) * k, (a * e - b * d) * k];
+    };
+    function meshOf(o, sk) {
       const m = o.mesh;
       if (!m || !m.v || !m.v.length || !m.f || !m.f.length) return null;
       const sm = m.sm || m.f.map(() => 0);
+      const W = sk ? sk.world : null, NM = W ? normalMat3(W) : null;
       const { vn, fns } = vertexNormals({ v: m.v, f: m.f, sm }, true);
       const hasUV = !!m.uv && m.uv.length === m.f.length;
       const nSlot = Math.max(1, (o.slots || []).length);
@@ -450,7 +668,7 @@
         if (f.length < 3 || (sm[fi] & HID && opts.skipHiddenFaces)) continue;
         const slot = Math.min(slotOfSm(sm[fi]), nSlot - 1);
         let g = groups.get(slot);
-        if (!g) groups.set(slot, (g = { pos: [], nor: [], uv: [], idx: [], map: new Map() }));
+        if (!g) groups.set(slot, (g = { pos: [], nor: [], uv: [], idx: [], vi: [], map: new Map() }));
         const smooth = !!(sm[fi] & 1);
         const P = f.map((i) => m.v[i]);
         const uvf = hasUV ? m.uv[fi] : null;
@@ -463,9 +681,17 @@
           if (k === undefined) {
             k = g.pos.length / 3;
             g.map.set(key, k);
-            g.pos.push(P[ci][0], P[ci][1], P[ci][2]);
-            g.nor.push(n[0], n[1], n[2]);
+            const p = P[ci];
+            if (W) {
+              g.pos.push(W[0] * p[0] + W[4] * p[1] + W[8] * p[2] + W[12], W[1] * p[0] + W[5] * p[1] + W[9] * p[2] + W[13], W[2] * p[0] + W[6] * p[1] + W[10] * p[2] + W[14]);
+              const nn = norm3([NM[0] * n[0] + NM[3] * n[1] + NM[6] * n[2], NM[1] * n[0] + NM[4] * n[1] + NM[7] * n[2], NM[2] * n[0] + NM[5] * n[1] + NM[8] * n[2]]);
+              g.nor.push(nn[0], nn[1], nn[2]);
+            } else {
+              g.pos.push(p[0], p[1], p[2]);
+              g.nor.push(n[0], n[1], n[2]);
+            }
             g.uv.push(uv[0], 1 - uv[1]);
+            g.vi.push(vi);
           }
           return k;
         };
@@ -485,6 +711,19 @@
         }
         const attrs = { POSITION: bin.addAccessor(pos, 'VEC3', GL.FLOAT, { min: mn, max: mx, target: GL.ARRAY }), NORMAL: bin.addAccessor(new Float32Array(g.nor), 'VEC3', GL.FLOAT, { target: GL.ARRAY }) };
         if (hasUV) attrs.TEXCOORD_0 = bin.addAccessor(new Float32Array(g.uv), 'VEC2', GL.FLOAT, { target: GL.ARRAY });
+        if (sk) {
+          const nv = g.vi.length, jj = new Array(nv * 4).fill(0), ww = new Float32Array(nv * 4);
+          for (let i = 0; i < nv; i++) {
+            const list = sk.influences(g.vi[i]);
+            for (let c = 0; c < 4 && c < list.length; c++) {
+              jj[i * 4 + c] = list[c][0];
+              ww[i * 4 + c] = list[c][1];
+            }
+          }
+          const wide = sk.jointCount > 255;
+          attrs.JOINTS_0 = bin.addAccessor(wide ? new Uint16Array(jj) : new Uint8Array(jj), 'VEC4', wide ? GL.USHORT : GL.UBYTE, { target: GL.ARRAY });
+          attrs.WEIGHTS_0 = bin.addAccessor(ww, 'VEC4', GL.FLOAT, { target: GL.ARRAY });
+        }
         const big = g.pos.length / 3 > 65535;
         const indices = bin.addAccessor(big ? new Uint32Array(g.idx) : new Uint16Array(g.idx), 'SCALAR', big ? GL.UINT : GL.USHORT, { target: GL.ELEMENT });
         const prim = { attributes: attrs, indices, mode: 4 };
@@ -529,17 +768,106 @@
     // ---- ノード ----
     const nodeOf = new Map();
     objs.forEach((o, i) => nodeOf.set(o.id, i));
+    // 親の「親子の逆行列」を取り込んだ、書き出し用のローカル変換
+    const localOf = (o, t, q, sc) => {
+      t = t || [0, 0, 0];
+      q = q || [0, 0, 0, 1];
+      sc = sc || [1, 1, 1];
+      if (o.parentInv && byId.has(o.parent) && !M4.isIdent(o.parentInv, 1e-7)) {
+        const d = M4.decompose(M4.mul(o.parentInv, M4.compose(t, q, sc)));
+        return { t: d.t, q: d.q, s: d.s };
+      }
+      return { t, q, s: sc };
+    };
+    const worldM = new Map();
+    const worldOfObj = (o) => {
+      if (worldM.has(o.id)) return worldM.get(o.id);
+      worldM.set(o.id, M4.ident()); // 親子がループしていても止まるように
+      const L = localOf(o, o.t, o.q, o.s);
+      let w = M4.compose(L.t, L.q, L.s);
+      const p = o.parent != null ? byId.get(o.parent) : null;
+      if (p) w = M4.mul(worldOfObj(p), w);
+      worldM.set(o.id, w);
+      return w;
+    };
+    const setTRS = (node, t, q, sc) => {
+      if (t[0] || t[1] || t[2]) node.translation = t.map((x) => rd(x, 1e7));
+      if (q[0] || q[1] || q[2] || q[3] !== 1) node.rotation = qnorm(q).map((x) => rd(x, 1e8));
+      if (sc[0] !== 1 || sc[1] !== 1 || sc[2] !== 1) node.scale = sc.slice();
+    };
+    // ボーン: 書き出すアーマチュアごとに、ボーンのノード(親が先)を用意する
+    const skels = opts.skeletons || new Map();
+    const armOf = new Map();
+    let nextNode = objs.length;
+    for (const o of objs) {
+      if (o.type !== 'armature' || !skels.has(o.id)) continue;
+      const raw = skels.get(o.id).bones || [];
+      const byB = new Map(raw.map((b) => [b.id, b]));
+      const order = [], seen = new Set();
+      const visit = (b) => {
+        if (seen.has(b.id)) return;
+        seen.add(b.id);
+        const p = b.parent != null ? byB.get(b.parent) : null;
+        if (p) visit(p);
+        order.push(b);
+      };
+      raw.forEach(visit);
+      const A = { obj: o, bones: order, byB, node: new Map(), joint: new Map(), skin: null, extra: false, used: false };
+      order.forEach((b, i) => {
+        A.node.set(b.id, nextNode++);
+        A.joint.set(b.id, i);
+      });
+      armOf.set(o.id, A);
+    }
+    // 皮膚つきメッシュ: アーマチュアのモディファイアと、ボーンごとの重み(頂点グループ)がそろっているもの
+    const skinned = new Map();
+    for (const o of objs) {
+      if (!o.mesh || !o.mesh.v || !o.mesh.v.length || o.type === 'armature' || o.type === 'camera' || o.type === 'light') continue;
+      const md = (o.mods || []).find((x) => x.type === 'armature' && x.on !== false && x.p && armOf.has(x.p.arm));
+      const vg = o.x && o.x.rig && o.x.rig.vg;
+      if (!md || !vg) continue;
+      const A = armOf.get(md.p.arm);
+      const nv = o.mesh.v.length, raw = new Array(nv);
+      for (const bid of Object.keys(vg)) {
+        if (!A.joint.has(+bid)) continue;
+        const ji = A.joint.get(+bid);
+        for (const [vi, w] of vg[bid]) if (w > 0 && vi < nv) (raw[vi] || (raw[vi] = [])).push([ji, w]);
+      }
+      // 1頂点あたり最大4つ(多い順)。足して1に足りない分は、アーマチュア自身(動かない)にまかせる
+      for (let i = 0; i < nv; i++) {
+        let l = raw[i] || [];
+        l.sort((p, q) => q[1] - p[1]);
+        if (l.length > 4) l = l.slice(0, 4);
+        const sum = l.reduce((t, x) => t + x[1], 0);
+        if (sum > 1.0001 || (sum > 0 && l.length === 4 && sum < 0.999)) l = l.map(([j, w]) => [j, w / sum]);
+        else if (sum < 0.999) A.extra = true;
+        raw[i] = { l, sum: Math.min(1, sum) };
+      }
+      A.used = true;
+      skinned.set(o.id, { A, raw });
+    }
+    // スキン(アーマチュアごとに1つ): 関節 = ボーンのノード、逆バインド行列 = 休め姿勢のワールド行列の逆
+    for (const A of armOf.values()) {
+      if (!A.used) continue;
+      const aw = worldOfObj(A.obj);
+      const joints = A.bones.map((b) => A.node.get(b.id));
+      const ibm = A.bones.map((b) => M4.inv(M4.mul(aw, b.rest)));
+      if (A.extra) {
+        joints.push(nodeOf.get(A.obj.id));
+        ibm.push(M4.inv(aw));
+      }
+      const acc = bin.addAccessor(new Float32Array(ibm.flat()), 'MAT4', GL.FLOAT, {});
+      (J.skins = J.skins || []).push({ name: A.obj.name || 'Armature', joints, inverseBindMatrices: acc, skeleton: nodeOf.get(A.obj.id) });
+      A.skin = J.skins.length - 1;
+    }
     let skipped = 0;
     for (const o of objs) {
       const node = { name: o.name || 'Object' };
-      let t = o.t || [0, 0, 0], q = o.q || [0, 0, 0, 1], s = o.s || [1, 1, 1];
-      if (o.parentInv && byId.has(o.parent) && !M4.isIdent(o.parentInv, 1e-7)) {
-        const d = M4.decompose(M4.mul(o.parentInv, M4.compose(t, q, s)));
-        t = d.t; q = d.q; s = d.s;
+      const sk0 = skinned.get(o.id);
+      if (!sk0) {
+        const L = localOf(o, o.t, o.q, o.s);
+        setTRS(node, L.t, L.q, L.s);
       }
-      if (t[0] || t[1] || t[2]) node.translation = t.map((x) => rd(x, 1e7));
-      if (q[0] || q[1] || q[2] || q[3] !== 1) node.rotation = qnorm(q).map((x) => rd(x, 1e8));
-      if (s[0] !== 1 || s[1] !== 1 || s[2] !== 1) node.scale = s.slice();
       if (o.type === 'camera') {
         (J.cameras = J.cameras || []).push(cameraOf(o));
         node.camera = J.cameras.length - 1;
@@ -550,28 +878,93 @@
         node.extensions = { KHR_lights_punctual: { light: lights.lights.length - 1 } };
         ext.add('KHR_lights_punctual');
       } else if (o.type === 'armature') {
-        skipped++;
+        if (!armOf.has(o.id)) skipped++;
       } else {
-        const prims = meshOf(o);
+        const prims = meshOf(o, sk0 ? { world: worldOfObj(o), jointCount: sk0.A.bones.length + (sk0.A.extra ? 1 : 0), influences: (vi) => {
+          const r = sk0.raw[vi] || { l: [], sum: 0 };
+          if (r.l.length && r.sum >= 0.999) return r.l;
+          return sk0.A.extra ? r.l.concat([[sk0.A.bones.length, 1 - r.sum]]) : r.l.length ? r.l : [[0, 1]];
+        } } : null);
         if (prims) {
           (J.meshes = J.meshes || []).push({ name: o.name, primitives: prims });
           node.mesh = J.meshes.length - 1;
+          if (sk0) node.skin = sk0.A.skin;
           stats.meshes++;
         }
       }
       J.nodes.push(node);
     }
     for (const o of objs) {
-      const me = J.nodes[nodeOf.get(o.id)];
-      if (o.parent != null && byId.has(o.parent)) {
+      if (o.parent != null && byId.has(o.parent) && !skinned.has(o.id)) {
         const p = J.nodes[nodeOf.get(o.parent)];
         (p.children = p.children || []).push(nodeOf.get(o.id));
-        void me;
       } else J.scenes[0].nodes.push(nodeOf.get(o.id));
     }
+    // ボーンのノード(休め姿勢)。ローカル = 親の休め姿勢の逆 × 自分の休め姿勢
+    for (const A of armOf.values()) {
+      for (const b of A.bones) {
+        const p = b.parent != null ? A.byB.get(b.parent) : null;
+        const d = M4.decompose(p ? M4.mul(M4.inv(p.rest), b.rest) : b.rest);
+        const node = { name: b.name || 'Bone' + b.id };
+        setTRS(node, d.t, d.q, d.s);
+        J.nodes.push(node);
+        const pn = J.nodes[p ? A.node.get(p.id) : nodeOf.get(A.obj.id)];
+        (pn.children = pn.children || []).push(A.node.get(b.id));
+        stats.bones++;
+      }
+    }
+    // ---- アニメーション(opts.animation: exportFile が、フレームごとに読み取ったもの) ----
+    const sameV = (a, b, e) => a.every((x, i) => Math.abs(x - b[i]) <= e);
+    for (const clip of (opts.animation && opts.animation.clips) || []) {
+      const fr = clip.frames || [];
+      if (!fr.length) continue;
+      const times = new Float32Array(fr.map((f) => f.t));
+      const channels = [], samplers = [];
+      let timeAcc = null;
+      const addCh = (node, path, list, comp) => {
+        if (timeAcc === null) timeAcc = bin.addAccessor(times, 'SCALAR', GL.FLOAT, { min: [times[0]], max: [times[times.length - 1]] });
+        const acc = bin.addAccessor(new Float32Array(list.flat()), comp === 4 ? 'VEC4' : 'VEC3', GL.FLOAT, {});
+        samplers.push({ input: timeAcc, output: acc, interpolation: 'LINEAR' });
+        channels.push({ sampler: samplers.length - 1, target: { node, path } });
+      };
+      // 3つの値(移動・回転・拡大)のうち、動いているものだけを書く。rest: 書き出したノードの値
+      const addTRS = (node, T, Q, S, rest) => {
+        for (let i = 1; i < Q.length; i++) if (Q[i][0] * Q[i - 1][0] + Q[i][1] * Q[i - 1][1] + Q[i][2] * Q[i - 1][2] + Q[i][3] * Q[i - 1][3] < 0) Q[i] = Q[i].map((x) => -x);
+        if (!T.every((v) => sameV(v, rest.t, 1e-6))) addCh(node, 'translation', T.map((v) => v.map((x) => rd(x, 1e7))), 3);
+        if (!Q.every((v) => sameV(v, rest.q, 1e-6) || sameV(v, rest.q.map((x) => -x), 1e-6))) addCh(node, 'rotation', Q.map((v) => qnorm(v).map((x) => rd(x, 1e8))), 4);
+        if (!S.every((v) => sameV(v, rest.s, 1e-6))) addCh(node, 'scale', S, 3);
+      };
+      for (const id of Object.keys(fr[0].objs || {})) {
+        const o = byId.get(+id);
+        if (!o || skinned.has(o.id)) continue;
+        const Ls = fr.map((f) => (f.objs[id] ? localOf(o, f.objs[id].t, f.objs[id].q, f.objs[id].s) : null));
+        if (Ls.some((x) => !x)) continue;
+        addTRS(nodeOf.get(o.id), Ls.map((x) => x.t), Ls.map((x) => x.q), Ls.map((x) => x.s), localOf(o, o.t, o.q, o.s));
+      }
+      for (const A of armOf.values()) {
+        for (const b of A.bones) {
+          const T = [], Q = [], S = [];
+          const p = b.parent != null ? A.byB.get(b.parent) : null;
+          const restL = M4.decompose(p ? M4.mul(M4.inv(p.rest), b.rest) : b.rest);
+          for (const f of fr) {
+            const pm = f.arms && f.arms[A.obj.id];
+            const M = pm && pm[b.id] ? pm[b.id] : b.rest;
+            const PM = p ? (pm && pm[p.id] ? pm[p.id] : p.rest) : null;
+            const d = M4.decompose(PM ? M4.mul(M4.inv(PM), M) : M);
+            T.push(d.t); Q.push(d.q); S.push(d.s);
+          }
+          addTRS(A.node.get(b.id), T, Q, S, restL);
+        }
+      }
+      if (channels.length) {
+        (J.animations = J.animations || []).push({ name: clip.name || 'Animation', channels, samplers });
+        stats.animations++;
+      }
+    }
     stats.nodes = J.nodes.length;
-    if (skipped) warn.add('アーマチュア(ボーン)は書き出されません(スキン・ボーンのアニメーションは未対応)');
-    if (opts.hasAnimation) warn.add('キーフレームアニメーションは書き出されません(未対応)');
+    if (skipped) warn.add('アーマチュアのボーンを取得できなかったため、ボーンは書き出されていません');
+    if (opts.hasAnimation) warn.add('アニメーションは、オブジェクトの移動・回転・拡大縮小とボーンの動きを書き出しました(マテリアル・ライト・カメラなどのキーは書き出されません)');
+    for (const w of opts.extraWarnings || []) warn.add(w);
     if (opts.hasModifiers) warn.add('モディファイアは適用した形で書き出しました');
     if (ext.size) J.extensionsUsed = [...ext];
     const binData = bin.finish();
@@ -2937,12 +3330,17 @@
       }
     }
     let anyMods = false;
+    const extraWarnings = [];
     for (const x of objs) {
       const m = ext.core.mesh(x.id);
       if (!m) continue;
-      const hasMods = (x.mods || []).some((md) => md.on !== false);
-      const src = o.mods && hasMods && m.dm ? m.dm : m.em;
-      if (o.mods && hasMods) anyMods = true;
+      // ボーンに結びつけたメッシュ(アーマチュアのモディファイア+重みあり)は、ポーズを付ける前の形と重みを書き出す(動きはボーンがつける)
+      const armMod = o.skin && (x.mods || []).find((md) => md.type === 'armature' && md.on !== false && md.p && have.has(md.p.arm));
+      const skinIt = !!(armMod && x.x && x.x.rig && x.x.rig.vg && Object.keys(x.x.rig.vg).length);
+      const hasMods = (x.mods || []).some((md) => md.on !== false && !(skinIt && md.type === 'armature'));
+      if (skinIt && hasMods && o.mods) extraWarnings.push('「' + x.name + '」はボーンつきのため、アーマチュア以外のモディファイアは適用せずに書き出しました');
+      const src = o.mods && hasMods && !skinIt && m.dm ? m.dm : m.em;
+      if (o.mods && hasMods && !skinIt) anyMods = true;
       if (src && src.v && src.v.length) {
         const hasUV = !!src.uv && src.uv.length === src.f.length;
         x.mesh = { v: src.v.map((p) => p.slice()), f: src.f.map((f) => f.slice()), sm: src.sm.slice(), uv: hasUV ? src.uv.map((u) => (u ? u.map((p) => p.slice()) : null)) : null, seam: [] };
@@ -2951,52 +3349,141 @@
     objs = objs.filter((x) => x);
     const r = ext.sceneData && ext.sceneData.render;
     const anim = ext.sceneData && ext.sceneData.anim;
-    return { scene: { ...sc, objects: objs }, hasModifiers: anyMods, hasAnimation: !!(anim && Array.isArray(anim.actions) && anim.actions.length), aspect: r && r.w > 0 && r.h > 0 ? r.w / r.h : 16 / 9 };
+    return { scene: { ...sc, objects: objs }, extraWarnings, hasModifiers: anyMods, hasAnimation: !!(anim && Array.isArray(anim.actions) && anim.actions.length), aspect: r && r.w > 0 && r.h > 0 ? r.w / r.h : 16 / 9 };
   }
-  async function prepareImages(sc) {
+  // 使っているテクスチャ(通常のマテリアルも、ノードのマテリアルも)の画像を、PNG/JPEG/WebP のバイト列にする。
+  // 粗さ・メタリックは、glTF の形(緑 = 粗さ・青 = メタリック)に1枚へまとめる
+  async function prepareImages(sc, extraWarn) {
     const map = new Map();
-    const need = new Map(); // 画像 id → 使い方の集合
-    const mats = new Map(sc.materials.map((m) => [m.id, m]));
+    const need = new Set(); // 画像 id
+    const mr = new Map(); // key → { r, m }
     const usedMat = new Set();
     for (const x of sc.objects) if (x.mesh) for (const id of x.slots || []) usedMat.add(id);
+    const mats = new Map(sc.materials.map((m) => [m.id, m]));
     for (const id of usedMat) {
-      const m = mats.get(id);
-      if (!m || !m.tex) continue;
-      for (const [k, iid] of Object.entries(m.tex)) {
-        if (iid == null) continue;
-        if (!need.has(iid)) need.set(iid, new Set());
-        need.get(iid).add(k === 'rough' ? 'rough' : 'base');
-      }
+      const m0 = mats.get(id);
+      if (!m0) continue;
+      const { D } = matInfo(m0);
+      for (const k of ['base', 'normal', 'emit']) if (D[k]) need.add(D[k].img);
+      if (D.rough || D.metal) mr.set(mrKeyOf(D.rough, D.metal), { r: D.rough, m: D.metal });
     }
-    for (const im of sc.images) {
-      if (!need.has(im.id)) continue;
-      let el = im.el || null;
+    for (const r of mr.values()) {
+      if (r.r) need.add(r.r.img);
+      if (r.m) need.add(r.m.img);
+    }
+    const imById = new Map(sc.images.map((im) => [im.id, im]));
+    const cvs = new Map();
+    async function canvasOf(id) {
+      if (cvs.has(id)) return cvs.get(id);
+      const im = imById.get(id) || (ext.image.get && ext.image.get(id));
+      let el = im && (im.el || null);
+      if (!el && im && im.src) el = await loadImgEl(im.src);
+      const cv = el ? drawToCanvas(el) : null;
+      cvs.set(id, cv);
+      return cv;
+    }
+    for (const id of need) {
+      const im = imById.get(id);
+      if (!im) {
+        extraWarn.push('マテリアルが使っている画像(番号 ' + id + ')が見つかりません');
+        continue;
+      }
       const p = im.src ? parseDataUrl(im.src) : null;
-      if (p && /^image\/(png|jpeg|webp)$/.test(sniffImage(p.bytes) || p.mime) && need.get(im.id).has('base')) map.set(String(im.id), { mime: sniffImage(p.bytes) || p.mime, bytes: p.bytes });
-      if (!el && im.src) el = await loadImgEl(im.src);
-      if (!el) continue;
-      const cv = drawToCanvas(el);
-      if (!map.has(String(im.id)) && need.get(im.id).has('base')) {
-        const b = await pngBytesOf(cv);
-        if (b) map.set(String(im.id), { mime: 'image/png', bytes: b });
+      if (p && /^image\/(png|jpeg|webp)$/.test(sniffImage(p.bytes) || p.mime)) {
+        map.set(String(id), { mime: sniffImage(p.bytes) || p.mime, bytes: p.bytes });
+        continue;
       }
-      if (need.get(im.id).has('rough')) {
-        // 粗さのテクスチャ: glTF は 緑 = 粗さ・青 = メタリック。緑に粗さを入れ、青は 255(数値のメタリックがそのまま効く)にする
-        const c = cv.getContext('2d');
-        const d = c.getImageData(0, 0, cv.width, cv.height);
-        for (let i = 0; i < d.data.length; i += 4) {
-          const g = d.data[i + 1];
-          d.data[i] = 255;
-          d.data[i + 1] = g;
-          d.data[i + 2] = 255;
-          d.data[i + 3] = 255;
-        }
-        c.putImageData(d, 0, 0);
-        const b = await pngBytesOf(cv);
-        if (b) map.set(im.id + ':rough', { mime: 'image/png', bytes: b });
+      const cv = await canvasOf(id);
+      if (!cv) {
+        extraWarn.push('画像「' + (im.name || id) + '」の中身を取り出せなかったため、テクスチャを省きました');
+        continue;
       }
+      const b = await pngBytesOf(cv);
+      if (b) map.set(String(id), { mime: 'image/png', bytes: b });
+    }
+    for (const [key, d] of mr) {
+      const cr = d.r ? await canvasOf(d.r.img) : null, cm = d.m ? await canvasOf(d.m.img) : null;
+      if ((d.r && !cr) || (d.m && !cm)) {
+        extraWarn.push('粗さ・メタリックの画像を取り出せなかったため、そのテクスチャを省きました');
+        continue;
+      }
+      const size = Math.max(cr ? Math.max(cr.width, cr.height) : 1, cm ? Math.max(cm.width, cm.height) : 1);
+      const W = Math.min(4096, size), H = W;
+      const px = (cv) => {
+        if (!cv) return null;
+        const t = document.createElement('canvas');
+        t.width = W;
+        t.height = H;
+        const c = t.getContext('2d');
+        c.drawImage(cv, 0, 0, W, H);
+        return c.getImageData(0, 0, W, H).data;
+      };
+      const pr = px(cr), pm = px(cm);
+      const chv = (data, i, ch) => (ch === 'r' ? data[i] : ch === 'g' ? data[i + 1] : ch === 'b' ? data[i + 2] : ch === 'alpha' ? data[i + 3] : Math.round(luma(data[i], data[i + 1], data[i + 2])));
+      const out = document.createElement('canvas');
+      out.width = W;
+      out.height = H;
+      const oc = out.getContext('2d');
+      const od = oc.createImageData(W, H);
+      for (let i = 0; i < od.data.length; i += 4) {
+        od.data[i] = 255;
+        od.data[i + 1] = pr ? chv(pr, i, d.r.ch) : 255;
+        od.data[i + 2] = pm ? chv(pm, i, d.m.ch) : 255;
+        od.data[i + 3] = 255;
+      }
+      oc.putImageData(od, 0, 0);
+      const b = await pngBytesOf(out);
+      if (b) map.set(key, { mime: 'image/png', bytes: b });
     }
     return map;
+  }
+  // アニメーションを、フレームごとに読み取る(エディターの再生と同じ計算なので、ベジェ・IK・コンストレイントもそのまま反映される)
+  async function sampleAnimation(sc, skeletons, extraWarn) {
+    const PTg = global.PaintThree, an = PTg && PTg.anim, rig = PTg && PTg.rig;
+    const d = ext.sceneData && ext.sceneData.anim;
+    const hasActs = !!(d && Array.isArray(d.actions) && d.actions.length);
+    const objIds = sc.objects.map((x) => x.id);
+    const snap = () => {
+      const objs = {}, arms = {};
+      for (const id of objIds) {
+        const e = ext.core.entry(id);
+        if (e && e.mesh) objs[id] = { t: e.mesh.position.toArray(), q: e.mesh.quaternion.toArray(), s: e.mesh.scale.toArray() };
+      }
+      for (const id of skeletons.keys()) {
+        const sk = rig && rig.skeleton ? rig.skeleton(id) : null;
+        if (!sk) continue;
+        const o = {};
+        for (const b of sk.bones) o[b.id] = b.pose;
+        arms[id] = o;
+      }
+      return { objs, arms };
+    };
+    if (hasActs && an && an.setFrame) {
+      const f0 = an.frame(), r = an.range(), fps = an.fps() || 30;
+      const a = r[0];
+      let b = r[1];
+      if (b - a + 1 > 1500) {
+        b = a + 1499;
+        extraWarn.push('アニメーションが長いため、最初の1500フレームだけ書き出しました');
+      }
+      const frames = [];
+      try {
+        for (let f = a; f <= b; f++) {
+          an.setFrame(f);
+          const sn = snap();
+          frames.push({ t: (f - a) / fps, objs: sn.objs, arms: sn.arms });
+        }
+      } finally {
+        an.setFrame(f0);
+      }
+      return { clips: [{ name: 'アニメーション', frames }] };
+    }
+    if (skeletons.size) {
+      // アニメーションがなくても、ポーズをつけてあるときは、そのポーズを1コマのアニメーションとして付ける(休め姿勢はそのまま)
+      const sn = snap();
+      return { clips: [{ name: 'ポーズ', frames: [{ t: 0, objs: {}, arms: sn.arms }] }] };
+    }
+    return null;
   }
   async function exportFile(fmt, o) {
     o = Object.assign({ scope: 'all', mods: true, hidden: false, name: 'scene' }, o || {});
@@ -3004,18 +3491,23 @@
     if (ext.mode.current() !== 'object') return toast('オブジェクトモードにしてから書き出してください');
     try {
       toast('書き出し中…', 20000);
-      const b = await buildExportScene(o);
+      const b = await buildExportScene(Object.assign({}, o, { skin: fmt !== 'blend' }));
       let out;
       if (fmt === 'blend') out = blendWrite(b.scene, { includeHidden: true, hasModifiers: b.hasModifiers, hasAnimation: b.hasAnimation });
       else {
-        const images = await prepareImages(b.scene);
-        out = gltfWrite(b.scene, { format: fmt, includeHidden: true, aspect: b.aspect, images, hasModifiers: b.hasModifiers, hasAnimation: b.hasAnimation });
+        const extraWarnings = b.extraWarnings.slice();
+        const images = await prepareImages(b.scene, extraWarnings);
+        const skeletons = new Map();
+        const PTg = global.PaintThree;
+        for (const x of b.scene.objects) if (x.type === 'armature' && PTg && PTg.rig && PTg.rig.skeleton) { const sk = PTg.rig.skeleton(x.id); if (sk && sk.bones.length) skeletons.set(x.id, sk); }
+        const animation = o.anim === false ? null : await sampleAnimation(b.scene, skeletons, extraWarnings);
+        out = gltfWrite(b.scene, { format: fmt, includeHidden: true, aspect: b.aspect, images, skeletons, animation, extraWarnings, hasModifiers: b.hasModifiers, hasAnimation: b.hasAnimation });
       }
       const file = safeName(o.name) + '.' + out.ext;
       download(out.bytes, file, out.mime);
       toast(file + ' を書き出しました(' + fmtSize(out.bytes.length) + ')', 5000);
       const st = out.stats;
-      const lines = [file + '(' + fmtSize(out.bytes.length) + ')を書き出しました', fmt === 'blend' ? `オブジェクト ${st.objects} 個・メッシュ ${st.meshes} 個・マテリアル ${st.materials} 個` : `ノード ${st.nodes} 個・メッシュ ${st.meshes} 個・三角形 ${st.triangles}・マテリアル ${st.materials} 個・画像 ${st.images} 枚`];
+      const lines = [file + '(' + fmtSize(out.bytes.length) + ')を書き出しました', fmt === 'blend' ? `オブジェクト ${st.objects} 個・メッシュ ${st.meshes} 個・マテリアル ${st.materials} 個` : `ノード ${st.nodes} 個・メッシュ ${st.meshes} 個・三角形 ${st.triangles}・マテリアル ${st.materials} 個・画像 ${st.images} 枚・ボーン ${st.bones} 本・アニメーション ${st.animations} 個`];
       showResult('書き出しました', lines, out.warnings, fmt === 'blend' ? '<div style="margin-top:8px">Blender で使うには: 「ファイル → アペンド」でこの .blend を選び、「Object」の中から取り込みます(ファイルを開くと空のシーンになり、オブジェクトは「Blender File」表示のアウトライナーに入っています)。</div>' : '');
       return out;
     } catch (e) {
@@ -3037,7 +3529,8 @@
           <label style="margin-left:8px"><input type="radio" name="ioscope" value="sel" ${hasSel ? 'checked' : ''}> 選択中(子も含む)</label></div>
         <label><input type="checkbox" data-k="mods" checked> モディファイアを適用した形で書き出す</label>
         <label><input type="checkbox" data-k="hidden"> 非表示のオブジェクトも含める</label>
-        <div style="font-size:12px;opacity:.8">${fmt === 'blend' ? 'メッシュ・UV・なめらか/平ら・マテリアルの色/金属度/粗さ・位置/回転/拡大・親子・カメラ・ライトを書き出します。テクスチャ・ノード・ボーン・アニメーションは書き出されません。<b>実機の Blender では未確認です</b>(うまく開けないときは .glb をお使いください)。' : 'メッシュ・UV・法線・マテリアル(色・金属度・粗さ・発光・透明・テクスチャ)・親子・カメラ・ライトを書き出します。ボーン・アニメーションは書き出されません。'}</div>
+        ${fmt === 'blend' ? '' : '<label><input type="checkbox" data-k="anim" checked> アニメーション(オブジェクトの動き・ボーン)を含める</label>'}
+        <div style="font-size:12px;opacity:.8">${fmt === 'blend' ? 'メッシュ・UV・なめらか/平ら・マテリアルの色/金属度/粗さ・位置/回転/拡大・親子・カメラ・ライトを書き出します。テクスチャ・ノード・ボーン・アニメーションは書き出されません。<b>実機の Blender では未確認です</b>(うまく開けないときは .glb をお使いください)。' : 'メッシュ・UV・法線・マテリアル(色・金属度・粗さ・発光・透明・テクスチャ。ノードの画像テクスチャも)・親子・カメラ・ライトに加えて、ボーン(スキン・重み)と、オブジェクト・ボーンのアニメーションを書き出します。'}</div>
       </div>`,
       buttons: [
         {
@@ -3046,7 +3539,7 @@
           act: ({ body }) => {
             const g = (k) => body.querySelector('[data-k=' + k + ']');
             const sc = body.querySelector('input[name=ioscope]:checked');
-            exportFile(fmt, { name: g('name').value, scope: sc ? sc.value : 'all', mods: g('mods').checked, hidden: g('hidden').checked });
+            exportFile(fmt, { name: g('name').value, scope: sc ? sc.value : 'all', mods: g('mods').checked, hidden: g('hidden').checked, anim: g('anim') ? g('anim').checked : false });
           },
         },
         { label: 'やめる' },
@@ -3059,7 +3552,7 @@
       width: 640,
       body: `<table><tr><th></th><th>.glb / .gltf</th><th>.blend</th></tr>
         <tr><td>読み込み</td><td>メッシュ・UV・マテリアル(PBR)・テクスチャ・階層・カメラ・ライト。Draco/Meshopt 圧縮は不可。スキン・アニメーションは読み込まれません</td><td>メッシュ・UV・なめらか/平ら・マテリアルスロット・プリンシプルBSDF(色/金属/粗さ/発光/ベースカラー・粗さ・発光・ノーマルの画像)・親子・カメラ・ライト。gzip/zstd 圧縮の .blend も可。<b>パックされた画像だけ</b>(外部画像は不可)。モディファイア・ボーン・カーブ・アニメーションは読み込まれません</td></tr>
-        <tr><td>書き出し</td><td>メッシュ・UV・法線・マテリアル・テクスチャ・階層・カメラ・ライト。ボーン・アニメーションは書き出されません</td><td>メッシュ・UV・マテリアル(色/金属/粗さ)・階層・カメラ・ライト。<b>実機の Blender での確認が取れていません</b>。テクスチャ・ノード・ボーン・アニメーションは書き出されません</td></tr></table>
+        <tr><td>書き出し</td><td>メッシュ・UV・法線・マテリアル・テクスチャ(ノードの画像テクスチャも)・階層・カメラ・ライト・ボーン(スキン・重み)・オブジェクトとボーンのアニメーション。ノイズなど手続き的なノードは、ベイクして画像にすると書き出せます</td><td>メッシュ・UV・マテリアル(色/金属/粗さ)・階層・カメラ・ライト。<b>実機の Blender での確認が取れていません</b>。テクスチャ・ノード・ボーン・アニメーションは書き出されません</td></tr></table>
         <div style="margin-top:8px;font-size:12px;opacity:.85">座標は Blender の Z-up と自動で変換します(.glb は Y-up のまま)。単位はメートル。</div>`,
       buttons: [{ label: '閉じる', primary: true }],
     });
@@ -3083,7 +3576,7 @@
   });
   ext.help.section('ファイルの読み込み・書き出し', [
     ['読み込み', 'メニュー「ファイル → 読み込み」で .glb / .gltf / .blend を選びます。画面へのドラッグ&ドロップでも読み込めます。.gltf は、同じフォルダーの .bin や画像もいっしょに選んでください'],
-    ['書き出し', '「ファイル → 書き出し」で .glb(おすすめ)・.gltf(1ファイル)・.blend を選びます。範囲(シーン全体/選択)とモディファイアを適用するかを選べます'],
+    ['書き出し', '「ファイル → 書き出し」で .glb(おすすめ)・.gltf(1ファイル)・.blend を選びます。範囲(シーン全体/選択)とモディファイアを適用するかを選べます。.glb / .gltf には、テクスチャ画像(通常のマテリアルもノードの画像テクスチャも)・ボーン(重みつきのメッシュ)・アニメーション(オブジェクトの動きとボーン)が入ります。.blend は、テクスチャ・ボーン・アニメーションを書き出せません'],
     ['Blender との行き来', 'Blender へは .glb がいちばん確実です(Blender の「ファイル → インポート → glTF」)。.blend の書き出しは実機未確認のため、アペンド用の簡易版です。Blender から持ってくるときは .blend をそのまま読み込めます(画像は「全てをパック」しておく)'],
     ['座標と単位', 'Blender(Z-up)とは自動で変換します。単位はメートルです'],
   ]);

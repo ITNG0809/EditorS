@@ -18,7 +18,7 @@
   };
   const records = new WeakMap(),
     waveforms = new WeakMap();
-  let root, entry;
+  let root, entry, searchBox = null;
   // ---- 作曲エディターの曲を「音」にしたもの（meta.song = { id, sig, th, edited }）----
   //   id: 作曲エディターのシーンのid / sig: 変換した時点の曲の印（今の曲と違えば「更新あり」）
   //   th: 特殊な見た目用の音符の要約 / edited: 音エディターで波形を編集したか（編集済みは自動更新しない）
@@ -87,6 +87,7 @@
       <div class="se-body">
         <aside class="se-sidebar">
           <div class="se-library-title"><strong>音のライブラリ</strong><span class="se-count">0</span></div>
+          <div class="se-search-host"></div>
           <div class="se-list" role="listbox" aria-label="音の一覧"></div>
           ${button("import", "音を読み込む", "plus", "primary se-import")}
           ${button("video-extract", "動画から音声を抽出", "snd_video", "se-import se-video")}
@@ -216,6 +217,10 @@
           </footer>
         </main>
       </div>`;
+    if (window.ESSearch) {
+      searchBox = window.ESSearch.make({ placeholder: "音を検索", label: "音を検索", onInput: () => renderList() });
+      root.querySelector(".se-search-host").append(searchBox.el);
+    }
     if (global.PaintNav) root.querySelector(".se-header h1").after(global.PaintNav.make("sound", ""));
     document.body.append(root);
     root.addEventListener("click", (event) => {
@@ -302,8 +307,11 @@
   function renderList() {
     const list = q(".se-list");
     list.replaceChildren();
-    const items = sounds(state.owner);
-    q(".se-count").textContent = items.length;
+    const all = sounds(state.owner),
+      qt = searchBox ? searchBox.tokens() : [],
+      items = qt.length ? all.filter((m) => window.ESSearch.match(m.name, qt)) : all;
+    q(".se-count").textContent = qt.length ? `${items.length}/${all.length}` : all.length;
+    if (searchBox) searchBox.info(qt.length ? (items.length ? `${items.length} 件` : "見つかりません") : "");
     for (const meta of items) {
       const b = document.createElement("button");
       b.type = "button";

@@ -1416,3 +1416,52 @@ dialog{max-width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px);max-
 dialog div{flex-wrap:wrap;min-width:0}
 input,select,textarea{max-width:100%}
 }
+
+/* ===== プログラミング(PRG)の独自選択(ドロップダウン)。ブラウザ標準の<select>は使わない。部品は animation.js の mkSel() ===== */
+.csel{display:inline-flex;align-items:center;gap:4px;box-sizing:border-box;cursor:pointer;vertical-align:middle;max-width:100%;min-width:0;outline:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.csel::after{content:'▾';flex:0 0 auto;font-size:.85em;opacity:.7}
+.csel-t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.csel:focus-visible,.csel[aria-expanded="true"]{outline:3px solid #4c97ff;outline-offset:1px}
+#scn .sc-top .csel{min-height:36px;padding:0 10px;border-radius:6px;background:#ffffff33;color:#fff;font:inherit;max-width:200px}
+#scn .sb-slot .csel{min-height:24px;height:24px;padding:0 4px 0 6px;border-radius:5px;background:#fff;color:#444;font:600 12px system-ui,sans-serif;max-width:170px;min-width:26px}
+.sb-bp-item .csel{pointer-events:none}
+.csel-pop{position:fixed;z-index:150;box-sizing:border-box;display:flex;flex-direction:column;background:#fff;color:#222;border:1px solid #b8c0cc;border-radius:10px;box-shadow:0 6px 22px #0005;padding:4px;font:14px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none;opacity:0;transform:translateY(-4px);transition:opacity .12s,transform .12s}
+.csel-pop.up{transform:translateY(4px)}
+.csel-pop.open{opacity:1;transform:none}
+.csel-pop.closing{pointer-events:none}
+.csel-s{padding:2px 2px 6px;flex:0 0 auto}
+.csel-si{width:100%;box-sizing:border-box;min-height:36px;border:1px solid #c9d0d9;border-radius:8px;padding:0 10px;font:inherit;color:inherit;background:#fff;user-select:text;-webkit-user-select:text}
+.csel-si:focus{outline:2px solid #4c97ff;outline-offset:0}
+.csel-l{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;outline:0;-webkit-overflow-scrolling:touch}
+.csel-o{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 6px;border-radius:6px;cursor:pointer;white-space:nowrap}
+@media (pointer:coarse){.csel-o{min-height:44px}}
+.csel-o .csel-ck{flex:0 0 1.1em;height:1.1em;position:relative}
+.csel-o.sel .csel-ck::before{content:'';position:absolute;left:.32em;top:.1em;width:.3em;height:.6em;border:solid #855cd6;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.csel-o .csel-lb{overflow:hidden;text-overflow:ellipsis}
+.csel-o.act{background:#eef1f8}
+.csel-o.sel{font-weight:700}
+.csel-o.new{color:#855cd6;margin-top:3px;border-top:1px solid #e3e7ee;border-radius:0 0 6px 6px}
+.csel-n{padding:12px;color:#888;text-align:center}
+
+/* ===== 共通の検索欄(ESSearch: costume-editor.js)。コスチューム一覧 / PRGブロック / 選択ダイアログ / 音の一覧 ===== */
+.es-search{position:relative;display:block;min-width:0;box-sizing:border-box}
+.es-search .es-si{position:absolute;left:10px;top:10px;color:#8a92a6;pointer-events:none}
+.es-search .es-sin{width:100%;box-sizing:border-box;min-height:36px;border:1px solid #c9d0d9;border-radius:18px;background:#fff;color:#575e75;font:inherit;font-size:13px;padding:0 32px;outline:0}
+.es-search .es-sin:focus{border-color:#4c97ff;box-shadow:0 0 0 3px #4c97ff44}
+.es-search .es-sx{position:absolute;right:4px;top:4px;width:28px;height:28px;min-height:28px!important;min-width:28px!important;border:0;border-radius:50%;background:#e1e6ee;color:#575e75;font-size:16px;line-height:1;padding:0;cursor:pointer}
+.es-search .es-sx[hidden]{display:none}
+.es-sn{font-size:11px;color:#6b7390;padding:2px 10px 0}
+.es-sn:empty{display:none}
+#lsearch{padding:4px 6px;background:#c7d5ea;border-top:1px solid #b7c6df;flex:none}
+#list.qs .cf{display:none!important}
+#list.qs .ci{display:none!important}
+#list.qs .ci.qm{display:flex!important}
+.sb-top{display:flex;align-items:center;gap:6px;min-width:0}
+.sb-top .sb-cats{flex:1 1 0;min-width:0}
+.sb-top .es-search{flex:0 0 170px;margin:0 6px 0 0}
+.sb-top .es-sn{display:none}
+.sb-none{padding:14px 8px;color:#888;font-size:13px}
+.sc-pk [hidden]{display:none!important}
+.sc-dl>.es-search{margin:0 0 8px}
+#sound-editor .se-search-host{padding:0 0 8px}
+#sound-editor .es-search .es-sin{padding:0 32px;border-radius:18px;min-height:36px;border:1px solid var(--se-border)}

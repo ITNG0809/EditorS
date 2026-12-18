@@ -134,7 +134,10 @@
     threeError: '',
     tab: 'outliner', // 狭い画面で見せるパネル: outliner | props | timeline
     tool: 'select', // select | move | rotate | scale
-    frame: 'global', // global | local(ギズモ・軸固定の向き)
+    frame: 'global', // global | local | normal | view | parent(ギズモ・軸固定の向き = 変形の向き)
+    pivot: 'median', // ピボットポイント: median 中央値 | bbox 境界ボックスの中心 | cursor 3Dカーソル | individual 個別の原点 | active アクティブ
+    snapTo: 'increment', // スナップ先(移動): increment 増分 | vertex 頂点 | edge 辺 | edgecenter 辺の中心 | face 面
+    snapFrom: 'center', // スナップの基準(移動): center 選択の中心 | closest つかんだ位置にいちばん近い点
     tm: { prec: false, snap: false, plane: false, num: false }, // タッチ用の操作バーの状態(精密・きざみ・軸の平面除外・数値入力の表示)
     thud: true, // タッチ用の操作バーを出す
     infMouse: true, // 変形中にマウスを無限に動かす(ポインターロック。Blender の「カーソルが画面端で反対側に回る」と同じ使い心地。PC のマウスのみ)
@@ -573,7 +576,9 @@
           <div class="te-vtop">
             <div class="te-hud"></div>
             <div class="te-pills">
-              <button type="button" class="te-pill" data-pill="frame" title="ギズモと軸固定の向き: グローバル / ローカル">座標系: グローバル</button>
+              <button type="button" class="te-pill" data-pill="frame" title="変形の向き(ギズモ・軸固定): グローバル / ローカル / 法線 / ビュー / 親。キー: ,">座標系: グローバル</button>
+              <button type="button" class="te-pill" data-pill="pivot" title="ピボットポイント(回転・拡大縮小の中心): 中央値 / 境界ボックスの中心 / 3Dカーソル / 個別の原点 / アクティブ。キー: .">ピボット: 中央値</button>
+              <button type="button" class="te-pill" data-pill="snapto" title="移動のスナップ先: 増分 / 頂点 / 辺 / 辺の中心 / 面。スナップがオンのときに効きます(ドラッグ中にCtrlで反転)">スナップ先: 増分</button>
               <button type="button" class="te-pill" data-pill="snap" aria-pressed="false" title="スナップ(移動0.5m・回転15°・拡大縮小0.1刻み)。ドラッグ中にCtrlで反転">スナップ</button>
               <button type="button" class="te-pill" data-pill="wire" aria-pressed="false" title="ワイヤーフレーム表示">ワイヤー</button>
               <button type="button" class="te-pill" data-pill="grid" aria-pressed="true" title="グリッド表示">グリッド</button>
@@ -6864,10 +6869,8 @@
     if (!E.es.v.size) return null;
     const T = global.THREE;
     E.mesh.updateMatrixWorld(true);
-    const p = new T.Vector3();
-    const q = new T.Vector3();
-    for (const i of E.es.v) p.add(q.set(...E.em.v[i]).applyMatrix4(E.mesh.matrixWorld));
-    return p.multiplyScalar(1 / E.es.v.size);
+    const pts = [...E.es.v].map((i) => new T.Vector3(...E.em.v[i]).applyMatrix4(E.mesh.matrixWorld));
+    return pivotFromPts(pts, null);
   }
   function editPoints(E) {
     const T = global.THREE;
@@ -6875,9 +6878,7 @@
     if (!vi.length) return null;
     E.mesh.updateMatrixWorld(true);
     const w0 = vi.map((i) => new T.Vector3(...E.em.v[i]).applyMatrix4(E.mesh.matrixWorld));
-    const pivot = new T.Vector3();
-    for (const p of w0) pivot.add(p);
-    pivot.multiplyScalar(1 / w0.length);
+    const pivot = pivotFromPts(w0, null);
     const ed = { vi, w0, pivot, pv: [], mir: null };
     propCompute(E, ed);
     mirrorSetup(E, ed);
@@ -7043,7 +7044,7 @@
     const T = global.THREE;
     const q = new T.Vector3();
     s.edit.vi.forEach((vi, i) => {
-      q.copy(fn(s.edit.w0[i])).applyMatrix4(inv);
+      q.copy(fn(s.edit.w0[i], i)).applyMatrix4(inv);
       E.em.v[vi] = [q.x, q.y, q.z];
     });
     for (const o of s.edit.pv || []) {
@@ -9569,10 +9570,109 @@
     return Number.isFinite(n) ? n : null;
   };
 
+  const PIVOT_LABEL = { median: '中央値', bbox: '境界ボックスの中心', cursor: '3Dカーソル', individual: '個別の原点', active: 'アクティブ' };
+  const FRAME_LABEL = { global: 'グローバル', local: 'ローカル', normal: '法線', view: 'ビュー', parent: '親' };
+  const SNAP_LABEL = { increment: '増分', vertex: '頂点', edge: '辺', edgecenter: '辺の中心', face: '面' };
+  const meanOf = (pts) => {
+    const p = new (global.THREE).Vector3();
+    for (const q of pts) p.add(q);
+    return p.multiplyScalar(1 / Math.max(1, pts.length));
+  };
+  // 点の集まりから、いまのピボットポイントの設定に応じた基準点を返す(個別の原点のときは、ギズモ用に中央値)
+  function pivotFromPts(pts, active) {
+    const T = global.THREE;
+    if (S.pivot === 'cursor') return new T.Vector3(...S.cursor);
+    if (S.pivot === 'bbox' && pts.length) {
+      const b = new T.Box3();
+      for (const q of pts) b.expandByPoint(q);
+      return b.getCenter(new T.Vector3());
+    }
+    if (S.pivot === 'active' && active) return active.clone();
+    return meanOf(pts);
+  }
   function pivotOf(ents) {
-    const p = new (global.THREE.Vector3)();
-    for (const e of ents) p.add(wPos(e));
-    return p.multiplyScalar(1 / ents.length);
+    const a = activeEntry();
+    return pivotFromPts(ents.map((e) => wPos(e)), a && ents.includes(a) ? wPos(a) : null);
+  }
+  // 選んだ頂点の、面の向きの平均(法線の向き)。ワールドで Z=法線 の向きを返す。つくれなければ null
+  function normalQuatOf(E, sel) {
+    const T = global.THREE;
+    const m = E.em;
+    const n = new T.Vector3();
+    let any = false;
+    const acc = (strict) => {
+      for (const f of m.f) {
+        let c = 0;
+        for (const v of f) if (sel.has(v)) c++;
+        if (strict ? c !== f.length : c === 0) continue;
+        let x = 0, y = 0, z = 0;
+        for (let i = 0; i < f.length; i++) {
+          const a = m.v[f[i]], b = m.v[f[(i + 1) % f.length]];
+          x += (a[1] - b[1]) * (a[2] + b[2]);
+          y += (a[2] - b[2]) * (a[0] + b[0]);
+          z += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        n.x += x; n.y += y; n.z += z;
+        any = true;
+      }
+    };
+    acc(true);
+    if (!any) acc(false);
+    if (!any || n.lengthSq() < 1e-18) return null;
+    E.mesh.updateMatrixWorld(true);
+    n.applyMatrix3(new T.Matrix3().getNormalMatrix(E.mesh.matrixWorld)).normalize();
+    const hint = Math.abs(n.y) > 0.99 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0);
+    const x = hint.clone().cross(n).normalize();
+    const y = n.clone().cross(x);
+    return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, n));
+  }
+  // 変形の向き(ギズモ・軸固定)。fr = global | local | normal | view | parent
+  function frameQuatLive(fr, E) {
+    const T = global.THREE;
+    const a = activeEntry();
+    if (fr === 'view') return V.cam.getWorldQuaternion(new T.Quaternion());
+    if (fr === 'normal') {
+      if (E && EDIT) {
+        const q = normalQuatOf(E, E.es.v);
+        if (q) return q;
+      }
+      fr = 'local'; // オブジェクトモードの「法線」は、ローカルと同じ(Blender と同じ)
+    }
+    if (fr === 'local') return a && a.mesh.visible ? wQuat(a).clone() : new T.Quaternion();
+    if (fr === 'parent') {
+      const p = a && a.parent != null ? entry(a.parent) : null;
+      return p ? wQuat(p).clone() : new T.Quaternion();
+    }
+    return new T.Quaternion();
+  }
+  // 編集モードで「個別の原点」: 選んだ頂点を、選んだ辺でつながった塊ごとに分ける
+  function editGroups(E, ed) {
+    const idx = new Map();
+    ed.vi.forEach((v, i) => idx.set(v, i));
+    const par = ed.vi.map((_, i) => i);
+    const find = (a) => {
+      while (par[a] !== a) {
+        par[a] = par[par[a]];
+        a = par[a];
+      }
+      return a;
+    };
+    // 選んだ辺でつながっている頂点どうしを同じ塊にする(選んでいない面を通る辺は数えない)
+    for (const key of E.es.e) {
+      const a = idx.get(ekA(key)), b = idx.get(ekB(key));
+      if (a !== undefined && b !== undefined) par[find(a)] = find(b);
+    }
+    const T = global.THREE;
+    const gi = ed.vi.map((_, i) => find(i));
+    const sums = new Map();
+    ed.w0.forEach((p, i) => {
+      let s = sums.get(gi[i]);
+      if (!s) sums.set(gi[i], (s = { p: new T.Vector3(), n: 0 }));
+      s.p.add(p);
+      s.n++;
+    });
+    ed.gi = gi;
+    ed.gp = new Map([...sums].map(([r, s]) => [r, s.p.multiplyScalar(1 / s.n)]));
   }
   function mouseRay(x, y) {
     const T = global.THREE;
@@ -9609,6 +9709,7 @@
       es0 = o.revert ? o.revert.es : copyES(E.es);
       if (!o.revert) E.em = cloneEM(E.em);
       ed = editPoints(E);
+      if (S.pivot === 'individual' && ed && kind !== 'move') editGroups(E, ed);
       ents = [E];
     } else {
       ents = selEntries();
@@ -9619,11 +9720,13 @@
       kind, src: o.src, handle: o.handle || '', mask: (o.mask || [0, 0, 0]).slice(), ents,
       start: ents.map((e) => ({ p: e.mesh.position.clone(), q: e.mesh.quaternion.clone(), s: e.mesh.scale.clone(), w: wTRS(e) })),
       mv: topIdx(ents),
-      pivot: ed ? ed.pivot : pivotOf(ents), local: S.frame === 'local' && !!activeEntry(), fq: null,
+      pivot: ed ? ed.pivot : pivotOf(ents), local: S.frame !== 'global' && (S.frame === 'view' || !!activeEntry()), fr: S.frame, ind: S.pivot === 'individual' && kind !== 'move', nq: null, mid: null, sd: null, snapPt: null, snapKind: null, fq: null,
       edit: ed, E, em0, es0, label: o.label || '', nrm: null, inv: E ? new T.Matrix4().copy(E.mesh.matrixWorld).invert() : null,
       x0: o.x, y0: o.y, x: o.x, y: o.y, lx: o.x, ly: o.y, num: '', snapInv: false, Lw: o.Lw || 1,
       d: new T.Vector3(), f: 1, acc: 0, last: 0, ref: null, axis: null, pa: null, pb: null, sgn: 1, t0: null, d0: 0,
     };
+    SES.nq = ed && S.frame === 'normal' ? normalQuatOf(E, new Set(ed.vi)) : null;
+    SES.mid = meanOf(ed ? ed.w0 : ents.map((e) => wPos(e)));
     SES.fq = sesFrameQuat();
     sesInit();
     sesApply();
@@ -9643,9 +9746,14 @@
   function sesFrameQuat() {
     const s = SES;
     if (!s.local) return new (global.THREE.Quaternion)();
-    const a = activeEntry();
-    const i = a ? s.ents.indexOf(a) : -1;
-    return s.start[i >= 0 ? i : 0].w.q.clone();
+    const fr = s.fr === 'global' ? 'local' : s.fr; // 設定が「グローバル」のとき、同じ軸をもう一度押すとローカル
+    if (fr === 'normal' && s.nq) return s.nq.clone();
+    if (fr === 'local' || fr === 'normal') {
+      const a = activeEntry();
+      const i = a ? s.ents.indexOf(a) : -1;
+      return s.start[i >= 0 ? i : 0].w.q.clone();
+    }
+    return frameQuatLive(fr, s.E);
   }
   function moveRef(x, y) {
     const s = SES;
@@ -9702,11 +9810,235 @@
     }
   }
   const rs = (v) => Math.round(v / CFG.snapMove) * CFG.snapMove;
+
+  /* ---- 移動のジオメトリスナップ(頂点・辺・辺の中心・面) ----
+     動かさないほうのメッシュ(オブジェクトモードでは選んでいないもの、編集モードでは選んでいない頂点とほかのオブジェクト)を
+     ワールド座標で覚え、マウスにいちばん近い頂点・辺・面へ吸着させる。奥に隠れた要素にも吸着する(Xレイ相当)。 */
+  const SNAP_PX = 18; // 頂点・辺に吸着する距離(画面のpx)
+  const SNAP_MAX = 600000; // 対象の頂点の合計の上限(超えた分のオブジェクトは対象外)
+  function snapVP() {
+    return new (global.THREE.Matrix4)().multiplyMatrices(V.cam.projectionMatrix, V.cam.matrixWorldInverse).elements;
+  }
+  function snapProj(VP, x, y, z, out) {
+    const cw = VP[3] * x + VP[7] * y + VP[11] * z + VP[15];
+    out[2] = cw;
+    if (cw <= 1e-6) return false;
+    out[0] = ((VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / cw * 0.5 + 0.5) * V.w;
+    out[1] = (-(VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / cw * 0.5 + 0.5) * V.h;
+    return true;
+  }
+  function snapData() {
+    const s = SES;
+    if (s.sd) return s.sd;
+    const T = global.THREE;
+    const mode = S.snapTo;
+    const moving = new Set(s.ents.map((e) => e.id));
+    const underMoving = (e) => {
+      for (let c = e; c; c = c.parent != null ? entry(c.parent) : null) if (moving.has(c.id)) return true;
+      return false;
+    };
+    const objs = [];
+    let total = 0;
+    let capped = false;
+    for (const e of O.list) {
+      if (!isVis(e) || !e.dm || !e.dm.v.length || (e.type && e.type !== 'mesh')) continue;
+      const own = !!(s.edit && s.E && e.id === s.E.id);
+      if (!own && underMoving(e)) continue;
+      const m = own ? s.em0 : e.dm;
+      const skip = own && s.es0 && s.es0.v && s.es0.v.size ? s.es0.v : null;
+      const n = m.v.length;
+      if (total + n > SNAP_MAX) {
+        capped = true;
+        continue;
+      }
+      total += n;
+      e.mesh.updateWorldMatrix(true, false);
+      const M = e.mesh.matrixWorld.elements;
+      const P = new Float32Array(n * 3);
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < n; i++) {
+        const v = m.v[i];
+        const x = M[0] * v[0] + M[4] * v[1] + M[8] * v[2] + M[12];
+        const y = M[1] * v[0] + M[5] * v[1] + M[9] * v[2] + M[13];
+        const z = M[2] * v[0] + M[6] * v[1] + M[10] * v[2] + M[14];
+        P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+        if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z;
+        if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z;
+      }
+      const ok = new Uint8Array(n).fill(1);
+      if (skip) for (const i of skip) if (i < n) ok[i] = 0;
+      const o = { P, ok, n, box: new T.Box3(new T.Vector3(...lo), new T.Vector3(...hi)), ea: null, eb: null, tri: null };
+      if (mode === 'edge' || mode === 'edgecenter') {
+        const seen = new Set();
+        const A = [], B = [];
+        for (const f of m.f) {
+          for (let k = 0; k < f.length; k++) {
+            const a = f[k], b = f[(k + 1) % f.length];
+            if (!ok[a] || !ok[b]) continue;
+            const lo2 = a < b ? a : b, hi2 = a < b ? b : a;
+            const key = lo2 * n + hi2;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            A.push(lo2);
+            B.push(hi2);
+          }
+        }
+        o.ea = Int32Array.from(A);
+        o.eb = Int32Array.from(B);
+      }
+      if (mode === 'face') {
+        const tri = [];
+        for (const f of m.f) {
+          let bad = false;
+          for (const v of f) if (!ok[v]) { bad = true; break; }
+          if (bad) continue;
+          for (let k = 1; k + 1 < f.length; k++) tri.push(f[0], f[k], f[k + 1]);
+        }
+        o.tri = Int32Array.from(tri);
+      }
+      objs.push(o);
+    }
+    // 「つかんだ位置にいちばん近い点」: 動かすものの頂点のうち、変形を始めたマウス位置にいちばん近いもの
+    let from = s.mid;
+    if (S.snapFrom === 'closest') {
+      const VP = snapVP();
+      const out = [0, 0, 0];
+      let bd = Infinity, bp = null;
+      const test = (x, y, z) => {
+        if (!snapProj(VP, x, y, z, out)) return;
+        const d = Math.hypot(out[0] - s.x0, out[1] - s.y0);
+        if (d < bd) { bd = d; bp = [x, y, z]; }
+      };
+      if (s.edit) for (const w of s.edit.w0) test(w.x, w.y, w.z);
+      else {
+        for (const k of s.mv) {
+          const e = s.ents[k], w = s.start[k].w;
+          if (!e.dm) continue;
+          const Me = new T.Matrix4().compose(w.p, w.q, w.s).elements;
+          const step = Math.max(1, Math.ceil(e.dm.v.length / 50000));
+          for (let i = 0; i < e.dm.v.length; i += step) {
+            const v = e.dm.v[i];
+            test(Me[0] * v[0] + Me[4] * v[1] + Me[8] * v[2] + Me[12], Me[1] * v[0] + Me[5] * v[1] + Me[9] * v[2] + Me[13], Me[2] * v[0] + Me[6] * v[1] + Me[10] * v[2] + Me[14]);
+          }
+        }
+      }
+      if (bp) from = new T.Vector3(...bp);
+    }
+    s.sd = { objs, from, capped };
+    return s.sd;
+  }
+  // マウス位置(x, y)にいちばん近い吸着先 { p, kind } または null
+  function snapFind(x, y) {
+    const sd = snapData();
+    const T = global.THREE;
+    const mode = S.snapTo;
+    const VP = snapVP();
+    const out = [0, 0, 0], o2 = [0, 0, 0];
+    let best = null;
+    let bd = mode === 'face' ? Infinity : SNAP_PX;
+    const ray = mouseRay(x, y);
+    const ox = ray.origin.x, oy = ray.origin.y, oz = ray.origin.z;
+    const dx = ray.direction.x, dy = ray.direction.y, dz = ray.direction.z;
+    for (const o of sd.objs) {
+      const { P, ok, n } = o;
+      if (mode === 'vertex') {
+        for (let i = 0; i < n; i++) {
+          if (!ok[i] || !snapProj(VP, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], out)) continue;
+          const d = Math.hypot(out[0] - x, out[1] - y);
+          if (d < bd) { bd = d; best = { p: new T.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), kind: 'vertex' }; }
+        }
+      } else if (mode === 'edgecenter') {
+        for (let k = 0; k < o.ea.length; k++) {
+          const a = o.ea[k] * 3, b = o.eb[k] * 3;
+          const mx = (P[a] + P[b]) / 2, my = (P[a + 1] + P[b + 1]) / 2, mz = (P[a + 2] + P[b + 2]) / 2;
+          if (!snapProj(VP, mx, my, mz, out)) continue;
+          const d = Math.hypot(out[0] - x, out[1] - y);
+          if (d < bd) { bd = d; best = { p: new T.Vector3(mx, my, mz), kind: 'edgecenter' }; }
+        }
+      } else if (mode === 'edge') {
+        const sx = new Float32Array(n), sy = new Float32Array(n), sw = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          if (snapProj(VP, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], out)) { sx[i] = out[0]; sy[i] = out[1]; sw[i] = out[2]; }
+          else sw[i] = 0;
+        }
+        for (let k = 0; k < o.ea.length; k++) {
+          const a = o.ea[k], b = o.eb[k];
+          if (!sw[a] || !sw[b]) continue;
+          const ex = sx[b] - sx[a], ey = sy[b] - sy[a];
+          const L2 = ex * ex + ey * ey;
+          let tt = L2 > 1e-9 ? ((x - sx[a]) * ex + (y - sy[a]) * ey) / L2 : 0;
+          tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+          const d = Math.hypot(sx[a] + ex * tt - x, sy[a] + ey * tt - y);
+          if (d >= bd) continue;
+          const u = (tt * sw[a]) / ((1 - tt) * sw[b] + tt * sw[a]); // 画面上の位置 → 辺の上の位置(遠近を補正)
+          bd = d;
+          best = { p: new T.Vector3(P[a * 3] + (P[b * 3] - P[a * 3]) * u, P[a * 3 + 1] + (P[b * 3 + 1] - P[a * 3 + 1]) * u, P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * u), kind: 'edge' };
+        }
+      } else if (mode === 'face') {
+        if (!ray.intersectsBox(o.box)) continue;
+        const tri = o.tri;
+        for (let k = 0; k < tri.length; k += 3) {
+          const a = tri[k] * 3, b = tri[k + 1] * 3, c = tri[k + 2] * 3;
+          const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2];
+          const e2x = P[c] - P[a], e2y = P[c + 1] - P[a + 1], e2z = P[c + 2] - P[a + 2];
+          const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+          const det = e1x * px + e1y * py + e1z * pz;
+          if (Math.abs(det) < 1e-12) continue;
+          const inv = 1 / det;
+          const tx = ox - P[a], ty = oy - P[a + 1], tz = oz - P[a + 2];
+          const u = (tx * px + ty * py + tz * pz) * inv;
+          if (u < 0 || u > 1) continue;
+          const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+          const v = (dx * qx + dy * qy + dz * qz) * inv;
+          if (v < 0 || u + v > 1) continue;
+          const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+          if (tt > 1e-6 && tt < bd) { bd = tt; best = { p: new T.Vector3(ox + dx * tt, oy + dy * tt, oz + dz * tt), kind: 'face' }; }
+        }
+      }
+    }
+    return best;
+  }
+  // 吸着先から、動かす量(ワールド)を求める。軸固定のときは、その軸・平面に射影する
+  function geomSnap(s, idx) {
+    const x = Number.isFinite(V.mx) ? V.mx : s.x;
+    const y = Number.isFinite(V.my) ? V.my : s.y;
+    const hit = snapFind(x, y);
+    s.snapPt = hit ? hit.p : null;
+    s.snapKind = hit ? hit.kind : null;
+    if (!hit) return null;
+    const from = snapData().from;
+    let d = hit.p.clone().sub(from);
+    if (idx.length === 1) {
+      const u = axisVec(idx[0]);
+      d = u.multiplyScalar(d.dot(u));
+    } else if (idx.length === 2) {
+      const nrm = axisVec([0, 1, 2].find((i) => !s.mask[i]));
+      d.addScaledVector(nrm, -d.dot(nrm));
+    }
+    return d;
+  }
+  function drawSnapMark(c) {
+    const s = SES;
+    if (!s || !s.snapPt) return;
+    const p = toScreen(s.snapPt);
+    if (p.behind) return;
+    c.strokeStyle = '#ffd21f';
+    c.fillStyle = '#ffd21f';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(p.x, p.y, 9, 0, Math.PI * 2);
+    c.stroke();
+    c.beginPath();
+    c.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+    c.fill();
+    c.font = '11px sans-serif';
+    c.fillText(SNAP_LABEL[s.snapKind] || '', p.x + 13, p.y - 9);
+  }
   function conTag() {
     const s = SES;
     const idx = idxOf(s.mask);
     if (s.nrm && !idx.length) return '  [法線の方向]';
-    const fr = s.local ? 'ローカル' : 'グローバル';
+    const fr = s.local ? FRAME_LABEL[s.fr === 'global' ? 'local' : s.fr] : 'グローバル';
     if (idx.length === 1) return `  [${'XYZ'[idx[0]]}軸 ${fr}]`;
     if (idx.length === 2) return `  [${'XYZ'[[0, 1, 2].find((i) => !s.mask[i])]}軸以外 ${fr}]`;
     return '';
@@ -9716,12 +10048,15 @@
     if (!s) return;
     const T = global.THREE;
     const snapOn = S.snap !== s.snapInv;
+    const incOn = snapOn && S.snapTo === 'increment'; // 移動の増分スナップ(頂点・辺・面へのスナップのときは使わない)
+    const pvAt = (i) => (s.ind && s.edit && s.edit.gp && i != null ? s.edit.gp.get(s.edit.gi[i]) : s.pivot); // 個別の原点のときの、頂点ごとの基準点
     const idx = idxOf(s.mask);
     const val = numVal();
     const fqi = s.fq.clone().invert();
     let info = '';
     if (s.kind === 'move') {
       let d = s.d;
+      s.snapPt = null;
       const useN = !!(s.nrm && !idx.length);
       if (val != null) {
         if (idx.length === 1) d = axisVec(idx[0]).multiplyScalar(val);
@@ -9731,15 +10066,19 @@
         if (cur != null && s.ref != null) {
           if (idx.length === 1 || useN) {
             let t = cur - s.ref;
-            if (snapOn) t = Math.round(t / CFG.snapMove) * CFG.snapMove;
+            if (incOn) t = Math.round(t / CFG.snapMove) * CFG.snapMove;
             d = (useN ? s.nrm.clone() : axisVec(idx[0])).multiplyScalar(t);
           } else {
             d = cur.clone().sub(s.ref);
-            if (snapOn) {
+            if (incOn) {
               const f = d.clone().applyQuaternion(fqi);
               d = f.set(rs(f.x), rs(f.y), rs(f.z)).applyQuaternion(s.fq);
             }
           }
+        }
+        if (snapOn && S.snapTo !== 'increment' && !useN) {
+          const g = geomSnap(s, idx);
+          if (g) d = g;
         }
       }
       s.d = d.clone();
@@ -9747,6 +10086,7 @@
       else for (const i of s.mv) setWTRS(s.ents[i], s.start[i].w.p.clone().add(d), s.start[i].w.q, s.start[i].w.s);
       const f = d.clone().applyQuaternion(fqi);
       info = `移動  X ${fmt(f.x)}  Y ${fmt(f.y)}  Z ${fmt(f.z)} m${conTag()}`;
+      if (snapOn && S.snapTo !== 'increment' && val == null) info += `\nスナップ: ${SNAP_LABEL[S.snapTo]}${s.snapPt ? '(吸着中)' : '(近くに対象なし)'}${s.sd && s.sd.capped ? ' ※頂点が多すぎるため一部のオブジェクトは対象外' : ''}`;
       if (val != null && idx.length !== 1) info += '\n数値で動かすには、先に軸(X/Y/Z)を指定してください';
     } else if (s.kind === 'rotate') {
       let ang;
@@ -9764,11 +10104,16 @@
         }
       }
       const qd = new T.Quaternion().setFromAxisAngle(s.axis, ang);
-      if (s.edit) writeEdit((w) => w.clone().sub(s.pivot).applyQuaternion(qd).add(s.pivot));
+      if (s.edit)
+        writeEdit((w, i) => {
+          const P = pvAt(i);
+          return w.clone().sub(P).applyQuaternion(qd).add(P);
+        });
       else
         for (const i of s.mv) {
           const w = s.start[i].w;
-          setWTRS(s.ents[i], w.p.clone().sub(s.pivot).applyQuaternion(qd).add(s.pivot), qd.clone().multiply(w.q), w.s);
+          const P = s.ind ? w.p : s.pivot; // 個別の原点: 各オブジェクトの原点を中心に回る
+          setWTRS(s.ents[i], w.p.clone().sub(P).applyQuaternion(qd).add(P), qd.clone().multiply(w.q), w.s);
         }
       info = `回転  ${fmt((ang * 180) / Math.PI)}°${idx.length === 1 ? conTag() : '  [視点の軸]'}`;
     } else {
@@ -9791,18 +10136,20 @@
       else idx.forEach((i) => (fv[i] = f));
       const fax = [0, 1, 2].map((i) => UNIT(i).applyQuaternion(s.fq));
       if (s.edit)
-        writeEdit((w) => {
-          const off = w.clone().sub(s.pivot).applyQuaternion(fqi);
+        writeEdit((w, i) => {
+          const P = pvAt(i);
+          const off = w.clone().sub(P).applyQuaternion(fqi);
           off.set(off.x * fv[0], off.y * fv[1], off.z * fv[2]).applyQuaternion(s.fq);
-          return off.add(s.pivot);
+          return off.add(P);
         });
       else
       for (const k of s.mv) {
         const e = s.ents[k];
         const st = { p: s.start[k].w.p, q: s.start[k].w.q, s: s.start[k].w.s };
-        const off = st.p.clone().sub(s.pivot).applyQuaternion(fqi);
+        const P = s.ind ? st.p : s.pivot; // 個別の原点: 各オブジェクトの原点を中心に拡大縮小
+        const off = st.p.clone().sub(P).applyQuaternion(fqi);
         off.set(off.x * fv[0], off.y * fv[1], off.z * fv[2]).applyQuaternion(s.fq);
-        const np = s.pivot.clone().add(off);
+        const np = P.clone().add(off);
         // オブジェクト自身の軸ごとの拡大率: 枠の軸との近さで重みづけ(軸がそろっていれば正確、斜めのときは近似)
         const sc = st.s.clone();
         for (let i = 0; i < 3; i++) {
@@ -9820,6 +10167,8 @@
       }
       info = `拡大縮小  X ${fmt(fv[0])}  Y ${fmt(fv[1])}  Z ${fmt(fv[2])}${idx.length === 1 || idx.length === 2 ? conTag() : ''}`;
     }
+    if (s.ind) info += '\nピボット: 個別の原点';
+    else if (S.pivot !== 'median' && s.kind !== 'move') info += `\nピボット: ${PIVOT_LABEL[S.pivot]}`;
     if (s.num) info += `\n入力: ${s.num}`;
     if (s.edit && (S.mirror.x || S.mirror.y || S.mirror.z)) info += '\nミラー編集: ' + ['x', 'y', 'z'].filter((a) => S.mirror[a]).map((a) => a.toUpperCase()).join('+');
     if (s.edit && S.prop.on) info += `\n比例編集 半径 ${fmt(S.prop.r)}(ホイール / PageUp・PageDown で変更)`;
@@ -10160,7 +10509,7 @@
     const Lpx = isCoarse() ? CFG.gizmoPxCoarse : CFG.gizmoPx;
     const Lw = Lpx * wpp(cw);
     const a = activeEntry();
-    const fq = S.frame === 'local' && a && a.mesh.visible ? wQuat(a) : new T.Quaternion();
+    const fq = frameQuatLive(S.frame, EDIT ? editEntry() : null);
     const ax = [0, 1, 2].map((i) => UNIT(i).applyQuaternion(fq));
     const m = { c: sc, cw, Lw, tool: S.tool, ax, handles: [] };
     const P = (v) => toScreen(v);
@@ -10363,6 +10712,7 @@
       c.setLineDash([]);
     }
     drawCursor3D(c);
+    drawSnapMark(c);
     if (S.tool === 'knife') drawKnifePath(c);
     if (V.knife) {
       c.strokeStyle = '#ffe066';
@@ -11970,6 +12320,8 @@
     if (c === 'KeyN' && plain) return togglePanel('N'), true;
     if (c === 'KeyT' && plain) return togglePanel('T'), true;
     if (c === 'KeyZ' && plain) return openItemsAtPointer(shadeMenuItems()), true;
+    if (c === 'Period' && plain && !SCULPT) return openItemsAtPointer(pivotItems()), true;
+    if (c === 'Comma' && plain && !SCULPT) return openItemsAtPointer(frameItems()), true;
     if (c === 'Tab' && ctrl && !e.altKey && !e.shiftKey) return openItemsAtPointer(modeMenuItems()), true;
     if (c === 'KeyB' && plain && !SCULPT) {
       BOXONCE = true;
@@ -12132,8 +12484,11 @@
         { label: '変形中にマウスを無限に動かす(Blender風)', check: S.infMouse, act: () => ((S.infMouse = !S.infMouse), updateUI()) },
         { label: 'タッチ用の操作バー(変形の確定・軸・数値入力)', check: S.thud, act: () => ((S.thud = !S.thud), updateUI()) },
         { sep: 1 },
-        { label: '座標系: グローバル', check: S.frame === 'global', act: () => setFrame('global') },
-        { label: '座標系: ローカル', check: S.frame === 'local', act: () => setFrame('local') },
+        ...frameItems(),
+        { sep: 1 },
+        ...pivotItems(),
+        { sep: 1 },
+        ...snapToItems(),
       ];
     return [
       { label: '操作一覧', key: '', act: showHelp },
@@ -12159,6 +12514,28 @@
     updateUI();
     invalidate();
   };
+  const setPivot = (k) => {
+    S.pivot = k;
+    updateUI();
+    invalidate();
+    if (k === 'active') setStatusTemp('アクティブ: オブジェクトモードでは最後に選んだオブジェクトの原点。編集モードでは選択の中央値になります');
+  };
+  const setSnapTo = (k) => {
+    S.snapTo = k;
+    if (k !== 'increment' && !S.snap) S.snap = true; // 頂点などを選んだら、スナップもオンにする
+    updateUI();
+    invalidate();
+    setStatusTemp(k === 'increment' ? 'スナップ: 増分(移動0.5m・回転15°・拡大縮小0.1刻み)' : `スナップ先: ${SNAP_LABEL[k]}(移動のときだけ。ドラッグ中に Ctrl でオン/オフ)`);
+  };
+  const frameItems = () => [
+    ...Object.keys(FRAME_LABEL).map((k) => ({ label: '座標系: ' + FRAME_LABEL[k], key: k === 'global' ? ',' : '', check: S.frame === k, act: () => setFrame(k) })),
+  ];
+  const pivotItems = () => Object.keys(PIVOT_LABEL).map((k) => ({ label: 'ピボット: ' + PIVOT_LABEL[k], key: k === 'median' ? '.' : '', check: S.pivot === k, act: () => setPivot(k) }));
+  const snapToItems = () => [
+    ...Object.keys(SNAP_LABEL).map((k) => ({ label: 'スナップ先: ' + SNAP_LABEL[k], check: S.snapTo === k, act: () => setSnapTo(k) })),
+    { label: 'スナップの基準: 選択の中心', check: S.snapFrom === 'center', act: () => ((S.snapFrom = 'center'), updateUI()) },
+    { label: 'スナップの基準: つかんだ位置に近い点', check: S.snapFrom === 'closest', act: () => ((S.snapFrom = 'closest'), updateUI()) },
+  ];
 
   const KIND_ICON = {
     cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
@@ -12535,7 +12912,9 @@
     for (const p of root.querySelectorAll('[data-pill]')) {
       const k = p.dataset.pill;
       p.disabled = !rdy;
-      if (k === 'frame') p.textContent = '座標系: ' + (S.frame === 'local' ? 'ローカル' : 'グローバル');
+      if (k === 'frame') p.textContent = '座標系: ' + (FRAME_LABEL[S.frame] || 'グローバル');
+      else if (k === 'pivot') p.textContent = 'ピボット: ' + (PIVOT_LABEL[S.pivot] || '中央値');
+      else if (k === 'snapto') p.textContent = 'スナップ先: ' + (SNAP_LABEL[S.snapTo] || '増分');
       else p.setAttribute('aria-pressed', String({ snap: S.snap, wire: S.wire, grid: S.grid }[k]));
     }
   }
@@ -12627,7 +13006,13 @@
       const b = e.target.closest('[data-pill]');
       if (!b || b.disabled) return;
       const k = b.dataset.pill;
-      if (k === 'frame') setFrame(S.frame === 'local' ? 'global' : 'local');
+      const pillMenu = (items) => {
+        const r = b.getBoundingClientRect();
+        openMenu(items, r.left, r.bottom + 4);
+      };
+      if (k === 'frame') pillMenu(frameItems());
+      else if (k === 'pivot') pillMenu(pivotItems());
+      else if (k === 'snapto') pillMenu(snapToItems());
       else if (k === 'snap') setSnap(!S.snap);
       else if (k === 'wire') setWire(!S.wire);
       else if (k === 'grid') setGrid(!S.grid);
@@ -12730,6 +13115,8 @@
         ['F2', 'アクティブなオブジェクトの名前を変更'],
         ['Ctrl+J', 'オブジェクトの統合(選んだメッシュを、アクティブなオブジェクトにまとめる)'],
         ['Ctrl+A', 'トランスフォームを適用(位置・回転・拡大縮小を頂点に焼き込む)'],
+        ['. / ,', 'ピボットポイントのメニュー(中央値・境界ボックスの中心・3Dカーソル・個別の原点・アクティブ)/ 座標系のメニュー(グローバル・ローカル・法線・ビュー・親)'],
+        ['スナップ先(上のボタン)', '移動のスナップ先: 増分・頂点・辺・辺の中心・面。ドラッグ中、近い対象に黄色い丸が出て吸着します(Ctrl でオン/オフ)'],
         ['Shift+S / Shift+右クリック', 'スナップ・3Dカーソルのメニュー / 3Dカーソルをクリックした場所に置く(Shift+C で原点へ)'],
         ['Ctrl+M / Shift+G', 'オブジェクトのミラー / 似たオブジェクトを選ぶ'],
         ['P(編集モード)', '分離メニュー(選んだ面・ばらばらのパーツ・マテリアルごとに別のオブジェクトへ)'],

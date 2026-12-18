@@ -5,6 +5,22 @@
    （旧 paint-editor.html の1つ目の <script> をそのまま移動）
    ※ .sprite3 / .sb3 の入出力エンジン(s3out / sb3out / s3in)はここにあるが、そのボタンはプログラミングエディター側にある(window.CEIO 経由で呼ぶ)。
    ====================================================================== */
+/* ===== 共通の検索欄 window.ESSearch(Scratchのライブラリ検索風: 虫眼鏡+入力+×)。コスチューム/プログラミング/音エディターで共用 =====
+   ESSearch.make({placeholder,label,onInput(文字列)}) -> {el,input,value,tokens(),clear(),info(文字列)}
+   ESSearch.match(text,検索語) は空白区切りのAND検索。全角半角・大文字小文字・ひらがな/カタカナの違いを無視する */
+window.ESSearch=(()=>{
+const kata=s=>s.replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)),norm=s=>kata(String(s==null?'':s).normalize('NFKC').toLowerCase()),
+tokens=q=>norm(q).split(/\s+/).filter(Boolean),
+match=(text,q)=>{const t=Array.isArray(q)?q:tokens(q);if(!t.length)return true;const n=norm(text);return t.every(k=>n.includes(k))};
+function make(o){o=o||{};const w=document.createElement('div');w.className='es-search';w.setAttribute('role','search');
+w.innerHTML='<svg class="es-si" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5.5 5.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><input type="text" class="es-sin" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button type="button" class="es-sx" hidden aria-label="検索をクリア" title="クリア">×</button><div class="es-sn" role="status" aria-live="polite"></div>';
+const i=w.querySelector('input'),x=w.querySelector('button'),n=w.querySelector('.es-sn');i.placeholder=o.placeholder||'検索';i.setAttribute('aria-label',o.label||o.placeholder||'検索');
+const fire=()=>{x.hidden=!i.value;if(o.onInput)o.onInput(i.value)};
+i.addEventListener('input',fire);
+i.addEventListener('keydown',e=>{e.stopPropagation();if(e.isComposing||e.keyCode==229)return;if(e.key=='Escape'&&i.value){e.preventDefault();i.value='';fire()}else if(e.key=='Enter'){e.preventDefault();i.blur()}});
+x.addEventListener('click',()=>{i.value='';fire();i.focus()});
+return{el:w,input:i,get value(){return i.value},tokens:()=>tokens(i.value),clear(){i.value='';fire()},info(t){n.textContent=t||''}}}
+return{make,match,tokens,norm}})();
 const $=s=>document.querySelector(s),cv=$('#cv'),g=cv.getContext('2d');
 let cs=[],ci=0,tool='sel',sel=[],z=1,ox=0,oy=0,multi=0,tmp=null,drag=null,dirty=0,band=null,gid=1,curShape=0,fonts=[],selPt=-1,gm='s',clip=null;
 const C=()=>cs[ci],rep=(k,v)=>k=='im'?undefined:v,esc=s=>String(s).replace(/[&<>"]/g,m=>'&#'+m.charCodeAt(0)+';');
@@ -768,7 +784,7 @@ const edge=()=>{if(!RD.go)return;const r=L.getBoundingClientRect(),horiz=getComp
 const end=ok=>{clearTimeout(RD.lp);if(RD.go){clearInterval(RD.iv);const d=RD.d,el=$('#cdrop');if(el)el.remove();d.classList.remove('dragging');document.body.classList.remove('cdragging');try{d.releasePointerCapture(RD.id)}catch(e){}
  if(ok){const from=ixOf(d),{k,others}=target(RD.px,RD.py);if(from>=0&&k!=from){const cur=cs[ci],[m]=cs.splice(from,1);cs.splice(k,0,m);ci=cs.indexOf(cur);L.insertBefore(d,others[k]||null);CIS().forEach((e,j)=>relabel(e,j));fin()}}
  RD.sup=1;setTimeout(()=>{RD.sup=0},60)}RD.d=null;RD.go=0};
-L.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'&&e.button>0)return;const d=e.target.closest('.ci');if(!d||e.target.closest('input,button'))return;cmClose();RD.d=d;RD.id=e.pointerId;RD.x=RD.px=e.clientX;RD.y=RD.py=e.clientY;RD.grip=!!e.target.closest('.grip');RD.touch=e.pointerType=='touch';RD.go=0;clearTimeout(RD.lp);
+L.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'&&e.button>0)return;if(L.classList.contains('qs'))return;const d=e.target.closest('.ci');if(!d||e.target.closest('input,button'))return;cmClose();RD.d=d;RD.id=e.pointerId;RD.x=RD.px=e.clientX;RD.y=RD.py=e.clientY;RD.grip=!!e.target.closest('.grip');RD.touch=e.pointerType=='touch';RD.go=0;clearTimeout(RD.lp);
  if(RD.touch&&!RD.grip)RD.lp=setTimeout(()=>{const c=cs[ixOf(d)];RD.d=null;RD.sup=1;setTimeout(()=>{RD.sup=0},700);if(c)cmOpen(c,RD.x,RD.y)},520)});
 addEventListener('pointermove',e=>{if(!RD.d||e.pointerId!=RD.id)return;RD.px=e.clientX;RD.py=e.clientY;const dist=Math.hypot(e.clientX-RD.x,e.clientY-RD.y);
  if(!RD.go){if(RD.touch&&!RD.grip){if(dist>8){clearTimeout(RD.lp);RD.d=null}return}if(dist<(RD.touch?3:6))return;clearTimeout(RD.lp);RD.go=1;RD.d.classList.add('dragging');document.body.classList.add('cdragging');try{RD.d.setPointerCapture(RD.id)}catch(x){}RD.iv=setInterval(edge,40)}
@@ -2763,3 +2779,12 @@ if(document.readyState!='loading')wire();else document.addEventListener('DOMCont
     if (e.key === "Escape" && document.body.classList.contains("dock-open") && !document.querySelector(".dlg,#uidlg,#cp:not([hidden])")) set(false);
   });
 })();
+
+/* ===== コスチューム一覧の検索(名前で絞り込み。フォルダの開閉に関係なく一致したものを表示。検索中は並べ替えを止める) ===== */
+(function(){const host=$('#lsearch'),L=$('#list');if(!host||!L)return;
+const S=ESSearch.make({placeholder:'検索',label:'コスチュームを検索',onInput:()=>apply()});host.append(S.el);
+function apply(){const t=S.tokens(),on=t.length>0;L.classList.toggle('qs',on);let n=0;
+CIS().forEach(d=>{const cvs=d.querySelector('canvas'),c=cvs&&cs[cvs._ix],m=on&&!!c&&ESSearch.match(c.n,t);d.classList.toggle('qm',m);if(m)n++});
+S.info(on?(n?n+' / '+cs.length+' 件':'見つかりません'):'')}
+new MutationObserver(()=>{if(L.classList.contains('qs'))apply()}).observe(L,{childList:true});
+window.CESearch={clear:()=>S.clear()}})();

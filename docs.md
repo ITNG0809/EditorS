@@ -992,5 +992,7 @@ Blender の編集モードにあって足りなかったツールを追加しま
 - **構成**: 共通部品 `es-common.js`(`window.EsX`)＋ 各エディター本体。どちらも既存エディターのJS/CSSを変更せず、PaintNav と `#mbar` に外側から「シート」「マップ」を足す(`EsX.register`)。`index.html` では `three-io.js` の後・`font-editor.js` の前に読み込む(`font-editor.js` はメニューのボタンを `#map_open` の隣に置く)。
 - **シートのデータ**: `P = { name, assets[], sheet, cuts, anims }`。保存形式は `EditorS-spritesheet`(v1)、拡張子 `.spritesheet.json`、画像はデータURL同梱。
 - **マップのデータ**: `P = { name, tilesets[], images[], ctypes, costumes[], cur }`。保存形式は `EditorS-mapcostume`(v1)、拡張子 `.mapcostume.json`、画像はデータURL同梱。マップ1枚(costume)は `{ w, h, gw, gh, bg, smooth, layers[] }`、レイヤーは `type: tile | object | bg | other`(当たり判定は同じレイヤーの形で別に持つ)。タイルは `cells{"x,y": [タイルセットid, 番号(-1=オートタイル), 回転, 反転]}`、オートタイルは 4方向16種 / 47種。上限は 16384px・100万セル。
+- **市松模様**: `EsX.checker(g,x0,y0,w,h,z)` がコスチュームエディターの `drawChecker` と同じ規則(1マス=画像4px・画像に固定・#fff と #e3e3e3、1マスが3px未満なら単色)で描く。シートの主キャンバス、マップの主キャンバス・全体図・タイルセット表示で共通。サムネイル用の `.esx-chk` も同じ色の8px固定。
+- **コスチューム選択**: `EsX.pickCostumes` は、スプライトごとの「全部選ぶ/全部外す」ボタンと、コスチューム単位の選択の両方を持つ。
 - **橋渡し**: `EsX.bridge.costumes()`(コスチュームの読み取り)・`sendCostumes()`(`CEIO.czin` 経由でコスチュームZIPを渡す)・`sendToAE()`(`PaintAE.importFiles`)。窓口が無いときは、例外で止めずに使えないと返す。
 - **確認したこと**(ヘッドレスChromium・file://で `index.html` を開いて): 起動時のエラーなし、シート/マップ/3D/Font/コスチュームの切り替え(開いているのは常に1つ)、シートへの画像の読み込み(2枚)→配置→PNG書き出し→別画面へ移って戻っても内容が残ること、マップ画面が開くこと。マップの描画・保存・読み込みの細かい操作と実機のタブレットは未確認。

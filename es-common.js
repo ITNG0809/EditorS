@@ -165,8 +165,7 @@ input[type=number].esx-in{width:72px}input[type=text].esx-in{width:140px}select.
 .esx-li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .esx-li .nm small{display:block;color:var(--dim);font-size:11px}
 .esx-li.drop{box-shadow:0 -3px 0 var(--ac)}
-.esx-chk{--chk:repeating-conic-gradient(#c8ccd4 0% 25%,#fff 0% 50%) 50%/12px 12px}
-@media(prefers-color-scheme:dark){.esx-chk{--chk:repeating-conic-gradient(#4a5068 0% 25%,#33384d 0% 50%) 50%/12px 12px}}
+.esx-chk{--chk:repeating-conic-gradient(#e3e3e3 0% 25%,#fff 0% 50%) 0 0/8px 8px}
 .esx-chk{background:var(--chk)}
 .esx-tabs{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden}
 .esx-tabs button{min-height:36px;padding:0 12px;border:0;border-right:1px solid var(--bd);background:var(--pn);cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
@@ -579,6 +578,21 @@ input[type=number].esx-in{width:72px}input[type=text].esx-in{width:140px}select.
       if (openAfter && global.PaintNav) global.PaintNav.go('ae');
     },
   };
+  // 市松模様(コスチュームエディターと同じ描き方): 1マス=画像の4px分・画像に固定(拡大縮小しても絵とのバランスが変わらない)・白と薄いグレー。
+  // g は (dpr 変換のみの)キャンバスの2Dコンテキスト、(x0,y0,w,h) は画面上の描画範囲、z は表示倍率。見えている範囲だけ描く。
+  X.checker = (g, x0, y0, w, h, z) => {
+    const t = g.getTransform(), s = t.a || 1, vw = g.canvas.width / s, vh = g.canvas.height / s, cs = 4 * z, snap = (v) => Math.round(v * s) / s;
+    g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+    g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h);
+    if (cs < 3) { g.fillStyle = '#f1f1f1'; g.fillRect(x0, y0, w, h); g.restore(); return; }
+    g.fillStyle = '#e3e3e3';
+    const i0 = Math.max(0, Math.floor(-x0 / cs)), i1 = Math.min(Math.ceil(w / cs) - 1, Math.floor((vw - x0) / cs)), j0 = Math.max(0, Math.floor(-y0 / cs)), j1 = Math.min(Math.ceil(h / cs) - 1, Math.floor((vh - y0) / cs));
+    for (let j = j0; j <= j1; j++) {
+      const ya = snap(y0 + j * cs), yb = snap(y0 + (j + 1) * cs); if (yb <= ya) continue;
+      for (let i = i0 + ((i0 + j) & 1 ? 0 : 1); i <= i1; i += 2) { const xa = snap(x0 + i * cs), xb = snap(x0 + (i + 1) * cs); if (xb > xa) g.fillRect(xa, ya, xb - xa, yb - ya); }
+    }
+    g.restore();
+  };
   // コスチュームエディターのコスチュームを選んでもらうダイアログ。選ばれたものを [{name, canvas}] で返す(キャンセルは null)
   X.pickCostumes = (title) => {
     const L = X.bridge.costumes();
@@ -586,8 +600,13 @@ input[type=number].esx-in{width:72px}input[type=text].esx-in{width:140px}select.
     const body = X.el('div'), picked = new Set(), all = [];
     L.forEach((sp) => {
       if (!sp.costumes.length) return;
-      const h = X.el('div', 'esx-h4'); h.textContent = sp.name; body.append(h);
-      const g = X.el('div', 'esx-row');
+      const h = X.el('div', 'esx-h4'); h.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap'; const hn = X.el('span'); hn.textContent = sp.name; h.append(hn);
+      const sb = X.el('button', 'esx-b'); sb.type = 'button'; sb.style.cssText = 'height:auto;min-height:28px;padding:2px 10px;font-size:12px'; h.append(sb);
+      body.append(h);
+      const g = X.el('div', 'esx-row'), mine = [], btns = [];
+      // スプライトのボタン: このスプライトのコスチュームを全部選ぶ(全部選んであるときは全部外す)
+      const syncSp = () => { const n = mine.filter((it) => picked.has(it)).length; sb.textContent = n === mine.length ? '✓ このスプライトを全部外す' : 'このスプライトを全部選ぶ(' + mine.length + '個)'; sb.classList.toggle('on', n === mine.length); };
+      sb.onclick = () => { const on = !mine.every((it) => picked.has(it)); mine.forEach((it, i) => { if (on) picked.add(it); else picked.delete(it); btns[i].classList.toggle('on', on); }); syncSp(); };
       sp.costumes.forEach((c) => {
         const b = X.el('button', 'esx-b'); b.type = 'button'; b.style.cssText = 'flex-direction:column;height:auto;padding:4px;min-width:84px;max-width:96px';
         const cv = document.createElement('canvas'); cv.width = 72; cv.height = 54; cv.className = 'esx-chk';
@@ -596,14 +615,14 @@ input[type=number].esx-in{width:72px}input[type=text].esx-in{width:140px}select.
         const t = X.el('span'); t.textContent = c.name; t.style.cssText = 'font-size:11px;max-width:84px;overflow:hidden;text-overflow:ellipsis';
         b.append(cv, t); b.title = sp.name + ' / ' + c.name + '(' + c.w + '×' + c.h + ')';
         const it = { name: c.name, c };
-        all.push(it);
-        b.onclick = () => { if (picked.has(it)) { picked.delete(it); b.classList.remove('on'); } else { picked.add(it); b.classList.add('on'); } };
+        all.push(it); mine.push(it); btns.push(b);
+        b.onclick = () => { if (picked.has(it)) { picked.delete(it); b.classList.remove('on'); } else { picked.add(it); b.classList.add('on'); } syncSp(); };
         g.append(b);
       });
-      body.append(g);
+      syncSp(); body.append(g);
     });
     if (!all.length) { X.toast('コスチュームエディターに、取り込めるコスチュームがありません', true); return Promise.resolve(null); }
-    const note = X.el('div', 'esx-note'); note.textContent = 'タップで選びます(複数選べます)。'; body.prepend(note);
+    const note = X.el('div', 'esx-note'); note.textContent = 'タップで選びます(複数選べます)。スプライト名の横のボタンで、そのスプライトのコスチュームをまとめて選べます。'; body.prepend(note);
     return X.dlg({ title: title || 'コスチュームを選ぶ', body, wide: true, buttons: [{ t: 'キャンセル', v: null }, { t: '取り込む', v: 'ok', pri: 1 }], esc: null }).then((v) => {
       if (v !== 'ok') return null;
       if (!picked.size) { X.toast('コスチュームを選んでください(タップで選択)', true); return null; }

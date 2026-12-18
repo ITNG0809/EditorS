@@ -235,12 +235,7 @@
   const draw = () => { miniDirty = true; if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
   const cssv = (n, d) => (R.root ? getComputedStyle(R.root).getPropertyValue(n).trim() || d : d);
   const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
-  function checker(g, x0, y0, w, h, z) {
-    const c1 = dark() ? '#4a5068' : '#c8ccd4', c2 = dark() ? '#33384d' : '#ffffff', cs = Math.max(6, 8 * Math.min(Math.max(z, 1), 2));
-    g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip(); g.fillStyle = c2; g.fillRect(x0, y0, w, h); g.fillStyle = c1;
-    for (let yy = 0, r = 0; yy < h; yy += cs, r++) for (let xx = (r % 2) * cs; xx < w; xx += cs * 2) g.fillRect(x0 + xx, y0 + yy, Math.min(cs, w - xx), Math.min(cs, h - yy));
-    g.restore();
-  }
+  const checker = (g, x0, y0, w, h, z) => X.checker(g, x0, y0, w, h, z);
   const toScr = (x, y) => [S.ox + x * S.z, S.oy + y * S.z];
   const toWorld = (x, y) => [(x - S.ox) / S.z, (y - S.oy) / S.z];
   function paint() {
@@ -319,7 +314,7 @@
     const co = CO(), W = Math.max(60, Math.round(c.parentElement.clientWidth)), k = Math.min(W / co.w, 140 / co.h), cw = Math.max(1, Math.round(co.w * k)), ch = Math.max(1, Math.round(co.h * k)), dpr = global.devicePixelRatio || 1;
     c.style.width = cw + 'px'; c.style.height = ch + 'px'; c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    checker(g, 0, 0, cw, ch, 1);
+    checker(g, 0, 0, cw, ch, k);
     g.save(); g.scale(k, k); g.imageSmoothingEnabled = k < 1; renderMap(g, co, { filter: mainFilter }); g.restore();
     const vw = R.cv.clientWidth / S.z, vh = R.cv.clientHeight / S.z, [vx, vy] = toWorld(0, 0);
     g.strokeStyle = '#855cd6'; g.lineWidth = 1.5; g.strokeRect(vx * k, vy * k, vw * k, vh * k);
@@ -886,7 +881,7 @@
     const k = palScale(g), dpr = global.devicePixelRatio || 1, W = Math.round(g.s.w * k), H2 = Math.round(g.s.h * k);
     R.pal.style.width = W + 'px'; R.pal.style.height = H2 + 'px'; R.pal.width = Math.round(W * dpr); R.pal.height = Math.round(H2 * dpr);
     const c = R.pal.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    checker(c, 0, 0, W, H2, 1); c.imageSmoothingEnabled = k < 1; c.drawImage(g.s.cv, 0, 0, W, H2);
+    checker(c, 0, 0, W, H2, k); c.imageSmoothingEnabled = k < 1; c.drawImage(g.s.cv, 0, 0, W, H2);
     c.lineWidth = 1; c.strokeStyle = '#00000044'; c.beginPath();
     for (let x = 0; x <= g.cols; x++) { const px = Math.round((ts.margin + x * (ts.tw + ts.spacing) - (x === g.cols ? ts.spacing : 0)) * k) + 0.5; c.moveTo(px, 0); c.lineTo(px, H2); }
     for (let y = 0; y <= g.rows; y++) { const py = Math.round((ts.margin + y * (ts.th + ts.spacing) - (y === g.rows ? ts.spacing : 0)) * k) + 0.5; c.moveTo(0, py); c.lineTo(W, py); }

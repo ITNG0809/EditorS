@@ -398,9 +398,7 @@
     g.beginPath(); g.rect(x0, y0, w, h); g.clip();
     if (sh.bg) { g.fillStyle = sh.bg; g.fillRect(x0, y0, w, h); }
     else {
-      const dark = matchMedia('(prefers-color-scheme: dark)').matches, c1 = dark ? '#4a5068' : '#c8ccd4', c2 = dark ? '#33384d' : '#ffffff', cs = Math.max(6, 8 * (z < 1 ? 1 : Math.min(z, 2)));
-      g.fillStyle = c2; g.fillRect(x0, y0, w, h); g.fillStyle = c1;
-      for (let yy = 0, r = 0; yy < h; yy += cs, r++) for (let xx = (r % 2) * cs; xx < w; xx += cs * 2) g.fillRect(x0 + xx, y0 + yy, Math.min(cs, w - xx), Math.min(cs, h - yy));
+      X.checker(g, x0, y0, w, h, z);
     }
     g.restore();
     // 画像(シートの外にはみ出した部分は薄く表示)

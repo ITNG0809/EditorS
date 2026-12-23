@@ -24,14 +24,17 @@ const waves=new WeakMap(); // 書き出し用の別AudioContextでも使える�
 function srcWave(tilt,h1){let m=waves.get(ctx);if(!m)waves.set(ctx,m={});const key=tilt+'/'+h1;if(!m[key]){const im=new Float32Array(128);for(let i=1;i<128;i++)im[i]=1/Math.pow(i,tilt)*(i>40?40/i:1);im[1]*=1+h1;im[2]*=1-h1*.3;m[key]=ctx.createPeriodicWave(new Float32Array(128),im)}return m[key]}
 window.vocalVoice=function(t,p,v,when,dur){
  const k=(VN&&VN.ly)||'ら';if(k==='っ')return;
- let[c,vw]=k==='ー'?['',(VN&&VN.hv)||lastV]:parse(k);lastV=vw;
+ let[c,vw]=k==='ー'?['',(VN&&VN.hv)||lastV]:VN&&VN.lv?['',VN.lv]/* おう・えい は長音 */:parse(k);lastV=vw;
+ const mn=!c&&vw==='n'; // 「ん」は鼻音。口の閉じ方は次の子音で決まる(VN.nx)
+ const nx=(VN&&VN.nx)||'',mF=/^[mpb]/.test(nx)?[1000,.07]:/^(n|t|d|ts|ch|z|j|r)/.test(nx)?[1400,.09]:/^[kg]/.test(nx)?[1900,.11]:[1100,.22],FV=mn?[270,mF[0],2300]:F[vw];
  const o=Object.assign({type:'std',oct:0,size:1,vib:20,breath:.04,clear:.6},t.voc),vt=VT[o.type]||VT.std,shift=12*o.oct,hz=m=>440*Math.pow(2,(m+shift-69)/12);
  o.size*=vt.f;o.vib*=vt.vib;o.breath+=vt.br;
  const cv=(VN&&VN.cv)||{},step=CSTEP*spb(),lim=(a)=>Math.max(-1,Math.min(1,a));
  // 曲線(1/16拍ごとの値)をAudioParamへ予約する
  const auto=(par,a,fn)=>{par.setValueAtTime(fn(a[0]||0),when);for(let i=1;i<a.length;i++)par.linearRampToValueAtTime(fn(a[i]||0),when+i*step)};
- const end=when+Math.max(.08,dur),amp=v/127*.55,src=ctx.createOscillator(),env=ctx.createGain();
+ const end=when+Math.max(.08,dur),devo=VN&&VN.fin&&c==='s'&&vw==='u'&&dur<=.3 /* 「です・ます」の語尾は声を弱める */,amp=v/127*.55*({a:1,i:.86,u:.84,e:.94,o:.95}[vw]||.9),va=amp*(devo?.3:1) /* va=声の大きさ */,src=ctx.createOscillator(),env=ctx.createGain();
  if(vt.tilt)src.setPeriodicWave(srcWave(vt.tilt,vt.h1));else src.type='sawtooth';src.frequency.setValueAtTime(hz(VN&&VN.gl!=null?VN.gl:p-.4*HUMAN),when) /* 歌い出しは少し下からしゃくる */;const po=o.porta==null?.06:o.porta,jump=VN&&VN.gl!=null?p-VN.gl:0,over=Math.sign(jump)*Math.min(.25,Math.abs(jump)*.05)*HUMAN;src.frequency.exponentialRampToValueAtTime(hz(p+over),when+po);if(over)src.frequency.exponentialRampToValueAtTime(hz(p),when+po+.09);
+ if(VN&&VN.fin&&dur<=.45){src.frequency.setValueAtTime(hz(p),when+Math.max(po+.1,dur*.6));src.frequency.linearRampToValueAtTime(hz(p-.35*HUMAN),end)} // 短い言い終わりは少し下げる
  bindPb(t,src.detune,src);if(PC)applyDet(src.detune,when,PC);
  const lfo=ctx.createOscillator(),ld=ctx.createGain();lfo.frequency.value=vt.rate;ld.gain.setValueAtTime(0,when);const vd=k==='ー'?.08:.25;ld.gain.setValueAtTime(0,when+vd);ld.gain.linearRampToValueAtTime(o.vib*Math.max(.35,Math.min(1,dur/.6)),when+vd+.3);lfo.connect(ld);const vm=ctx.createGain();ld.connect(vm);vm.connect(src.detune);if(cv.vib)auto(vm.gain,cv.vib,v=>v>0?1+3*lim(v):1+lim(v));
  // ゆっくりした不規則な揺れ: 音程・ビブラートの速さ・声量・口の形
@@ -42,9 +45,11 @@ window.vocalVoice=function(t,p,v,when,dur){
  const cl=o.clear,cb=/.y$/.test(c)?c[0]:c,pal=cb!==c,vg=/^[gdb]$/.test(cb);
  const LOC={r:[350,1600,2600,3500],n:[280,1700,2700,3600],m:[250,1000,2200,3000],p:[300,750,2000,3200],b:[300,750,2000,3200],t:[350,1850,2900,3700],d:[350,1850,2900,3700],k:[300,vw==='i'||vw==='e'?2500:1500,2200,3500],g:[300,vw==='i'||vw==='e'?2500:1500,2200,3500]};
  /* か行・が行: か行の無声音は声が出る時点で口の形がほぼ母音。低いF1から声を動かすと「クヮ」のように w が混じる。が行も短く移し、きゃ行・ぎゃ行は「い」の形から始める */
- const kk=c==='k',gg=c==='g',tt=c==='t',from=(pal&&(cb==='k'||cb==='g'))?F.i:kk?[0,F[vw][1]*1.1]:gg?[F[vw][0]*.75,F[vw][1]*1.15]:tt?[0,F[vw][1]*1.08]:LOC[cb]||(c.endsWith('y')?F.i:c==='w'?F.u:null),on=when+(/^(k|s|sh|t|ch|ts|h|f|p)/.test(c)?.06+.02*cl:(c==='z'||c==='j')?.07:(cb==='n'||cb==='m')?.03*cl:vg?.045:0)+(c==='ts'||c==='ch'?.02:0);
+ /* 拗音(きゃ・しゃ等)専用: 「い」を挟まず、口の上側に寄せた形からすぐ母音へ滑らせる */
+ const sib=/^(sh|ch|j)$/.test(c)&&vw!=='i',yo=pal||sib,PF=[F.i[0]*1.15,F[vw][1]+(2250-F[vw][1])*(sib?.45:.8),2900,3500];
+ const kk=cb==='k',gg=cb==='g' /* きゃ行・ぎゃ行も含む */,py=pal&&!/^[nmr]$/.test(cb) /* 子音のあと短く「い」の形を聞かせてから母音へ */,tt=c==='t',from=yo?PF:kk?[0,F[vw][1]*1.1]:gg?[F[vw][0]*.75,F[vw][1]*1.15]:tt?[0,F[vw][1]*1.08]:LOC[cb]||(c.endsWith('y')?F.i:c==='w'?F.u:null),on=when+(kk?.032+.01*cl:/^(s|sh|t|ch|ts|h|f|p)/.test(c)?.06+.02*cl:(c==='z'||c==='j')?.07:(cb==='n'||cb==='m')?(VN&&VN.an?0:.03*cl):vg?.045:0)+(c==='ts'||c==='ch'?.02:0);
  const legIn=!c&&VN&&VN.pv,legOut=VN&&VN.lg,art=cv.art?lim(cv.art[0]||0):0,pf=legIn?F[VN.pv]:null;
- const nas=cb==='n'||cb==='m',hold=kk||gg||tt?0:cb==='r'?.028:cb==='m'?.06:nas?.065:.025,glide=kk?.02:gg?.025:tt?.015:(cb==='r'?.065:cb==='m'?.09:nas?.125:.08-.03*cl)+(pal?.05:0);
+ const nas=cb==='n'||cb==='m',hold=pal&&!nas&&cb!=='r'?0:sib?0:pal&&nas?.075:kk||gg||tt?0:cb==='r'?.028:VN&&VN.an?.035:cb==='m'?.06:nas?.065:.025,glide=yo?hold+(sib?.05:.07):kk?.02:gg?.025:tt?.015:(cb==='r'?.065:cb==='m'?.09:nas?.125:.08-.03*cl); // yo: 拗音の移り時間
  // 高い声はF1が基本周波数より下にならないようにして、音がやせるのを防ぐ
  const out=ctx.createGain();if(cv.dyn)auto(out.gain,cv.dyn,v=>1+lim(v));let tail=out;
  const eq=(type,f,a,db)=>{const n=ctx.createBiquadFilter();n.type=type;n.frequency.value=f;if(type==='peaking')n.Q.value=1;auto(n.gain,a,v=>db*lim(v));tail.connect(n);tail=n};
@@ -52,19 +57,31 @@ window.vocalVoice=function(t,p,v,when,dur){
  if(cv.thk)eq('lowshelf',500,cv.thk,9);
  if(cv.rou){const r=(par,amt)=>{const g=wob(90,0,par);auto(g.gain,cv.rou,v=>amt*Math.max(0,lim(v)))};r(src.detune,800);r(shim.gain,4)}
  if(cv.bri){const h=ctx.createBiquadFilter();h.type='highshelf';h.frequency.value=1800;auto(h.gain,cv.bri,v=>14*lim(v));tail.connect(h);tail=h}
+ if(mn){const z=ctx.createBiquadFilter();z.type='peaking';z.frequency.value=800*o.size;z.Q.value=1.4;z.gain.value=-10;tail.connect(z);tail=z} // 鼻音の谷
  if(vt.lp){const l=ctx.createBiquadFilter();l.type='lowpass';l.frequency.value=vt.lp;tail.connect(l);tail=l}tail.connect(chIn(t));
- [...F[vw],vt.f4].forEach((f,i)=>{if(!i&&vt.tilt)f=Math.max(f,hz(p)*1.05/o.size);const b=ctx.createBiquadFilter(),g=ctx.createGain();b.type='bandpass';b.Q.value=[7,11,13,12][i]*(1+.25*cl)*vt.q;
-  b.frequency.setValueAtTime(((from||pf||F[vw])[i]||f)*o.size,when);b.frequency.setValueAtTime(((from||pf||F[vw])[i]||f)*o.size,on+hold);if(pal)b.frequency.linearRampToValueAtTime((F.i[i]||f)*o.size,on+hold+.03);b.frequency.linearRampToValueAtTime(f*o.size,on+(pf?.09:glide));
-  const gv=[3,2*(1+.6*cl),1+1.4*cl,1.2*cl][i];g.gain.setValueAtTime(gv*(nas&&(cb==='n'||i)?.12:1),when);if(nas){g.gain.setValueAtTime(gv*(cb==='n'||i?.12:1),on+hold);g.gain.linearRampToValueAtTime(gv,on+hold+.015)}src.connect(b);b.connect(g);g.connect(env);form.connect(b.detune);if(cv.gen)auto(b.detune,cv.gen,v=>-500*lim(v))});
- env.gain.setValueAtTime(0,when);env.gain.setValueAtTime(0,on);env.gain.linearRampToValueAtTime(amp*(nas||cb==='r'?.5:1),on+(legIn?.045:.025-.012*cl));
- if(nas)env.gain.setValueAtTime(amp*.5,on+hold);env.gain.linearRampToValueAtTime(amp,on+(nas?hold+.02:legIn?.046:.09-.04*cl));if(cb==='r'){const G=env.gain;G.cancelScheduledValues(on+.001);G.linearRampToValueAtTime(amp*.55,on+.012);G.linearRampToValueAtTime(amp*(.3-.2*art),on+.022);G.setValueAtTime(amp*(.3-.2*art),on+.03);G.linearRampToValueAtTime(amp,on+.05)}
- const rl=legOut?Math.max(on+.1,end-.01):Math.max(on+.14,end-.03-.02*cl);env.gain.setValueAtTime(amp,rl);env.gain.linearRampToValueAtTime(0,rl+(legOut?.045:.06-.025*cl));env.connect(shim);shim.connect(out);
+ [...FV,vt.f4].forEach((f,i)=>{if(!i&&vt.tilt)f=Math.max(f,hz(p)*1.05/o.size);const b=ctx.createBiquadFilter(),g=ctx.createGain();b.type='bandpass';b.Q.value=[7,11,13,12][i]*(1+.25*cl)*vt.q;
+  b.frequency.setValueAtTime(((from||pf||FV)[i]||f)*o.size,when);if(pal&&cb==='m'&&from[i]){const m=LOC.m[i]*o.size;b.frequency.setValueAtTime(m,when);b.frequency.setValueAtTime(m,on+hold-.022);b.frequency.linearRampToValueAtTime(from[i]*o.size,on+hold)} /* みゃ: 唇を閉じた響きから始める */ b.frequency.setValueAtTime(((from||pf||FV)[i]||f)*o.size,on+hold);if(yo&&from[i]){const a=from[i];b.frequency.linearRampToValueAtTime((a+(f-a)*(i?.3:.6))*o.size,on+hold+(glide-hold)*.45)} b.frequency.linearRampToValueAtTime(f*o.size,on+(pf?.09:glide));
+  const gv=[3,2*(1+.6*cl),1+1.4*cl,1.2*cl][i];g.gain.setValueAtTime(gv*(nas&&(cb==='n'||i)?.12:1),when);if(mn){const m=[1.2,mF[1],.25,.15][i];g.gain.setValueAtTime(pf?gv:gv*m,when);if(pf)g.gain.linearRampToValueAtTime(gv*m,when+.07)}if(nas){g.gain.setValueAtTime(gv*(cb==='n'||i?.12:1),on+hold);g.gain.linearRampToValueAtTime(gv,on+hold+.015)}src.connect(b);b.connect(g);g.connect(env);form.connect(b.detune);if(cv.gen)auto(b.detune,cv.gen,v=>-500*lim(v))});
+ env.gain.setValueAtTime(0,when);env.gain.setValueAtTime(0,on);env.gain.linearRampToValueAtTime(va*(nas||cb==='r'?.5:1),on+(legIn?.045:kk||yo?.012:.025-.012*cl));
+ if(nas)env.gain.setValueAtTime(va*.5,on+hold);env.gain.linearRampToValueAtTime(va,on+(nas?hold+.02:legIn?.046:kk||yo?.035:.09-.04*cl));if(cb==='r'){const G=env.gain;G.cancelScheduledValues(on+.001);G.linearRampToValueAtTime(va*.55,on+.012);G.linearRampToValueAtTime(va*((yo?.15:.3)-(yo?.1:.2)*art),on+.022);G.setValueAtTime(va*((yo?.15:.3)-(yo?.1:.2)*art),on+.03);G.linearRampToValueAtTime(va,on+.05)}
+ const rl=legOut?Math.max(on+.1,end-.01):Math.max(on+.14,end-.03-.02*cl);env.gain.setValueAtTime(va,rl);env.gain.linearRampToValueAtTime(0,rl+(legOut?.045:.06-.025*cl));if(mn){const lp=ctx.createBiquadFilter(),h=ctx.createGain();lp.type='lowpass';lp.frequency.value=380*o.size;h.gain.setValueAtTime(pf?0:.5,when);h.gain.linearRampToValueAtTime(.5,when+.07);src.connect(lp);lp.connect(h);h.connect(env)}env.connect(shim);shim.connect(out);
  const stopAt=Math.max(end,on+.14)+.08;for(const n of[src,lfo,pit])if(n){n.start(when);n.stop(stopAt)}liveVoice(src,env);
  const noise=(f,q,lv,at,len)=>{const n=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=whiteNoise();b.type='bandpass';b.frequency.value=f;b.Q.value=q;
-  g.gain.setValueAtTime(0,when);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(amp*lv,at+.008);g.gain.linearRampToValueAtTime(0,at+len);n.connect(b);b.connect(g);g.connect(chIn(t));n.start(at);n.stop(at+len+.02);liveVoice(n,g)};
- const N={k:[1800,3,.85,.035],g:[1500,3,.8,.03],s:[6500,3,.7,.09],z:[5500,1.2,1.5,.09],sh:[3200,2,.8,.09],j:[3000,1.5,1.2,.09],t:[5200,1,.55,.013],d:[2500,1,.6,.02],ch:[3300,2,.8,.07],ts:[5500,2,.72,.07],h:[F[vw][1],1,.6,.07],f:[1400,.7,.5,.07],p:[900,1,1.2,.025],b:[600,1,.9,.02]};
- const x=N[c]||N[cb];if(x)noise(x[0]*o.size,x[1],x[2]*(1+1.2*cl)*(kk?.6:1)*(1+.7*art),when+(c==='ts'||c==='ch'?.025:0),x[3]*(1+.3*cl));
- if(nas){const lp=ctx.createBiquadFilter(),h=ctx.createGain();lp.type='lowpass';lp.frequency.value=cb==='m'?350:450;h.gain.setValueAtTime(0,when);h.gain.linearRampToValueAtTime(amp*.55,on+.015);h.gain.setValueAtTime(amp*.55,on+hold);h.gain.linearRampToValueAtTime(0,on+hold+.025);src.connect(lp);lp.connect(h);h.connect(chIn(t))}
+  g.gain.setValueAtTime(0,when);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(amp*lv,at+(kk||yo?.0015:.008));g.gain.linearRampToValueAtTime(0,at+len);n.connect(b);b.connect(g);g.connect(chIn(t));n.start(at);n.stop(at+len+.02);liveVoice(n,g)};
+ const N={k:[pal?3000:{a:1600,i:3200,u:1400,e:2300,o:1000}[vw]||1600,1.8,1.3,.024],g:[1500,3,.8,.03],s:[6500,3,.7,.09],z:[5500,1.2,1.5,.09],sh:[3200,2,.8,.09],j:[3000,1.5,1.2,.09],t:[5200,1,.55,.013],d:[2500,1,.6,.02],ch:[3300,2,.8,.07],ts:[5500,2,.72,.07],h:[pal?2800:F[vw][1],pal?2.5:1,pal?1.3:.6,.07],f:[1400,.7,.5,.07],p:[900,1,1.2,.025],b:[600,1,.9,.02]};
+ /* さ行の s: 低い成分が漏れて急に鳴ると th に聞こえるので、低域を削り、ゆるく立ち上げて母音の直前で切る */
+ // ひゃ・しゃ・ちゃ・じゃ は、続く息の音が子音の手がかり。[低域を削る位置, 中心, 大きさ, 始まり]
+ const fr=c==='s'?[4300,6500,.16,0]:yo&&{sh:[2000,3200,.2,0],ch:[2200,3400,.2,.022],j:[2000,3100,.13,.014],hy:[1900,2900,.11,0]}[c];
+ if(fr){const t0=when+fr[3],n=ctx.createBufferSource(),h1=ctx.createBiquadFilter(),h2=ctx.createBiquadFilter(),pk=ctx.createBiquadFilter(),g=ctx.createGain(),lv=amp*fr[2]*(1+.4*cl)*(1+.7*art);
+  n.buffer=whiteNoise();n.loop=true;for(const h of[h1,h2]){h.type='highpass';h.frequency.value=fr[0]*Math.sqrt(o.size);h.Q.value=0}pk.type='peaking';pk.frequency.value=fr[1]*o.size;pk.Q.value=1.4;pk.gain.value=8;
+  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(lv*.55,t0+(c==='s'?.025:.015));g.gain.linearRampToValueAtTime(lv,t0+(c==='s'?.05:.035));g.gain.setValueAtTime(lv,on-.012);g.gain.linearRampToValueAtTime(0,on+.014);
+  n.connect(h1);h1.connect(h2);h2.connect(pk);pk.connect(g);g.connect(chIn(t));n.start(t0);n.stop(on+.03);liveVoice(n,g)}
+ // 拗音の破裂: ぎゃ・びゃ・ぴゃ・ちゃ・じゃ は短く鋭い音を先頭に置く
+ const YB={gy:[2800,1.8,1.4,.024],by:[900,1,1.7,.022],py:[1300,1,2,.026],ch:[3800,1.5,1.3,.016],j:[3200,1.5,1,.016]};
+ const x=(yo&&YB[c])||(fr?null:N[c]||N[cb]);if(x)noise(x[0]*o.size,x[1],x[2]*(1+1.2*cl)*(kk?.7:1)*(1+.7*art),when+(c==='ts'||(c==='ch'&&!yo)?.025:0),x[3]*(1+.3*cl));
+  // か行: 短く鋭い破裂音を主役にし、声が出るまでは弱い息だけでつなぐ(息が強いとは行、完全な無音だと「ク・ア」に聞こえる)
+ if(kk){noise((pal?PF:F[vw])[1]*o.size,5,.55,when+.016,on-when);noise((pal?PF:F[vw])[2]*o.size,7,.3,when+.016,on-when-.004)}
+ if(nas){const lp=ctx.createBiquadFilter(),h=ctx.createGain();lp.type='lowpass';lp.frequency.value=cb==='m'?350:450;h.gain.setValueAtTime(0,when);h.gain.linearRampToValueAtTime(amp*(yo?.85:.55),on+.015);h.gain.setValueAtTime(amp*(yo?.85:.55),on+hold);h.gain.linearRampToValueAtTime(0,on+hold+.025);src.connect(lp);lp.connect(h);h.connect(chIn(t))}
  if(c==='z'||c==='j'||vg){const lp=ctx.createBiquadFilter(),h=ctx.createGain();lp.type='lowpass';lp.frequency.value=400;h.gain.setValueAtTime(0,when);h.gain.linearRampToValueAtTime(amp*.35,when+.012);h.gain.setValueAtTime(amp*.35,on);h.gain.linearRampToValueAtTime(0,on+.02);src.connect(lp);lp.connect(h);h.connect(chIn(t))}
  if(cv.bre){const n=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain(),m=ctx.createGain(),len=Math.max(.1,end-on);n.buffer=whiteNoise();n.loop=true;b.type='bandpass';b.frequency.value=3000;b.Q.value=.6;
   auto(m.gain,cv.bre,v=>amp*Math.max(0,o.breath+.3*lim(v)));g.gain.setValueAtTime(0,when);g.gain.setValueAtTime(0,on);g.gain.linearRampToValueAtTime(1,on+.02);g.gain.setValueAtTime(1,on+len-.02);g.gain.linearRampToValueAtTime(0,on+len);n.connect(b);b.connect(m);m.connect(g);g.connect(out);n.start(on);n.stop(on+len+.02);liveVoice(n,g)}
@@ -85,6 +102,7 @@ async function analyze(text){ // 「漢字(よみ)」の指定が最優先
  const plain=s=>{if(!s)return;if(tok){for(const t of tok.tokenize(s))out.push({w:t.surface_form,r:hira(t.pronunciation&&t.pronunciation!=='*'?t.pronunciation:t.surface_form)});return}
   const keys=Object.keys(DIC).join('|');for(const w of s.match(new RegExp(keys+'|[一-龠々]|[ぁ-ゖァ-ヶー]+|[^一-龠々ぁ-ゖァ-ヶー]+','g'))||[])out.push({w,r:DIC[w]||hira(w)})};
  while((m=re.exec(text))){plain(text.slice(last,m.index));out.push({w:m[1],r:hira(m[2])});last=re.lastIndex}plain(text.slice(last));
+ out.forEach(x=>x.r=x.r.replace(/^(こんにち|こんばん)は/,'$1わ')); // 挨拶の「は」は「わ」と読む
  return out.filter(x=>/[ぁ-ゖー一-龠々]/.test(x.r))}
 const mora=r=>r.match(/[ぁ-ゖ][ぁぃぅぇぉゃゅょ]?|ー/g)||[];
 /* ---- 画面(ボーカル専用ピアノロール + 調整曲線) ---- */
@@ -122,7 +140,12 @@ const val=(k,beat)=>curve(k)[Math.round(beat/CSTEP)]||0;
 function setVal(k,i,v){const a=curve(k,true);while(a.length<i)a.push(0);a[i]=Math.round(v*1000)/1000}
 const end=()=>Math.max(P.len,...P.notes.map(n=>n.s+n.d));
 // 各音符へ、前の音・母音・その区間の曲線を持たせる(曲の再生や書き出しでもそのまま使える)
-function bake(){let prev=null,hv='a';for(const n of byS()){const k=n.ly||'ら';if(k!=='ー'&&k!=='っ')hv=parse(k)[1];n.gl=prev&&n.s-prev.s-prev.d<.01?prev.p:null;n.hv=hv;delete n.pv;delete n.lg;if(n.gl!=null&&k!=='っ'&&prev.ly!=='っ'&&(k==='ー'||!parse(k)[0])){n.pv=prev.hv;prev.lg=1}prev=n;
+function bake(){let prev=null,hv='a';for(const n of byS()){const k=n.ly||'ら';if(k!=='ー'&&k!=='っ')hv=parse(k)[1];n.gl=prev&&n.s-prev.s-prev.d<.01?prev.p:null;n.hv=hv;delete n.pv;delete n.lg;delete n.lv;delete n.an;delete n.nx;n.fin=1;
+ const join=prev&&n.gl!=null&&k!=='っ'&&prev.ly!=='っ';
+ if(join){const nc=parse(k)[0],pl=prev.lv||parse(prev.ly||'ら')[1];delete prev.fin;
+  if(nc)prev.nx=nc;if(!nc||/^(n|m|r|w|y)/.test(nc))prev.lg=1;
+  if(prev.ly==='ん'&&/^[nm]/.test(nc))n.an=1;
+  if(prev.p===n.p&&((k==='う'&&prev.hv==='o')||(k==='い'&&prev.hv==='e'))){n.lv=hv=prev.hv;n.hv=hv}}if(n.gl!=null&&k!=='っ'&&prev.ly!=='っ'&&(k==='ー'||n.lv||!parse(k)[0])){n.pv=prev.hv;prev.lg=1}prev=n;
  const i0=Math.round(n.s/CSTEP),len=Math.ceil(n.d/CSTEP)+1,c={};for(const key in PR){const a=curve(key).slice(i0,i0+len);if(a.some(v=>v))c[key]=a}if(Object.keys(c).length)n.cv=c;else delete n.cv}}
 function commit(){bake();P.len=Math.max(4,Math.ceil(Math.max(0,...P.notes.map(n=>n.s+n.d))/4)*4);
  for(const q of S.place)if(q.pid===P.id){q.l=q.w=P.len;S.len=Math.max(S.len,Math.ceil((q.s+q.l)/4)*4)}dirty();draw();paint()}

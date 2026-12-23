@@ -227,6 +227,7 @@
         bridge.redraw();
       },
       surface,
+      skins: () => skins.filter(Boolean),
       draw(ctx, target, pixelScale) {
         const s = surface(target, pixelScale);
         if (!s) return false;

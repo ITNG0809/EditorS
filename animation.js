@@ -1534,7 +1534,7 @@ get currentCostume(){return costList(T).indexOf(T.c)},id:T.id,isStage:!!T.stage,
 setXY(x,y){T.x=cl(toNum(x));T.y=cl(toNum(y))},setDirection(d){T.dir=normDir(toNum(d))},setSize(s){T.size=clamp(toNum(s),0,1e4)},setVisible(v){T.vis=!!v},
 setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));cache.set(T,w);EXR.drawableFor(T);return w}
 const exStage={isStage:true,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null};
-function exRuntime(src){const rt={get targets(){return RT?RT.list.map(T=>exTarget(T,src)):[]},get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,
+function exRuntime(src){const rt={get targets(){return RT?RT.list.map(T=>exTarget(T,src)):[]},get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
 ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
 startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
 on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;return rt}
@@ -1550,6 +1550,34 @@ translate:Object.assign((s,p)=>{let x=typeof s=='string'?s:(s&&s.default)||'';if
 canFetch:u=>Promise.resolve(exUrlOk(u)),fetch:async(u,o)=>{if(!exUrlOk(u))throw Error('許可されていないURLです: '+u);return fetch(u,o)},
 canOpenWindow:u=>Promise.resolve(/^https?:/i.test(String(u))),openWindow:async(u,f)=>{if(!/^https?:/i.test(String(u)))throw Error('http(s)のURLだけ開けます');if(!await uiConfirm('拡張機能が新しいタブで次のページを開こうとしています:\n'+u+'\n\n開きますか?','開く'))throw Error('ユーザーが拒否しました');return window.open(u,'_blank','noopener,noreferrer')},
 canRedirect:()=>Promise.resolve(false),redirect:()=>Promise.reject(Error('このページの移動は許可されていません'))}}
+/* ---------- フォント: コスチュームエディターのフォントを拡張機能でも使えるようにする ----------
+   ① フォントを選ぶメニューに追加 ② canvas の font に指定されたフォント名を実際のフォントへ変換 ③ runtime.fontManager を提供 */
+let _fmap=null;
+const exFontList=()=>window.CEFONTS?window.CEFONTS.list():[];
+function exFontFind(name){if(!_fmap){_fmap=new Map();for(const f of exFontList())for(const k of[f.name,f.label,f.fam])if(k&&!_fmap.has(k))_fmap.set(k,f)}return _fmap.get(name)}
+const exFontCache=new Map();
+/* 例: 'bold 24px Pixel' → 'bold 24px "Courier New",monospace' 。一覧にない指定は変更しない */
+function exFontCss(v){if(typeof v!='string')return v;let r=exFontCache.get(v);if(r===undefined){r={v,load:[]};
+const m=/^(.*?(?:^|\s)[\d.]+(?:px|pt|em|rem|%)(?:\s*\/\s*[\w.%]+)?\s+)(.+)$/.exec(v);
+if(m){let hit=false;const out=m[2].split(',').map(p=>{const n=p.trim().replace(/^(["'])(.*)\1$/,'$2'),f=exFontFind(n);if(!f)return p.trim();hit=true;if(f.web&&!f.user)r.load.push(f.name);return f.css});if(hit)r.v=m[1]+out.join(',')}
+if(exFontCache.size>500)exFontCache.clear();exFontCache.set(v,r)}
+if(r.load.length)r.load.forEach(n=>window.CEFONTS.load(n));return r.v}
+for(const C of[window.CanvasRenderingContext2D,window.OffscreenCanvasRenderingContext2D]){const d=C&&Object.getOwnPropertyDescriptor(C.prototype,'font');
+if(d&&d.set)Object.defineProperty(C.prototype,'font',{configurable:true,enumerable:d.enumerable,get:d.get,set(v){d.set.call(this,exFontCss(v))}})}
+/* Scratch標準のフォント名が並ぶメニューは「フォント選択」とみなして、足りないフォントを後ろに足す */
+const SCFONTS=['Sans Serif','Serif','Handwriting','Marker','Curly','Pixel'];
+function exFontMenu(menuName,out){const hit=out.filter(([v])=>SCFONTS.includes(v)).length;if(hit<2&&!(hit&&/font|フォント/i.test(menuName)))return out;
+const have=new Set();let last=-1;out.forEach(([v,t],i)=>{const f=exFontFind(v)||exFontFind(t);if(f){have.add(f);last=i}});
+const add=exFontList().map(f=>exFontFind(f.name)).filter(f=>f&&!have.has(f)).map(f=>[f.name,f.label]);
+return out.slice(0,last+1).concat(add,out.slice(last+1))}
+const exFontEv=[];
+const exFontManager={getFonts:()=>exFontList().map(f=>({name:f.label,family:f.name,system:!f.user&&!f.web,fallback:'sans-serif'})),
+hasFont:n=>!!exFontFind(n),getSafeName(n){const b=String(n).replace(/[^\p{L}\p{N}_ -]/gu,'')||'Font';let s=b,i=2;while(exFontFind(s))s=b+' '+i++;return s},
+on(n,f){if(n=='change')exFontEv.push(f)},off(n,f){const i=exFontEv.indexOf(f);if(i>=0)exFontEv.splice(i,1)}};
+/* フォントが追加・読み込みされたら、描き済みの文字を描き直す */
+function exFontRefresh(){_fmap=null;exFontCache.clear();for(const sk of EXR.skins())if(sk&&'_textDirty'in sk){sk._textDirty=true;sk._textureDirty=true;sk._renderedScale=null}if(EX.src.length)exRedraw()}
+addEventListener('cefontschange',()=>{exFontRefresh();exFontEv.slice().forEach(f=>{try{f()}catch(e){exErr(e)}})});
+if(document.fonts)document.fonts.addEventListener('loadingdone',()=>{if(EX.src.length)exFontRefresh()});
 /* ---------- 拡張機能の登録: getInfo() → ブロック定義 ---------- */
 function exRegister(src,inst){if(!inst||typeof inst.getInfo!='function')throw Error('Scratch.extensions.register() には getInfo() を持つオブジェクトを渡してください');
 const ext={src,inst,id:'',name:'',color:'#0fbd8c',cat:'',ops:[],items:[],menus:[],warn:[]};src.exts.push(ext);
@@ -1563,7 +1591,7 @@ ext.id=id;ext.name=String(info.name||id).slice(0,40);ext.color=/^#[0-9a-f]{6}$/i
 const menus=info.menus&&typeof info.menus=='object'?info.menus:{},mk=n=>'x:'+id+':'+n;
 for(const n of Object.keys(menus)){const m=menus[n],items=Array.isArray(m)?m:(m&&m.items),key=mk(n);ext.menus.push(key);
 menuDefs[key]=()=>{let a=items;try{if(typeof a=='string'){const f=ext.inst[a];a=typeof f=='function'?f.call(ext.inst):[]}}catch(e){exErr(e);a=[]}if(!Array.isArray(a))a=[];
-const out=a.slice(0,500).map(x=>x&&typeof x=='object'?[String(x.value),String(x.text==null?x.value:x.text)]:[String(x),String(x)]);return out.length?out:[['','(なし)']]}}
+const out=a.slice(0,500).map(x=>x&&typeof x=='object'?[String(x.value),String(x.text==null?x.value:x.text)]:[String(x),String(x)]);const all=exFontMenu(n,out);return all.length?all:[['','(なし)']]}}
 const KINDS={command:'stack',reporter:'r',Boolean:'b',hat:'hat',event:'hat',loop:'c',conditional:'c'};
 for(const bi of(Array.isArray(info.blocks)?info.blocks:[])){
 if(bi==='---'){ext.items.push({t:'sep'});continue}if(!bi||typeof bi!='object')continue;const bt=bi.blockType||'command';

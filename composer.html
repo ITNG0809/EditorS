@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-lmms="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,6 +7,8 @@
 <link rel="apple-touch-icon" href="./icon.svg">
 <title>BGM-notpc Studio — LMMS Style</title>
 <link rel="stylesheet" href="composer.css">
+<!-- 組み立て途中の画面を見せない(起動完了で外す) -->
+<style id="boot" data-theme="1">body{opacity:0}html{background:#23262b}</style>
 </head>
 <body>
 <!-- アイコン: Lucide (https://lucide.dev, ISC License) をインラインSVGとして埋め込み。外部ファイル・通信は不要 -->
@@ -132,5 +134,6 @@
 <script src="color-picker.js"></script>
 <script src="composer-app.js"></script>
 <script src="vocal-editor.js"></script>
+<script>addEventListener('DOMContentLoaded',()=>document.getElementById('boot').remove())</script>
 </body>
 </html>

@@ -12,6 +12,8 @@
 <!-- ↓ 読み込み順は重要。animation.js より前に必要（詳しくは README.md） -->
 <script src="./scratch-compat.js"></script>
 <script src="./sound-core.js"></script>
+<!-- 組み立て途中の画面を見せない(起動完了で外す) -->
+<style id="boot" data-theme="1">body{opacity:0}@media(prefers-color-scheme:dark){html{background:#1b1c22}}</style>
 </head><body>
 <div id="app">
 <div id="mbar" role="menubar" aria-label="メニューバー"></div>
@@ -21,17 +23,14 @@
 <button id="addb" data-i="addb" data-t="ビットマップのコスチュームを追加" data-l="ビット"></button>
 <button id="pmb" data-i="pmode" data-t="絵描きモード: アイビスのような描画画面で、ペン10種・投げ縄選択・レイヤー合成・キャンバスサイズ変更が使えます" data-l="絵描き"></button>
 <button id="impb" data-i="imp" data-t="画像を読み込む(原寸)"></button><input type="file" id="imp" accept="image/*" hidden>
-<span class="sep"></span>
 <button id="undo" data-i="undo" data-t="元に戻す"></button><button id="redo" data-i="redo" data-t="やり直し"></button>
 <button id="zi" data-i="zin" data-t="拡大"></button><button id="zo" data-i="zout" data-t="縮小"></button>
 <button id="zf" data-i="fit" data-t="全体表示"></button><button id="z1" data-i="z1" data-t="等倍(100%)"></button>
-<span class="sep"></span>
 <button id="sv" data-i="save" data-t="プロジェクトを保存(JSON)"></button>
 <button id="ld" data-i="load" data-t="プロジェクトを読み込む"></button><input type="file" id="lf" accept=".json,.costume" hidden>
 <button id="expb" data-i="png" data-t="このコスチュームを書き出す(ビットマップはPNG、ベクターはSVG)。キャンバスサイズか画像サイズか選べます"></button>
 <button id="slots" data-i="save" data-t="サイトに保存・読み込み(3か所)"></button>
 <button id="bk" data-i="bk" data-t="自動バックアップを復元"></button>
-<span class="sep"></span>
 <button id="pvw" data-i="prev" data-t="コスチュームのプレビュー・アニメーション再生"></button>
 <button id="tp" data-i="layers" data-t="レイヤー・数値指定パネルの表示切替"></button>
 <button id="flt" data-i="adj" data-t="画像フィルター(ビットマップ用)"></button>
@@ -139,4 +138,5 @@
 <script src="./theme-sheets.js"></script>
 <script src="./theme.js"></script>
 <script src="./simple-ui.js"></script>
+<script>addEventListener('DOMContentLoaded',()=>document.getElementById('boot').remove())</script>
 </body></html>

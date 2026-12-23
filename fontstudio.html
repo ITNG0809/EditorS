@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Font Studio</title>
 <link rel="stylesheet" href="./fontstudio.css">
+<!-- 組み立て途中の画面を見せない(起動完了で外す) -->
+<style id="boot" data-theme="1">body{opacity:0}</style>
 </head>
 <body>
 <header id="top">
@@ -119,5 +121,6 @@
 
 <script src="./fontstudio.js"></script>
 <script src="./simple-ui.js"></script>
+<script>addEventListener('DOMContentLoaded',()=>document.getElementById('boot').remove())</script>
 </body>
 </html>

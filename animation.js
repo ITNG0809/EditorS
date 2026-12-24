@@ -1537,7 +1537,9 @@ const exStage={isStage:true,variables:{},sprite:{name:'Stage'},getName:()=>'Stag
 /* ステージのオブジェクトが無いときの背景(シェーダー拡張の「Stage」指定用) */
 const exBack={id:'_stage_',isStage:true,drawableID:-1,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null,x:0,y:0,size:100,direction:90,visible:true};
 /* runtime.extensionStorage: 拡張機能の設定。プロジェクトと一緒に保存する */
-function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.loading)touch();return true}})}
+/* 拡張機能は値を毎コマ書き込むことがあるので、touch()は使わない(実行中の全スクリプトが作り直されて重くなる)。保存だけを2秒に1回まで行う */
+let _exSv=0;const exSave=()=>{if(_exSv)return;_exSv=setTimeout(()=>{_exSv=0;try{localStorage.setItem('ced_scn',JSON.stringify(SCN.pack()))}catch(e){if(!_svWarn){_svWarn=1;toast('シーンの自動保存に失敗しました(容量不足の可能性)。JSONで書き出してください')}}},2000)};
+function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.loading)exSave();return true}})}
 function exRuntime(src){const rt={get targets(){const L=stList().map(T=>exTarget(T,src));if(!stList().some(o=>o.stage))L.unshift(exBack);return L},extensionStorage:exStore(src),get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
 ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
 startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
@@ -1793,15 +1795,18 @@ if(RT&&!RT.halt&&!RT.pause&&S.open&&EX.src.some(s=>(s.ev.BEFORE_EXECUTE||[]).len
 });
 }
 /* ----- WebGLステージ(拡張機能が描画を差し替えている間だけ使う) ----- */
-let glMap=new Map(),glK=1,glBusy=false,glFrame=0,glBlit=false;
+let glMap=new Map(),glK=1,glBusy=false,glFrame=0,glBlit=false,glW=0;
 const glPresent=()=>{if(!glFrame)glFrame=requestAnimationFrame(()=>{glFrame=0;drawStage()})};
 const GLS=window.createPaintGL({present:glPresent,paint(x,ids){x.setTransform(glK,0,0,glK,0,0);x.imageSmoothingEnabled=true;for(const id of ids){const d=glMap.get(id);if(d){x.save();d(x);x.restore()}}}});
 const glShow=x=>{x.fillStyle='#fff';x.fillRect(0,0,480,360);x.drawImage(GLS.canvas,0,0,480,360)};
 H.glStage=(x,cv,k)=>{if(!GLS.hooked||glBusy)return false;
 /* 拡張機能が自分で描き直した時は、合成し直さずにそのまま映す(合成し直すと拡張機能が次のコマを飛ばし、FPSが下がる) */
-if(glBlit){glShow(x);return true}glBusy=true;try{glK=k;glMap=new Map();const ids=[],L=stList(),add=(id,f)=>{ids.push(id);glMap.set(id,f)};
+if(glBlit){glShow(x);return true}glBusy=true;/* エフェクト用の解像度は最初の1回で固定する。サイズが変わるたびに、拡張機能が作業用テクスチャを作り直して古い物を消さないことがあり、
+   画面の大きさが変わるほどGPUメモリが溜まって重くなるため */
+if(!glW)glW=Math.round(Math.max(480,Math.min(960,cv.width)));
+try{glK=glW/480;glMap=new Map();const ids=[],L=stList(),add=(id,f)=>{ids.push(id);glMap.set(id,f)};
 if(!L.some(o=>o.stage))add(-1,c=>drawBackdrop(c,k));if(H.drawPen)add(-2,c=>H.drawPen(c));L.forEach(o=>add(EXR.drawableFor(o).id,c=>drawObj(c,o,k)));
-if(!GLS.compose(cv.width,cv.height,ids))return false;glShow(x);return true}catch(e){exErr(e);return false}finally{glBusy=false}};
+if(!GLS.compose(glW,Math.round(glW*.75),ids))return false;glShow(x);return true}catch(e){exErr(e);return false}finally{glBusy=false}};
 const EXR=window.createPaintRenderer({
 redraw:exRedraw,gl:GLS,present:glPresent,
 blit(){const cv=q('#scs');if(cv&&cv.clientWidth&&!glBusy){glBlit=true;try{drawStage()}finally{glBlit=false}}},

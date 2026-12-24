@@ -824,17 +824,3 @@ body.piano-embed #pianoTools>*{flex:0 0 auto}
 :root[data-lmms="1"] .cpg .cg-old{background:var(--c,#000)}
 :root[data-lmms="1"] .cpg .cg-sw button{width:22px;height:22px;min-height:22px;padding:0;background:var(--c)}
 @media(pointer:coarse){:root[data-lmms="1"] #scbar button,:root[data-lmms="1"] #lmms-vocal-window #vocalEd button,:root[data-lmms="1"] #lmms-vocal-window #vocalEd .dd>button{height:34px;min-height:34px}}
-
-/* ---- ソングエディター: ウィンドウとトラック名の欄を細くできる ---- */
-:root[data-lmms="1"] main>#lmms-song-window.lmms-editor-host{min-width:200px}
-#rc.sg-hdr-on{--sgh-w:max(120px,min(var(--sgh-user,276px),50%))}
-#sgh{container:sgh/inline-size}
-#sghGrip{position:absolute;top:0;bottom:0;right:0;width:6px;z-index:5;cursor:col-resize;touch-action:none}
-#sghGrip:hover,#sghGrip:active{background:#17a64f99}
-@media(pointer:coarse){#sghGrip{width:12px}}
-@container sgh (max-width:250px){#sgh .sgh-vol,#sgh .sgh-pan{display:none}}
-@container sgh (max-width:170px){#sgh .sgh-ic,#sgh .sgh-fold{display:none}}
-/* 細くしたときもタイトルバーのボタン(最小化・最大化・閉じる)が隠れないようにする */
-#lmms-song-window>.lmms-titlebar>small{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#lmms-song-window>.lmms-titlebar>strong{white-space:nowrap}
-#lmms-song-window>.lmms-titlebar>.lmms-winbtn{flex:0 0 auto}

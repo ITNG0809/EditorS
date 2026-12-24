@@ -114,10 +114,10 @@ return{cn,O,rot:[O[0]+ux/ul*d,O[1]+uy/ul*d],sc:cn[bi]}}
    シーンにステージのオブジェクトがあるときは、そのオブジェクトが背景として描かれるので、二重には描きません */
 function backdropCost(){const st=SPS.find(s=>s.stage);return st&&st.cs&&st.cs.length?st.cs[clamp(st.ci|0,0,st.cs.length-1)]:null}
 function drawBackdrop(x,k){x.fillStyle='#fff';x.fillRect(0,0,480,360);if(stList().some(o=>o.stage))return;const c=backdropCost();if(c&&CI.has(c))drawObj(x,{x:0,y:0,size:100,dir:90,rot:'all',vis:true,ghost:0,c,stage:true},k)}
-function drawStage(){const cv=q('#scs');if(!cv||!SC())return;const k=cv.width/480,x=cv.getContext('2d');x.setTransform(k,0,0,k,0,0);x.imageSmoothingEnabled=true;const gld=!!(H.glStage&&H.glStage(x,cv,k));if(!gld)drawBackdrop(x,k);
+function drawStage(){const cv=q('#scs');if(!cv||!SC())return;const k=cv.width/480,x=cv.getContext('2d');x.setTransform(k,0,0,k,0,0);x.imageSmoothingEnabled=true;drawBackdrop(x,k);
 const run=!!(H.rt&&H.rt());
 if(!run&&!S.fs&&S.guide){x.strokeStyle='#8886';x.lineWidth=1/k;x.setLineDash([4,4]);x.beginPath();x.moveTo(240,0);x.lineTo(240,360);x.moveTo(0,180);x.lineTo(480,180);x.stroke();x.setLineDash([])}
-if(!gld){if(H.drawPen)H.drawPen(x);stList().forEach(o=>drawObj(x,o,k))}if(H.drawMon)H.drawMon(x);if(H.drawBub)H.drawBub(x);
+if(H.drawPen)H.drawPen(x);stList().forEach(o=>drawObj(x,o,k));if(H.drawMon)H.drawMon(x);if(H.drawBub)H.drawBub(x);
 const o=OBJ();if(!run&&o){const g=selGeo(o),sc=cv.clientWidth/480||1,hr=11/sc;x.save();x.lineWidth=2/sc;x.strokeStyle='#855cd6';x.setLineDash([6/sc,4/sc]);x.beginPath();g.cn.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.stroke();x.setLineDash([]);
 const tm=[(g.cn[0][0]+g.cn[1][0])/2,(g.cn[0][1]+g.cn[1][1])/2];x.beginPath();x.moveTo(tm[0],tm[1]);x.lineTo(g.rot[0],g.rot[1]);x.stroke();
 x.fillStyle='#fff';[g.rot,g.sc].forEach((p,i)=>{x.beginPath();x.arc(p[0],p[1],hr,0,7);x.fill();x.stroke();x.beginPath();x.fillStyle='#855cd6';if(i==0){x.arc(p[0],p[1],hr*.35,0,7)}else x.rect(p[0]-hr*.35,p[1]-hr*.35,hr*.7,hr*.7);x.fill();x.fillStyle='#fff'});
@@ -753,7 +753,7 @@ H.vBlocks=vBlocks;
 /* ---------- ブロックの描画 ---------- */
 const WS={cat:'motion',pal:null,ws:null,wsc:null,cats:null,wsw:null,zs:null,zl:null,z:1,cw:0,ch:0};
 const ZMIN=.4,ZMAX=2.5,LIFT=22;/* ズーム範囲 / タッチ時にブロックを指より上へ持ち上げる量(px) */
-const mkBlock=(op,pre)=>{const d=BK[op],b={op,in:{}};for(const k in d.inp)b.in[k]=dfl(d.inp[k]);if(d.subs.length){b.c={};d.subs.forEach(k=>b.c[k]=[])}if(d.ex)for(const k in d.inp){const sp=d.inp[k];if(sp[0]=='m'&&sp[2]===undefined)b.in[k]=dflIn(b,k)}if(pre)Object.assign(b.in,pre);return b};
+const mkBlock=(op,pre)=>{const d=BK[op],b={op,in:{}};for(const k in d.inp)b.in[k]=dfl(d.inp[k]);if(d.subs.length){b.c={};d.subs.forEach(k=>b.c[k]=[])}if(pre)Object.assign(b.in,pre);return b};
 H.mkBlock=mkBlock;
 const menuDefs={};/* 種類 -> (obj)=>[[value,label],...] */
 menuDefs.costume=o=>{const m=o&&alive(o)?ownerOf(o.c):null;return m?m.s.cs.map(c=>[c.n,c.n]):[]};
@@ -1530,15 +1530,11 @@ toListIndex:(i,len,all)=>{if(typeof i!=='number'){if(i==='all')return all?'ALL':
 const EXW=new WeakMap();
 function exTarget(T,src){const cache=src?src.targets:EXW;let w=cache.get(T);if(w)return w;
 w=src?new src.canvas.RenderedTarget(T):{};Object.defineProperties(w,Object.getOwnPropertyDescriptors({get x(){return T.x},set x(v){T.x=cl(toNum(v))},get y(){return T.y},set y(v){T.y=cl(toNum(v))},get direction(){return T.dir},set direction(v){T.dir=normDir(toNum(v))},get size(){return T.size},set size(v){T.size=clamp(toNum(v),0,1e4)},get visible(){return!!T.vis},set visible(v){T.vis=!!v},
-get currentCostume(){return costList(T).indexOf(T.c)},id:T.isClone?T.id:(T.src||T).id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},variables:{},getName:()=>T.stage?'Stage':T.name,getBounds(){const b=aabb(corners(T));return{left:b[0]-240,right:b[2]-240,top:180-b[1],bottom:180-b[3]}},lookupVariableByNameAndType:()=>null,
+get currentCostume(){return costList(T).indexOf(T.c)},id:T.id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},variables:{},getName:()=>T.name,lookupVariableByNameAndType:()=>null,
 setXY(x,y){T.x=cl(toNum(x));T.y=cl(toNum(y))},setDirection(d){T.dir=normDir(toNum(d))},setSize(s){T.size=clamp(toNum(s),0,1e4)},setVisible(v){T.vis=!!v},
 setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));cache.set(T,w);EXR.drawableFor(T);return w}
 const exStage={isStage:true,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null};
-/* ステージのオブジェクトが無いときの背景(シェーダー拡張の「Stage」指定用) */
-const exBack={id:'_stage_',isStage:true,drawableID:-1,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null,x:0,y:0,size:100,direction:90,visible:true};
-/* runtime.extensionStorage: 拡張機能の設定。プロジェクトと一緒に保存する */
-function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.loading)touch();return true}})}
-function exRuntime(src){const rt={get targets(){const L=stList().map(T=>exTarget(T,src));if(!stList().some(o=>o.stage))L.unshift(exBack);return L},extensionStorage:exStore(src),get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
+function exRuntime(src){const rt={get targets(){return RT?RT.list.map(T=>exTarget(T,src)):[]},get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
 ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
 startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
 on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;return rt}
@@ -1639,14 +1635,14 @@ if(d.ex.edge){if(v&&!on[s.id])startScript(T,s)}else if(v){const t=RT.tmap.get(T.
 /* ---------- パレット・カテゴリ・色 ---------- */
 const exS=document.createElement('style');exS.id='ex_css';document.head.append(exS);
 const EXCSS=`.sb-cats .ex-add{position:sticky;left:0;z-index:2;background:var(--pn2);border-color:var(--bd);gap:4px;padding:0 10px}.sb-cats .ex-add svg{width:18px;height:18px}
-.ex-dl{width:min(640px,calc(100vw - 14px))}.ex-dl .ex-body{overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0}
+.ex-dl{width:min(640px,calc(100vw - 14px))}.ex-dl .ex-body{overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0;background:inherit}
 .ex-dl .ex-note{font-size:12px;line-height:1.5;background:#ff980022;border:1px solid #ff980066;border-radius:8px;padding:6px 8px}
 .ex-dl .ex-tabs{display:flex;gap:4px}.ex-dl .ex-tabs .sc-b{flex:1}.ex-dl .ex-tabs .sc-b.on{background:#855cd6;color:#fff;border-color:#855cd6}
 .ex-dl textarea{min-height:150px;max-height:34vh;resize:vertical;font:12px/1.45 ui-monospace,Consolas,monospace;border:1px solid #b8c0cc;border-radius:8px;padding:8px;background:#fff;color:#222;tab-size:2;white-space:pre}
 .ex-dl .ex-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ex-dl .ex-row input[type=text]{flex:1;min-width:160px}
 .ex-dl .ex-list{display:flex;flex-direction:column;gap:6px}.ex-dl .ex-item{display:flex;align-items:center;gap:8px;border:1px solid #b8c0cc88;border-radius:8px;padding:4px 4px 4px 10px}
 .ex-dl .ex-item i{width:14px;height:14px;border-radius:50%;flex:none}.ex-dl .ex-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ex-dl .ex-item small{opacity:.7;display:block}
-.ex-dl h4{margin:4px 0 0;font-size:13px}.ex-dl .ex-msg{font-size:12px;line-height:1.5;white-space:pre-wrap;min-height:1.2em}.ex-dl .ex-msg.err{color:#c92a2a}`;
+.ex-dl h4{margin:4px 0 0;font-size:13px}.ex-dl .ex-gal{display:flex;flex-direction:column;gap:6px;margin-top:6px}.ex-dl .ex-gh{font-size:12px;line-height:1.5;opacity:.8}.ex-dl .ex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}.ex-dl .ex-grid[hidden]{display:none}.ex-dl .ex-grid .sc-b{min-height:36px;font-size:12px;white-space:normal;line-height:1.3}.ex-dl .ex-grid .sc-b[hidden]{display:none}.ex-dl .ex-grid .sc-b:disabled{opacity:.55}.ex-dl .ex-msg{font-size:12px;line-height:1.5;white-space:pre-wrap;min-height:1.2em;flex:none;position:sticky;bottom:0;background:inherit;max-height:30vh;overflow:auto}.ex-dl .ex-msg.err{color:#c92a2a}`;
 function exCss(){let s=EXCSS;for(const x of EX.src)for(const e of x.exts){const m=/^#(..)(..)(..)$/.exec(e.color),lum=m?.299*parseInt(m[1],16)+.587*parseInt(m[2],16)+.114*parseInt(m[3],16):0;s+='.cat-'+e.cat+'{'+skinVars(e.color,skShade(e.color,.87),skShade(e.color,.75))+(lum>175?';color:#222':'')+'}'}exS.textContent=s}
 function exPal(ext){return(p,o)=>{ext.items.forEach(it=>{if(it.t=='sep'){const e=el('div');e.style.height='14px';p.append(e)}else if(it.t=='label'){const e=el('h5');e.textContent=it.text;p.append(e)}
 else if(it.t=='btn'){const b=el('button','sc-b');b.type='button';b.textContent=it.text;b.onclick=()=>{try{const f=ext.inst[it.func];if(typeof f=='function')f.call(ext.inst,{},{})}catch(e){exErr(e)}};p.append(b)}
@@ -1656,14 +1652,14 @@ for(const s of EX.src)for(const e of s.exts){CATS.push({id:e.cat,n:e.name,c:e.co
 EXA=Object.values(BK).some(d=>d.ex&&(d.kind=='r'||d.kind=='b'));exCss();if(!CATS.some(c=>c.id==WS.cat))WS.cat='motion';if(H.refresh&&!EX.quiet)H.refresh()}
 {const _rc=renderCats;renderCats=function(){_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add',ic('sc_ext',18)+'<span>拡張機能</span>');b.type='button';b.title='拡張機能を追加・管理(TurboWarp形式のJavaScript拡張機能)';b.onclick=exDialog;c.prepend(b)}}
 /* ---------- 読み込み・削除・保存 ---------- */
-function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true};try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);src.rt=exRuntime(src);EX.src.push(src);
-try{new Function('Scratch',code)(exAPI(src))}catch(e){exUnload(src,false);throw e}(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
+function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap()};src.canvas=EXR.forSource(src);src.rt=exRuntime(src);EX.src.push(src);
+try{new Function('Scratch',code)(exAPI(src))}catch(e){exUnload(src,false);throw e}if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
 function exPurge(ops){const isX=b=>b&&typeof b=='object'&&ops.has(b.op),fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isX(v))b.in[k]=dflIn(b,k);else fix(v)}}},
 rm=a=>{for(let i=a.length-1;i>=0;i--){const b=a[i];if(isX(b)){a.splice(i,1);continue}fix(b);if(b.c)for(const k in b.c)rm(b.c[k])}};
 S.scenes.forEach(s=>s.objs.forEach(o=>{o.sc=o.sc.filter(z=>!(z.b[0]&&isX(z.b[0])&&BK[z.b[0].op]&&BK[z.b[0].op].kind=='hat'));o.sc.forEach(z=>rm(z.b));o.sc=o.sc.filter(z=>z.b.length)}))}
 function exUnload(src,purge){const ops=new Set();src.exts.forEach(e=>e.ops.forEach(o=>ops.add(o)));if(purge)exPurge(ops);EXR.release(src);src.ev={};src.targets=new WeakMap();src.exts.forEach(exUndef);const i=EX.src.indexOf(src);if(i>=0)EX.src.splice(i,1);exAfter()}
 const exOk=r=>r&&typeof r=='object'&&typeof r.code=='string'&&r.code.length<=3e6;
-H.exPack=()=>EX.src.map(s=>({kind:'custom',name:s.name,code:s.code,url:s.url||undefined,ids:s.exts.map(e=>e.id),storage:Object.keys(s.storage).length?s.storage:undefined}));
+H.exPack=()=>EX.src.map(s=>({kind:'custom',name:s.name,code:s.code,url:s.url||undefined,ids:s.exts.map(e=>e.id)}));
 H.exRestore=(list,opt)=>{EX.quiet=1;try{return exRestore0(list,opt)}finally{EX.quiet=0}};
 function exRestore0(list,opt){EX.src.slice().forEach(s=>exUnload(s,false));const L=Array.isArray(list)?list.filter(exOk).slice(0,20):[];if(!L.length)return'';
 if(!(opt&&opt.trust))return'拡張機能('+L.map(r=>String(r.name||'?').slice(0,30)).join('、')+')は実行を許可しなかったため、そのブロックは読み込まれませんでした。';
@@ -1716,7 +1712,14 @@ const EX_SAMPLE=`// サンプル拡張機能(TurboWarp形式)。このまま「�
   Scratch.extensions.register(new SampleExt());
 })(Scratch);
 `;
-function exDialog(){if(document.querySelector('.ex-dl'))return;const ov=el('div','sc-ov'),dl=el('div','sc-dl ex-dl'),body=el('div','ex-body');let busy=0;
+/* URL追加画面のボタン: 公式ギャラリーのうち、このエディターが対応している機能の範囲で動くと判断したもの [名前(URL), 表示名] */
+const EXGAL=[
+['文字・データ',[['lab/text','アニメーションテキスト'],['text','テキスト'],['Skyhigh173/json','JSON'],['mbw/xml','XML'],['vercte/dictionaries','辞書'],['encoding','エンコード'],['Clay/htmlEncode','HTMLエスケープ'],['numerical-encoding-2','数値エンコードV2'],['cs2627883/numericalencoding','数値エンコードV1'],['TheShovel/LZ-String','LZ圧縮'],['CST1229/zip','Zip'],['files','ファイル'],['clipboard','クリップボード'],['local-storage','ローカルストレージ']]],
+['計算・変換',[['true-fantom/math','数学'],['bitwise','ビット演算'],['true-fantom/base','進数変換'],['Skyhigh173/bigint','巨大な整数'],['true-fantom/regexp','正規表現'],['true-fantom/couplers','型の橋渡し'],['Lily/Cast','型変換'],['DogeisCut/FormatNumbers','数値の書式'],['qxsck/data-analysis','データ分析'],['NOname-awa/graphics2d','2D図形の計算'],['NOname-awa/more-comparisons','比較ブロック追加'],['LukeAnimationss/MoreRandomness','乱数(シード)']]],
+['時間・変数・入力',[['-SIPC-/time','日付と時刻'],['Lily/MoreTimers','複数タイマー'],['XeroName/Deltatime','デルタタイム'],['Lily/TempVariables2','一時変数'],['gamepad','ゲームパッド'],['Lily/CommentBlocks','コメントブロック'],['Lily/McUtils','McUtils']]],
+['通信・Webサービス',[['fetch','Fetch'],['godslayerakp/http','HTTP'],['true-fantom/network','ネットワーク'],['cloudlink','CloudLink(WebSocket)'],['clouddata-ping','クラウドサーバー確認'],['CubesterYT/Webhooks','Webhook'],['NexusKitten/sgrab','S-Grab(Scratch情報)'],['SamuelLouf/Wikipedia','Wikipedia'],['veggiecan/LongmanDictionary','英英辞典'],['itchio','itch.io'],['gamejolt','Game Jolt'],['obviousAlexC/newgroundsIO','Newgrounds']]],
+['端末・ブラウザ',[['navigator','ブラウザ・OS情報'],['battery','バッテリー'],['PwLDev/vibration','振動'],['SamuelLouf/Geolocation','現在地'],['mdwalters/notifications','通知'],['DNin/wake-lock','スリープ防止'],['Alestore/nfcwarp','NFC'],['NishiOwO/dectalk','読み上げ(英語)'],['veggiecan/browserfullscreen','全画面表示'],['CubesterYT/WindowControls','ウィンドウ操作'],['shreder95ua/resolution','画面解像度'],['XmerOriginals/closecontrol','閉じる前に確認'],['ZXMushroom63/searchApi','URLパラメータ'],['-SIPC-/consoles','コンソール']]]];
+function exDialog(){if(document.querySelector('.ex-dl'))return;exCss();const ov=el('div','sc-ov'),dl=el('div','sc-dl ex-dl'),body=el('div','ex-body');let busy=0;
 const close=()=>ov.remove();ov.addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape'&&!e.isComposing){e.preventDefault();close()}});ov.onpointerdown=e=>{if(e.target===ov)close()};
 const h=el('h3');h.textContent='拡張機能';const note=el('div','ex-note');note.textContent='TurboWarpなどで使われているJavaScriptの拡張機能(.js)を読み込んで、新しいブロックを追加できます。拡張機能のコードは、このページの中で制限なしに実行されます(サンドボックスなし)。信頼できるものだけを読み込んでください。';
 const tabs=el('div','ex-tabs'),panels={},tb={};const msg=el('div','ex-msg');const say=(t,err)=>{msg.textContent=t;msg.className='ex-msg'+(err?' err':'')};
@@ -1735,7 +1738,7 @@ if(!src.exts.length){exUnload(src,false);throw Error('Scratch.extensions.registe
 touch();const e=src.exts[0];WS.cat=e.cat;if(H.refresh)H.refresh();const n=src.exts.reduce((a,x)=>a+x.ops.length,0),w=src.exts.reduce((a,x)=>a.concat(x.warn),[]);
 say('読み込みました: '+src.name+'('+n+'個のブロック)。ブロックの一覧の「'+e.name+'」にあります。'+(w.length?'\n注意: '+w.join(' / '):''))}
 catch(e){say('読み込みに失敗しました: '+((e&&e.message)||e),1)}finally{busy=0;renderList()}}
-function renderList(){list.innerHTML='';if(!EX.src.length){const e=el('div');e.style.cssText='font-size:12px;opacity:.7';e.textContent='読み込み済みの拡張機能はありません';list.append(e);return}
+function renderList(){galSync();list.innerHTML='';if(!EX.src.length){const e=el('div');e.style.cssText='font-size:12px;opacity:.7';e.textContent='読み込み済みの拡張機能はありません';list.append(e);return}
 for(const s of EX.src){const r=el('div','ex-item'),c=el('i'),nm=el('div','nm'),b=btn('削除',async()=>{if(!await uiConfirm('拡張機能「'+s.name+'」を削除しますか?\n(この拡張機能のブロックを使っている部分も、すべてのシーンから消えます)'))return;stopRun();exUnload(s,true);touch();say('削除しました');renderList();if(H.refresh)H.refresh()});
 c.style.background=(s.exts[0]&&s.exts[0].color)||'#999';const n1=el('div');n1.textContent=s.name;const sm=el('div');sm.style.cssText='font-size:11px;opacity:.7;overflow:hidden;text-overflow:ellipsis';sm.textContent='ID: '+s.exts.map(e=>e.id+'('+e.ops.length+'個)').join(' / ')+(s.url?'  '+s.url:'');nm.append(n1,sm);b.style.minHeight='36px';r.append(c,nm,b);list.append(r)}}
 const fb=btn('ファイル(.js)を選んで読み込む',()=>file.click(),1);file.onchange=()=>{const f=file.files[0];file.value='';if(!f)return;if(f.size>3e6){say('ファイルが大きすぎます(3MBまで)',1);return}const rd=new FileReader();rd.onerror=()=>say('ファイルを読めませんでした',1);rd.onload=()=>add(String(rd.result),{name:f.name.replace(/\.[^.]*$/,'')});rd.readAsText(f)};
@@ -1760,8 +1763,14 @@ if(await uiConfirm('このURLを直接取得できませんでした(公開元�
 if(code==null){const h=fail&&fail.http;say('取得できませんでした: '+(h==404?'HTTP 404(そのURLにファイルがありません。公式ギャラリーなら https://extensions.turbowarp.org/ で拡張機能を開き、名前を確認してください)':h?'HTTP '+h:(fail&&fail.name=='AbortError'?'時間切れ(20秒)':'通信できません(ネットワーク・CORS・http/https の違いなど)')+'。ファイルを保存して「ファイル」から読み込む方法も使えます'),1);return}
 if(exIsHtml(code)){say('取得した内容がウェブページ(HTML)でした。拡張機能の .js ファイルそのもののURLを入れてください(GitHubなら「Raw」のURL)',1);return}
 add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL',url:from})},1);ui.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();ub.click()}};const r2=el('div','ex-row');r2.append(ui,ub);panels.url.append(r2);
-const gl=el('div');gl.style.cssText='font-size:12px;opacity:.75;margin-top:6px';gl.textContent='公式ギャラリー(extensions.turbowarp.org)の名前だけでも読み込めます。例:';const gr=el('div','ex-row');gr.style.flexWrap='wrap';
-['lab/text','bitwise','fetch','files','local-storage'].forEach(n=>{const b=btn(n,()=>{ui.value=n;ub.click()});b.style.minHeight='34px';gr.append(b)});panels.url.append(gl,gr);
+/* 公式ギャラリーの追加ボタン(分類・絞り込みつき) */
+const galUrl=n=>'https://extensions.turbowarp.org/'+n+'.js',galBtns=[],gal=el('div','ex-gal'),gq=el('input');gq.type='text';gq.placeholder='ボタンを絞り込む(名前)';gq.setAttribute('aria-label','拡張機能ボタンの絞り込み');
+const gl=el('div','ex-gh');gl.textContent='公式ギャラリーから追加(押すと読み込みます)。このエディターで対応している機能の範囲で動くと判断したものです。1つずつの動作確認はしていません。描画の内部や音声エンジンなどを使う拡張機能は載せていません(伸縮は「見た目」に最初からあります)。';
+const gr=el('div','ex-row');gr.append(gq);gal.append(gl,gr);
+const galSecs=EXGAL.map(([title,items])=>{const h=el('h4');h.textContent=title;const g=el('div','ex-grid');for(const[n,t]of items){const b=btn(t,()=>{ui.value=n;ub.click()});b.title=n;g.append(b);galBtns.push({b,n,t,g})}gal.append(h,g);return{h,g}});
+gq.oninput=()=>{const q=gq.value.trim().toLowerCase();for(const x of galBtns)x.b.hidden=!!q&&!(x.t+' '+x.n).toLowerCase().includes(q);for(const{h,g}of galSecs)h.hidden=g.hidden=[...g.children].every(c=>c.hidden)};
+const galSync=()=>{const have=new Set(EX.src.map(s=>s.url));for(const x of galBtns){const on=have.has(galUrl(x.n));x.b.disabled=on;x.b.textContent=(on?'✓ ':'')+x.t}};
+panels.url.append(gal);
 const lh=el('h4');lh.textContent='読み込み済み';body.append(note,tabs,panels.file,panels.text,panels.url,msg,lh,list);
 const acts=el('div','acts');acts.append(btn('閉じる',close,1));dl.append(h,body,acts);ov.append(dl);document.body.append(ov);show('file');renderList()}
 H.exDialog=exDialog;
@@ -1776,16 +1785,8 @@ SCN.drawNow();
 if(RT&&!RT.halt&&!RT.pause&&S.open&&EX.src.some(s=>(s.ev.BEFORE_EXECUTE||[]).length))exRedraw();
 });
 }
-/* ----- WebGLステージ(拡張機能が描画を差し替えている間だけ使う) ----- */
-let glMap=new Map(),glK=1,glBusy=false,glFrame=0;
-const glPresent=()=>{if(!glFrame)glFrame=requestAnimationFrame(()=>{glFrame=0;drawStage()})};
-const GLS=window.createPaintGL({present:glPresent,paint(x,ids){x.setTransform(glK,0,0,glK,0,0);x.imageSmoothingEnabled=true;for(const id of ids){const d=glMap.get(id);if(d){x.save();d(x);x.restore()}}}});
-H.glStage=(x,cv,k)=>{if(!GLS.hooked||glBusy)return false;glBusy=true;try{glK=k;glMap=new Map();const ids=[],L=stList(),add=(id,f)=>{ids.push(id);glMap.set(id,f)};
-if(!L.some(o=>o.stage))add(-1,c=>drawBackdrop(c,k));if(H.drawPen)add(-2,c=>H.drawPen(c));L.forEach(o=>add(EXR.drawableFor(o).id,c=>drawObj(c,o,k)));
-if(!GLS.compose(cv.width,cv.height,ids))return false;x.fillStyle='#fff';x.fillRect(0,0,480,360);x.drawImage(GLS.canvas,0,0,480,360);return true}catch(e){exErr(e);return false}finally{glBusy=false}};
 const EXR=window.createPaintRenderer({
-redraw:exRedraw,gl:GLS,present:glPresent,
-drawNow(){const cv=q('#scs');if(cv&&cv.clientWidth&&!glBusy)drawStage()},
+redraw:exRedraw,
 clone(T,src){
 if(src.cloneResult)return exTarget(src.cloneResult,src);
 const n=createClone(T,'_myself_');return n?exTarget(n,src):null;

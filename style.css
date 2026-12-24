@@ -618,6 +618,11 @@ label{display:flex;align-items:center;gap:3px}input[type=range]{width:84px}input
 @media(max-width:700px){#side{top:auto;bottom:6px;max-height:45%}}
 .tsep{display:block;width:32px;height:1px;background:#c9d0d9;margin:3px auto;flex:none}
 #top{row-gap:2px}#top .grp{padding:0 2px;border-right:1px solid #c9d0d9}.fill{flex:1}
+/* 上下のバーは常に1段・固定の高さ。ツール切替や描画でボタンが増減してもキャンバスが動かない(入りきらない分は横スクロール) */
+#top,#prop{flex-wrap:nowrap;box-sizing:border-box;height:64px;min-height:64px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#top>*,#prop>*,#top .grp,#prop .grp{flex:none;flex-wrap:nowrap}#top>.fill{flex:1 0 0}
+#prop #v2b,#prop #b2v{flex-direction:row;gap:6px;min-height:40px;padding:0 12px;margin-right:6px;border:1px solid #855cd6;border-radius:8px;background:#855cd6;color:#fff;font-weight:700;white-space:nowrap}
+#prop #v2b:hover,#prop #b2v:hover{background:#7147c4}#prop #v2b small,#prop #b2v small{font-size:12px}
 #more{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);background:#fff;border:1px solid #c9d0d9;border-radius:10px;padding:6px;box-shadow:0 2px 10px #0003;z-index:6;display:flex;flex-direction:column;gap:4px}#more h4{margin:2px 0;font-size:12px}#more .grp{gap:4px}
 @media(max-width:700px){#lcol{flex-direction:column}#tools .tsep{width:1px;height:32px;margin:auto 3px}}
 #tovl{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 6px}#tovl input{width:22px;height:22px}.dlg input[type=checkbox]{width:24px;height:24px}
@@ -1278,7 +1283,8 @@ position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:
   #top button,#prop button{min-width:42px;min-height:46px}
   #tools{grid-area:tools;border:0;border-top:1px solid #c9d0d9;background:#fff}
   #tools button{flex:none;min-width:52px;min-height:50px;padding:0 4px}
-  #prop{grid-area:prop;min-height:52px}
+  #prop{grid-area:prop}
+  #top,#prop{height:54px;min-height:54px}
   #cname{width:116px}
   #onion{margin-left:6px}
   /* --- 素材(スプライト・コスチューム)シート --- */

@@ -3,7 +3,7 @@
    常に表示するボタンを変えたいときは RULES を編集する。 */
 (()=>{'use strict'
 const RULES=[ // [対象のバー, {keep:残すもの} または {hide:しまうもの}, 狭い画面でさらにしまうもの]
- ['#top',{keep:'#dockb,#addv,#addb,#pmb,#impb,#undo,#redo,#zi,#zo,#zf,#dp,#dl,#sv,#pvw,#tp,#bcp,#bct,#bps,#mu'}],
+ ['#top',{keep:'#dockb,#addv,#addb,#pmb,#impb,#undo,#redo,#bdel,#nl,#nu,#nd,#nr,#zi,#zo,#zf,#dp,#dl,#sv,#pvw,#tp,#bcp,#bct,#bps,#mu'}],
  ['#prop',{hide:'#gs,#gh,#gv,#gr,#c2,#sjm,#sjr,#skb,#bclean,#bout,#addf,#sysf,#t2p,#p2t,#pth,#ptm'}]
 ]
 const TOP='#mbar,.se-header,.ve-header,.cp-header,.ae-top,.te-header,.sc-top,.esx-head'
@@ -97,6 +97,10 @@ function open(bar,anchor){
 }
 let queued=false,mo
 const later=()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;apply()})}}
+/* マウスのホイールでも上下のバーを横に送れるようにする */
+addEventListener('wheel',e=>{const bar=e.target.closest&&e.target.closest('#top,#prop')
+ if(!bar||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)||bar.scrollWidth<=bar.clientWidth||e.target.matches('input[type=number],input[type=range],select'))return
+ bar.scrollLeft+=e.deltaY*(e.deltaMode?30:1);e.preventDefault()},{passive:false})
 function start(){apply();narrow.addEventListener('change',later)
  ;(mo=new MutationObserver(later)).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden']})}
 document.readyState==='loading'?addEventListener('DOMContentLoaded',start):start()

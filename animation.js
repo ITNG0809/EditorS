@@ -114,10 +114,10 @@ return{cn,O,rot:[O[0]+ux/ul*d,O[1]+uy/ul*d],sc:cn[bi]}}
    シーンにステージのオブジェクトがあるときは、そのオブジェクトが背景として描かれるので、二重には描きません */
 function backdropCost(){const st=SPS.find(s=>s.stage);return st&&st.cs&&st.cs.length?st.cs[clamp(st.ci|0,0,st.cs.length-1)]:null}
 function drawBackdrop(x,k){x.fillStyle='#fff';x.fillRect(0,0,480,360);const st=stList().find(o=>o.stage);if(st){drawObj(x,st,k);return}const c=backdropCost();if(c&&CI.has(c))drawObj(x,{x:0,y:0,size:100,dir:90,rot:'all',vis:true,ghost:0,c,stage:true},k)}
-function drawStage(){const cv=q('#scs');if(!cv||!SC())return;const k=cv.width/480,x=cv.getContext('2d');x.setTransform(k,0,0,k,0,0);x.imageSmoothingEnabled=true;drawBackdrop(x,k);
+function drawStage(){const cv=q('#scs');if(!cv||!SC())return;const k=cv.width/480,x=cv.getContext('2d');x.setTransform(k,0,0,k,0,0);x.imageSmoothingEnabled=true;const gld=!!(H.glStage&&H.glStage(x,cv,k));if(!gld)drawBackdrop(x,k);
 const run=!!(H.rt&&H.rt());
 if(!run&&!S.fs&&S.guide){x.strokeStyle='#8886';x.lineWidth=1/k;x.setLineDash([4,4]);x.beginPath();x.moveTo(240,0);x.lineTo(240,360);x.moveTo(0,180);x.lineTo(480,180);x.stroke();x.setLineDash([])}
-if(H.drawPen)H.drawPen(x);stList().forEach(o=>{if(!o.stage)drawObj(x,o,k)});/* ステージは drawBackdrop で最背面(ペンより下)に描画済み */if(H.drawMon)H.drawMon(x);if(H.drawBub)H.drawBub(x);
+if(!gld){if(H.drawPen)H.drawPen(x);stList().forEach(o=>{if(!o.stage)drawObj(x,o,k)})}/* ステージは drawBackdrop で最背面(ペンより下)に描画済み */if(H.drawMon)H.drawMon(x);if(H.drawBub)H.drawBub(x);
 const o=OBJ();if(!run&&o&&!o.stage){const g=selGeo(o),sc=cv.clientWidth/480||1,hr=11/sc;x.save();x.lineWidth=2/sc;x.strokeStyle='#855cd6';x.setLineDash([6/sc,4/sc]);x.beginPath();g.cn.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.stroke();x.setLineDash([]);
 const tm=[(g.cn[0][0]+g.cn[1][0])/2,(g.cn[0][1]+g.cn[1][1])/2];x.beginPath();x.moveTo(tm[0],tm[1]);x.lineTo(g.rot[0],g.rot[1]);x.stroke();
 x.fillStyle='#fff';[g.rot,g.sc].forEach((p,i)=>{x.beginPath();x.arc(p[0],p[1],hr,0,7);x.fill();x.stroke();x.beginPath();x.fillStyle='#855cd6';if(i==0){x.arc(p[0],p[1],hr*.35,0,7)}else x.rect(p[0]-hr*.35,p[1]-hr*.35,hr*.7,hr*.7);x.fill();x.fillStyle='#fff'});
@@ -764,7 +764,7 @@ H.vBlocks=vBlocks;
 /* ---------- ブロックの描画 ---------- */
 const WS={cat:'motion',pal:null,ws:null,wsc:null,cats:null,wsw:null,zs:null,zl:null,z:1,cw:0,ch:0};
 const ZMIN=.4,ZMAX=2.5,LIFT=22;/* ズーム範囲 / タッチ時にブロックを指より上へ持ち上げる量(px) */
-const mkBlock=(op,pre)=>{const d=BK[op],b={op,in:{}};for(const k in d.inp)b.in[k]=dfl(d.inp[k]);if(d.subs.length){b.c={};d.subs.forEach(k=>b.c[k]=[])}if(pre)Object.assign(b.in,pre);return b};
+const mkBlock=(op,pre)=>{const d=BK[op],b={op,in:{}};for(const k in d.inp)b.in[k]=dfl(d.inp[k]);if(d.subs.length){b.c={};d.subs.forEach(k=>b.c[k]=[])}if(d.ex)for(const k in d.inp){const sp=d.inp[k];if(sp[0]=='m'&&sp[2]===undefined)b.in[k]=dflIn(b,k)}if(pre)Object.assign(b.in,pre);return b};
 H.mkBlock=mkBlock;
 const menuDefs={};/* 種類 -> (obj)=>[[value,label],...] */
 menuDefs.costume=o=>{const m=o&&alive(o)?ownerOf(o.c):null;return m?m.s.cs.map(c=>[c.n,c.n]):[]};
@@ -1542,11 +1542,17 @@ toListIndex:(i,len,all)=>{if(typeof i!=='number'){if(i==='all')return all?'ALL':
 const EXW=new WeakMap();
 function exTarget(T,src){const cache=src?src.targets:EXW;let w=cache.get(T);if(w)return w;
 w=src?new src.canvas.RenderedTarget(T):{};Object.defineProperties(w,Object.getOwnPropertyDescriptors({get x(){return T.x},set x(v){T.x=cl(toNum(v))},get y(){return T.y},set y(v){T.y=cl(toNum(v))},get direction(){return T.dir},set direction(v){T.dir=normDir(toNum(v))},get size(){return T.size},set size(v){T.size=clamp(toNum(v),0,1e4)},get visible(){return!!T.vis},set visible(v){T.vis=!!v},
-get currentCostume(){return costList(T).indexOf(T.c)},id:T.id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},variables:{},getName:()=>T.name,lookupVariableByNameAndType:()=>null,
+get currentCostume(){return costList(T).indexOf(T.c)},id:T.isClone?T.id:(T.src||T).id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},variables:{},getName:()=>T.stage?'Stage':T.name,getBounds(){const b=aabb(corners(T));return{left:b[0]-240,right:b[2]-240,top:180-b[1],bottom:180-b[3]}},lookupVariableByNameAndType:()=>null,
 setXY(x,y){T.x=cl(toNum(x));T.y=cl(toNum(y))},setDirection(d){T.dir=normDir(toNum(d))},setSize(s){T.size=clamp(toNum(s),0,1e4)},setVisible(v){T.vis=!!v},
 setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));cache.set(T,w);EXR.drawableFor(T);return w}
 const exStage={isStage:true,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null};
-function exRuntime(src){const rt={get targets(){return RT?RT.list.map(T=>exTarget(T,src)):[]},get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
+/* ステージのオブジェクトが無いときの背景(シェーダー拡張の「Stage」指定用) */
+const exBack={id:'_stage_',isStage:true,drawableID:-1,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null,x:0,y:0,size:100,direction:90,visible:true};
+/* runtime.extensionStorage: 拡張機能の設定。プロジェクトと一緒に保存する */
+/* 拡張機能は値を毎コマ書き込むことがあるので、touch()は使わない(実行中の全スクリプトが作り直されて重くなる)。保存だけを2秒に1回まで行う */
+let _exSv=0;const exSave=()=>{if(_exSv)return;_exSv=setTimeout(()=>{_exSv=0;try{localStorage.setItem('ced_scn',JSON.stringify(SCN.pack()))}catch(e){if(!_svWarn){_svWarn=1;toast('シーンの自動保存に失敗しました(容量不足の可能性)。JSONで書き出してください')}}},2000)};
+function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.loading)exSave();return true}})}
+function exRuntime(src){const rt={get targets(){const L=stList().map(T=>exTarget(T,src));if(!stList().some(o=>o.stage))L.unshift(exBack);return L},extensionStorage:exStore(src),get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
 ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
 startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
 on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;return rt}
@@ -1664,14 +1670,14 @@ for(const s of EX.src)for(const e of s.exts){CATS.push({id:e.cat,n:e.name,c:e.co
 EXA=Object.values(BK).some(d=>d.ex&&(d.kind=='r'||d.kind=='b'));exCss();if(!CATS.some(c=>c.id==WS.cat))WS.cat='motion';if(H.refresh&&!EX.quiet)H.refresh()}
 {const _rc=renderCats;renderCats=function(){_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add',ic('sc_ext',18)+'<span>拡張機能</span>');b.type='button';b.title='拡張機能を追加・管理(TurboWarp形式のJavaScript拡張機能)';b.onclick=exDialog;c.prepend(b)}}
 /* ---------- 読み込み・削除・保存 ---------- */
-function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap()};src.canvas=EXR.forSource(src);src.rt=exRuntime(src);EX.src.push(src);
-try{new Function('Scratch',code)(exAPI(src))}catch(e){exUnload(src,false);throw e}if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
+function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true};try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);src.rt=exRuntime(src);EX.src.push(src);
+try{new Function('Scratch',code)(exAPI(src))}catch(e){exUnload(src,false);throw e}(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
 function exPurge(ops){const isX=b=>b&&typeof b=='object'&&ops.has(b.op),fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isX(v))b.in[k]=dflIn(b,k);else fix(v)}}},
 rm=a=>{for(let i=a.length-1;i>=0;i--){const b=a[i];if(isX(b)){a.splice(i,1);continue}fix(b);if(b.c)for(const k in b.c)rm(b.c[k])}};
 S.scenes.forEach(s=>s.objs.forEach(o=>{o.sc=o.sc.filter(z=>!(z.b[0]&&isX(z.b[0])&&BK[z.b[0].op]&&BK[z.b[0].op].kind=='hat'));o.sc.forEach(z=>rm(z.b));o.sc=o.sc.filter(z=>z.b.length)}))}
 function exUnload(src,purge){const ops=new Set();src.exts.forEach(e=>e.ops.forEach(o=>ops.add(o)));if(purge)exPurge(ops);EXR.release(src);src.ev={};src.targets=new WeakMap();src.exts.forEach(exUndef);const i=EX.src.indexOf(src);if(i>=0)EX.src.splice(i,1);exAfter()}
 const exOk=r=>r&&typeof r=='object'&&typeof r.code=='string'&&r.code.length<=3e6;
-H.exPack=()=>EX.src.map(s=>({kind:'custom',name:s.name,code:s.code,url:s.url||undefined,ids:s.exts.map(e=>e.id)}));
+H.exPack=()=>EX.src.map(s=>({kind:'custom',name:s.name,code:s.code,url:s.url||undefined,ids:s.exts.map(e=>e.id),storage:Object.keys(s.storage).length?s.storage:undefined}));
 H.exRestore=(list,opt)=>{EX.quiet=1;try{return exRestore0(list,opt)}finally{EX.quiet=0}};
 function exRestore0(list,opt){EX.src.slice().forEach(s=>exUnload(s,false));const L=Array.isArray(list)?list.filter(exOk).slice(0,20):[];if(!L.length)return'';
 if(!(opt&&opt.trust))return'拡張機能('+L.map(r=>String(r.name||'?').slice(0,30)).join('、')+')は実行を許可しなかったため、そのブロックは読み込まれませんでした。';
@@ -1764,17 +1770,20 @@ if(/^http:\/\//i.test(u)&&location.protocol=='https:'&&!/^http:\/\/(localhost|12
 if(m=/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/?#]+)\/([^?#]+)/i.exec(u))u='https://raw.githubusercontent.com/'+m[1]+'/'+m[2]+'/'+m[3]+'/'+m[4];
 if((m=/^https?:\/\/extensions\.turbowarp\.org\/([^?#]*?)\/?(?:[?#].*)?$/i.exec(u))&&m[1]&&!/\.js$/i.test(m[1]))u='https://extensions.turbowarp.org/'+m[1]+'.js';
 return u};
-const exAlt=u=>{const m=/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(u);return m?['https://cdn.jsdelivr.net/gh/'+m[1]+'/'+m[2]+'@'+m[3]+'/'+m[4]]:[]};
+const exAlt=u=>{const g=/^https:\/\/extensions\.turbowarp\.org\/([^?#]+\.js)(?:[?#].*)?$/i.exec(u);
+/* 公式ギャラリーは、同じ拡張機能を公式のGitHubリポジトリ(raw → jsDelivr)からも取得できる */
+if(g)return['https://raw.githubusercontent.com/TurboWarp/extensions/master/extensions/'+g[1],'https://cdn.jsdelivr.net/gh/TurboWarp/extensions@master/extensions/'+g[1]];
+const m=/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(u);return m?['https://cdn.jsdelivr.net/gh/'+m[1]+'/'+m[2]+'@'+m[3]+'/'+m[4]]:[]};
 /* 1つのURLを取得。ヘッダーは付けない(Cache-Control等を付けるとCORSの事前確認が必要になり、公開元によっては失敗する) */
 async function exFetch1(x){const c=new AbortController(),tm=setTimeout(()=>c.abort(),20000);try{const r=await fetch(x,{signal:c.signal,credentials:'omit',redirect:'follow'});if(!r.ok){const e=Error('HTTP '+r.status);e.http=r.status;throw e}return await r.text()}finally{clearTimeout(tm)}}
 const exIsHtml=s=>/^\s*<(?:!doctype|html|head|body|\?xml)/i.test(s);
-const ub=btn('読み込む',async()=>{if(busy)return;const u=exNorm(ui.value);if(!/^https?:\/\//i.test(u)){say('URL か、公式ギャラリーの名前(例: lab/text)を入れてください',1);return}ui.value=u;say('ダウンロード中…');let code=null,from=u,fail=null;
-for(const x of[u,...exAlt(u)]){try{code=await exFetch1(x);from=x;fail=null;break}catch(e){fail=fail||e}}
+const ub=btn('読み込む',async()=>{if(busy)return;const u=exNorm(ui.value);if(!/^https?:\/\//i.test(u)){say('URL か、公式ギャラリーの名前(例: lab/text)を入れてください',1);return}ui.value=u;say('ダウンロード中…');let code=null,fail=null;const log=[],note=(x,e)=>log.push(x.split('/')[2]+' → '+(e.http?'HTTP '+e.http:e.name+': '+e.message));
+for(const x of[u,...exAlt(u)]){try{code=await exFetch1(x);fail=null;break}catch(e){fail=fail||e;note(x,e)}}
 if(code==null&&!(fail&&fail.http)){/* 通信自体が失敗(CORS等): 確認のうえ中継サービス経由で再挑戦 */
-if(await uiConfirm('このURLを直接取得できませんでした(公開元がCORSを許可していない、など)。\n\n中継サービス(corsproxy.io)を経由して取得しますか?\n\n注意: 中継サービスはコードを書き換えられる可能性があります。信頼できる取得元のときだけ許可してください。\n\n取得元: '+u,'経由して取得')){try{code=await exFetch1('https://corsproxy.io/?url='+encodeURIComponent(u));from=u;fail=null}catch(e){fail=e}}}
-if(code==null){const h=fail&&fail.http;say('取得できませんでした: '+(h==404?'HTTP 404(そのURLにファイルがありません。公式ギャラリーなら https://extensions.turbowarp.org/ で拡張機能を開き、名前を確認してください)':h?'HTTP '+h:(fail&&fail.name=='AbortError'?'時間切れ(20秒)':'通信できません(ネットワーク・CORS・http/https の違いなど)')+'。ファイルを保存して「ファイル」から読み込む方法も使えます'),1);return}
+if(await uiConfirm('このURLを直接取得できませんでした(公開元がCORSを許可していない、など)。\n\n中継サービス(allorigins.win)を経由して取得しますか?\n\n注意: 中継サービスはコードを書き換えられる可能性があります。信頼できる取得元のときだけ許可してください。\n\n取得元: '+u,'経由して取得')){try{code=await exFetch1('https://api.allorigins.win/raw?url='+encodeURIComponent(u));fail=null}catch(e){note('https://api.allorigins.win/',e);say('直接の取得も、中継サービス経由の取得もできませんでした。詳細: '+log.join(' / ')+'。「ファイル」からの読み込みも使えます',1);return}}}
+if(code==null){const h=fail&&fail.http;say('取得できませんでした: '+(h==404?'HTTP 404(そのURLにファイルがありません。公式ギャラリーなら https://extensions.turbowarp.org/ で拡張機能を開き、名前を確認してください)':h?'HTTP '+h:(fail&&fail.name=='AbortError'?'時間切れ(20秒)':'通信できません(ネットワーク・CORS・http/https の違いなど)')+'。ファイルを保存して「ファイル」から読み込む方法も使えます')+' 詳細: '+log.join(' / '),1);return}
 if(exIsHtml(code)){say('取得した内容がウェブページ(HTML)でした。拡張機能の .js ファイルそのもののURLを入れてください(GitHubなら「Raw」のURL)',1);return}
-add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL',url:from})},1);ui.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();ub.click()}};const r2=el('div','ex-row');r2.append(ui,ub);panels.url.append(r2);
+add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL',url:u})},1);ui.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();ub.click()}};const r2=el('div','ex-row');r2.append(ui,ub);panels.url.append(r2);
 /* 公式ギャラリーの追加ボタン(分類・絞り込みつき) */
 const galUrl=n=>'https://extensions.turbowarp.org/'+n+'.js',galBtns=[],gal=el('div','ex-gal'),gq=el('input');gq.type='text';gq.placeholder='ボタンを絞り込む(名前)';gq.setAttribute('aria-label','拡張機能ボタンの絞り込み');
 const gl=el('div','ex-gh');gl.textContent='公式ギャラリーから追加(押すと読み込みます)。このエディターで対応している機能の範囲で動くと判断したものです。1つずつの動作確認はしていません。描画の内部や音声エンジンなどを使う拡張機能は載せていません(伸縮は「見た目」に最初からあります)。';
@@ -1797,8 +1806,23 @@ SCN.drawNow();
 if(RT&&!RT.halt&&!RT.pause&&S.open&&EX.src.some(s=>(s.ev.BEFORE_EXECUTE||[]).length))exRedraw();
 });
 }
+/* ----- WebGLステージ(拡張機能が描画を差し替えている間だけ使う) ----- */
+let glMap=new Map(),glK=1,glBusy=false,glFrame=0,glBlit=false,glW=0;
+const glPresent=()=>{if(!glFrame)glFrame=requestAnimationFrame(()=>{glFrame=0;drawStage()})};
+const GLS=window.createPaintGL({present:glPresent,paint(x,ids){x.setTransform(glK,0,0,glK,0,0);x.imageSmoothingEnabled=true;for(const id of ids){const d=glMap.get(id);if(d){x.save();d(x);x.restore()}}}});
+const glShow=x=>{x.fillStyle='#fff';x.fillRect(0,0,480,360);x.save();x.imageSmoothingEnabled=x.canvas.width<GLS.canvas.width;/* ドット絵をぼかさず拡大 */x.drawImage(GLS.canvas,0,0,480,360);x.restore()};
+H.glStage=(x,cv,k)=>{if(!GLS.hooked||glBusy)return false;
+/* 拡張機能が自分で描き直した時は、合成し直さずにそのまま映す(合成し直すと拡張機能が次のコマを飛ばし、FPSが下がる) */
+if(glBlit){glShow(x);return true}glBusy=true;/* エフェクト用の解像度は最初の1回で固定する。サイズが変わるたびに、拡張機能が作業用テクスチャを作り直して古い物を消さないことがあり、
+   画面の大きさが変わるほどGPUメモリが溜まって重くなるため */
+if(!glW)glW=Math.round(Math.max(480,Math.min(960,cv.width)));
+try{glK=glW/480;glMap=new Map();const ids=[],L=stList(),add=(id,f)=>{ids.push(id);glMap.set(id,f)};
+const st=L.find(o=>o.stage);if(st)add(EXR.drawableFor(st).id,c=>drawObj(c,st,k));else add(-1,c=>drawBackdrop(c,k));if(H.drawPen)add(-2,c=>H.drawPen(c));L.filter(o=>!o.stage).forEach(o=>add(EXR.drawableFor(o).id,c=>drawObj(c,o,k)));
+if(!GLS.compose(glW,Math.round(glW*.75),ids))return false;glShow(x);return true}catch(e){exErr(e);return false}finally{glBusy=false}};
 const EXR=window.createPaintRenderer({
-redraw:exRedraw,
+redraw:exRedraw,gl:GLS,present:glPresent,
+blit(){const cv=q('#scs');if(cv&&cv.clientWidth&&!glBusy){glBlit=true;try{drawStage()}finally{glBlit=false}}},
+drawNow(){const cv=q('#scs');if(cv&&cv.clientWidth&&!glBusy)drawStage()},
 clone(T,src){
 if(src.cloneResult)return exTarget(src.cloneResult,src);
 const n=createClone(T,'_myself_');return n?exTarget(n,src):null;

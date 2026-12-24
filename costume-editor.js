@@ -728,7 +728,7 @@ const TS={sel:'選択',rsh:'点編集',brush:'ブラシ',pen:'ペン',eras:'消�
 function tools(){const c=C();pvClear();$('#tools').innerHTML='';(c.k=='v'?TV:TB).forEach(k=>{const b=document.createElement('button');setB(b,k,TN[k]+(TK[k]?' ['+TK[k]+']':''),TS[k]);b.setAttribute('aria-pressed',k==tool);b.className=k==tool?'on':'';b.onclick=()=>{if(C().k=='b')bcommit();tool=k;swNorm();selPt=-1;if(k!='sel'&&k!='rsh'&&k!='bsel')sel=[];tools();sync();draw()};$('#tools').append(b);if(TG[k])$('#tools').insertAdjacentHTML('beforeend','<i class="tsep"></i>')})}
 const dis=(i,v)=>{$('#'+i).disabled=!!v};
 function sync(){cnameSync();const c=C(),v=c.k=='v',s0=sel[0];
-['dp','dl','mu','fr','bkb','gp','ug','arr'].forEach(i=>$('#'+i).hidden=!v);$('#bdel').hidden=v;$('#v2b').hidden=!v;$('#b2v').hidden=v;$('#snapb').className=SNAP?'on':'';$('#snapb').setAttribute('aria-pressed',!!SNAP);$('#l_fc').hidden=$('#fo').parentNode.hidden=$('#l_so').hidden=$('#g_sj').hidden=!v;
+['dp','dl','mu','fr','bkb','gp','ug','arr'].forEach(i=>$('#'+i).hidden=!v);$('#bdel').hidden=v;$('#snapb').className=SNAP?'on':'';$('#snapb').setAttribute('aria-pressed',!!SNAP);$('#l_fc').hidden=$('#fo').parentNode.hidden=$('#l_so').hidden=$('#g_sj').hidden=!v;
 $('#g_rr').hidden=!(v&&(tool=='rect'||(s0&&s0.t=='rect')));$('#g_pg').hidden=!(v&&tool=='poly');
 $('#g_ft').hidden=!(v&&(tool=='txt'||(s0&&(s0.t=='txt'||s0.ot||s0.g&&C().sh.some(q=>q.g==s0.g&&q.ot)))));$('#g_bf').hidden=!(!v&&(tool=='brect'||tool=='bell'));$('#g_fall').hidden=tool!='fill';
 $('#shpp').hidden=!(v&&tool=='shp');if(!$('#shpp').hidden&&!$('#shpp').firstChild)buildShp();
@@ -919,8 +919,6 @@ return`<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}" view
 
 /* キー処理は拡張ブロックの共通ショートカット管理(SC)に統合 */
 addEventListener('resize',draw);new ResizeObserver(draw).observe(cv);
-// 起動時は画面の配置(小さい画面用など)が確定してから全体表示し直す(途中の大きさで合わせると端に寄る)
-addEventListener('load',()=>requestAnimationFrame(fit));
 ['gs:s','gh:h','gv:v','gr:r'].forEach(x=>{const[i,m]=x.split(':');$('#'+i).onclick=()=>{gm=m;ap();dirty=0;sync()}});
 /* 点編集ツールで選択中の点(複数可)を削除。サブパスごとに最小点数(閉じ=3 / 開き=2)を割る場合は何も消さずに知らせる */
 function delPts(){const s=sel[0];if(!s||!s.bz||s.lk)return false;const I=selPts().slice().sort((a,b)=>b-a);if(!I.length)return false;
@@ -1108,8 +1106,9 @@ D.querySelector('[data-r]').onclick=()=>{D.querySelectorAll('[data-p]').forEach(
 D.querySelector('[data-ok]').onclick=()=>{clearTimeout(tm_);get();const r=filt(org,P);x.putImageData(org,0,0);hist();x.putImageData(r,0,0);D.remove();fin()};document.body.append(D);get()}
 $('#flt').onclick=openFlt;
 // --- F. ベクター→ビットマップ(等倍。サイズ・中心点・透明度を維持。Undoで形式ごと復元)
-$('#v2b').onclick=()=>{const c=C();if(c.k!='v')return;teEnd();
-hist();const o=document.createElement('canvas');o.width=c.w;o.height=c.h;rasterVec(o,c.sh,1,0,0);c.bc=o;c.k='b';c.res=1;c.sh=[];sel=[];tmp=null;fin();toast('ビットマップにしました(「戻す」で元に戻せます)')};
+$('#v2b').onclick=()=>{const c=C();if(c.k!='v')return alert('このコスチュームはすでにビットマップです。\nビットマップの絵を画像のままベクターへ移す場合は、詳細の「ビット→ベクター」を使ってください。');
+if(!confirm('ベクターをビットマップに変換します。\n・変換後は図形単位の編集(移動・変形・点の編集・レイヤー)ができなくなります\n・解像度は現在のコスチュームサイズ(等倍)で、サイズと中心点は維持されます\n・「元に戻す」で変換前に戻せます'))return;
+hist();const o=document.createElement('canvas');o.width=c.w;o.height=c.h;rasterVec(o,c.sh,1,0,0);c.bc=o;c.k='b';c.res=1;c.sh=[];sel=[];tmp=null;fin()};
 // --- G. ビットマップ→ベクター(トレースなし)。絵のある範囲をそのまま1枚のPNG画像オブジェクトにして、ベクターのコスチュームへ入れる。
 //     コスチュームの大きさ・中心点・見た目の位置は維持(解像度2のビットマップは、論理サイズ=半分に直して画素はそのまま保つ)。「元に戻す」で形式ごと復元できる
 function b2v(c){const R=RS(c),o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);const bb=bmBBox(o),sh=[];
@@ -1117,8 +1116,9 @@ if(bb){const q=document.createElement('canvas');q.width=bb[2]-bb[0];q.height=bb[
 const s={t:'img',x:(bb[0]+bb[2])/2/R,y:(bb[1]+bb[3])/2/R,r:0,w:q.width/R,h:q.height/R,src:q.toDataURL('image/png')};ld(s);sh.push(s)}
 c.ly=null;c._tp=null;c._bb=undefined;try{delete c.bc}catch(e){}
 c.k='v';c.w/=R;c.h/=R;c.cx/=R;c.cy/=R;c.res=1;c.sh=sh;c._fu=null;return sh[0]||null}
-$('#b2v').onclick=()=>{if(C().k!='b')return;
-bcommit();hist();const c=C(),q=b2v(c);sel=q?[q]:[];tmp=null;fin();toast('ベクターにしました(「戻す」で元に戻せます)')};
+$('#b2v').onclick=()=>{const c=C();if(c.k!='b')return alert('このコスチュームはすでにベクターです。');
+if(!confirm('ビットマップをベクターのコスチュームに変換します(画像のまま)。\n・絵は1枚の画像オブジェクトとして入ります(トレースはしないので見た目はそのまま)\n・変換後は、色の塗りや消しゴムなどの画素編集はできなくなります(画像の移動・拡大縮小や、上に図形を描くことはできます)\n・サイズと中心点は維持されます\n・「元に戻す」で変換前に戻せます'))return;
+bcommit();hist();const s=b2v(c);sel=s?[s]:[];tmp=null;fin();toast(s?'画像のままベクターにしました':'何も描かれていなかったので、空のベクターにしました')};
 $('#b2va').onclick=()=>{const L=cs.filter(x=>x.k=='b');if(!L.length)return alert('このスプライトにビットマップのコスチュームはありません。');
 if(!confirm('このスプライトのビットマップのコスチューム '+L.length+' 個を、すべてベクターに変換します(画像のまま)。\n・変換後は画素編集(塗り・消しゴムなど)ができなくなります\n・サイズと中心点は維持されます\n・コスチュームごとに「元に戻す」で戻せます'))return;
 bcommit();if(window.BL)BL.guard();for(const x of L){x.u.push(st(x));if(x.u.length>40)x.u.shift();x.r=[];b2v(x)}
@@ -2132,7 +2132,7 @@ $('#pvw').onclick=openPrev;
 try{const u=JSON.parse(localStorage.getItem('ced_ui')||'null');if(u){if(u.bg&&typeof u.bg.c=='string')BG={c:u.bg.c,chk:u.bg.chk!==false};if('snap'in u)SNAP=!!u.snap;if(u.lvn>=1)LVN=Math.min(12,Math.max(1,Math.round(u.lvn)));if(u.on&&typeof u.on=='object')ON={...ON,...u.on,op:Math.min(.8,Math.max(.1,+u.on.op||ON.op)),n:Math.min(20,Math.max(1,Math.round(+u.on.n||1)))}}}catch(e){}
 window.uiSave=()=>{try{localStorage.setItem('ced_ui',JSON.stringify({bg:BG,snap:SNAP,on:ON,lvn:LVN}))}catch(e){}};
 const lh=$('#lhead');[['addv','ベクター'],['addb','ビット'],['expb','書き出し']].forEach(([i,l])=>{const e=$('#'+i);e.dataset.l=l;lh.append(e)});
-const lab={undo:'戻す',redo:'進む',tp:'パネル',pvw:'確認',flt:'補正',v2b:'ビットマップに変換',bcp:'コピー',bct:'切取',bps:'貼付',dp:'複製',dl:'削除',bdel:'削除',mu:'複数選択',fr:'前面',bkb:'背面',gp:'グループ',ug:'解除',arr:'配置'};Object.keys(lab).forEach(i=>$('#'+i).dataset.l=lab[i]);
+const lab={undo:'戻す',redo:'進む',tp:'パネル',pvw:'確認',flt:'補正',v2b:'ビット化',bcp:'コピー',bct:'切取',bps:'貼付',dp:'複製',dl:'削除',bdel:'削除',mu:'複数選択',fr:'前面',bkb:'背面',gp:'グループ',ug:'解除',arr:'配置'};Object.keys(lab).forEach(i=>$('#'+i).dataset.l=lab[i]);
 // --- メニューバー
 M.innerHTML='<b class="mt">コスチュームエディター</b>';const menus=[],closeM=()=>menus.forEach(([b,p])=>{p.hidden=true;b.classList.remove('on');b.setAttribute('aria-expanded','false')});
 function addMenu(id,label,build){const w=document.createElement('span');w.className='mw';const b=document.createElement('button');b.className='mbtn';b.id=id;b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.textContent=label+' ▾';const p=document.createElement('div');p.className='mpop';p.id=id+'_p';p.hidden=true;p.setAttribute('role','menu');w.append(b,p);M.append(w);build(p);
@@ -2148,7 +2148,7 @@ const sp=document.createElement('span');sp.className='fill';const hl=$('#hlp');h
 addEventListener('pointerdown',e=>{if(!e.target.closest('.mw'))closeM()},true);addEventListener('keydown',e=>{if(e.key=='Escape')closeM()});
 // --- 詳細パネル(図形演算・整列・画像補正・形式変換)。ファイル系の項目はメニューバーへ移動済み
 $('#more').innerHTML='<h4>図形演算(複数選択)</h4><div class="grp" id="m1"></div><h4>整列</h4><div class="grp" id="m2"></div><h4>画像・変換</h4><div class="grp" id="m3"></div>';
-['bmg','bmk','bsb','bft'].forEach(i=>$('#m1').append($('#'+i)));$('#m2').append($('#al'));['flt','b2va'].forEach(i=>$('#m3').append($('#'+i)));
+['bmg','bmk','bsb','bft'].forEach(i=>$('#m1').append($('#'+i)));$('#m2').append($('#al'));['flt','v2b','b2v','b2va'].forEach(i=>$('#m3').append($('#'+i)));
 const mre=document.createElement('button');mre.id='mre';mre.dataset.i='merge';mre.dataset.t='詳細機能(図形演算・整列・画像補正・形式変換)';mre.dataset.l='詳細';
 mre.onclick=()=>{$('#more').hidden=!$('#more').hidden;mre.classList.toggle('on',!$('#more').hidden)};
 addEventListener('pointerdown',e=>{if(!$('#more').hidden&&!e.target.closest('#more,#mre,#flt,#v2b')){$('#more').hidden=true;mre.classList.remove('on')}},true);
@@ -2302,8 +2302,6 @@ Object.assign(IC,{s2s:'<path d="M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-
 const sb2=document.createElement('button');sb2.id='s2s';sb2.dataset.i='s2s';sb2.dataset.l='縁→図形';sb2.dataset.t='縁を図形に: 選択した線・パス・図形の縁(線)を、塗りの図形(パス)に変換します。線の太さと角の形がそのまま形になります。塗りがある図形は、塗りはそのまま残して縁だけを別の図形にします。';sb2.onclick=()=>strokeToShape(sel);go.append(sb2);
 const sp=T.querySelector('.fill');[gb,go,ft,rs_,$('#g_bo'),nd].forEach(g=>T.insertBefore(g,sp));
 $('#prop').append($('#onion'));
-// ベクター⇔ビットマップの切り替えはScratchのように左下へ常に表示(形式に合う方だけを sync() で出す)
-$('#prop').prepend($('#v2b'),$('#b2v'));
 // コスチューム表示数
 window.lvnApply=()=>{const L=$('#list');if(!L)return;L.style.setProperty('--n',LVN);L.dataset.n=LVN;$('#lvv').textContent=LVN;$('#lvm').disabled=LVN<=1;$('#lvp').disabled=LVN>=12;const on=L.querySelector('.ci.on');if(on)on.scrollIntoView({block:'nearest',inline:'nearest'})};
 const setN=n=>{LVN=Math.min(12,Math.max(1,n));lvnApply();uiSave()};$('#lvm').onclick=()=>setN(LVN-1);$('#lvp').onclick=()=>setN(LVN+1)})();

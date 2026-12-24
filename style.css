@@ -1614,3 +1614,6 @@ body.pm-open{overflow:hidden}
 #composer .cp-menus button:hover{background:#ffffff2e!important}
 #composer .cp-project{margin-left:auto;padding-left:12px;font-size:11px;color:#ffffffcc}
 #composer .cp-project b{margin-left:6px;font-size:13px;color:#fff}
+
+/* 拡張機能が出す独自の画面には、上の共通ボタン見た目(縦並び・44px)を持ち込まない */
+:where(.se-container,body>[style*="--se-"]) button{flex-direction:row;min-height:0;min-width:0;gap:4px}

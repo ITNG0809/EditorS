@@ -12,6 +12,97 @@
 (function (global) {
   "use strict";
 
+  /* WebGL のステージ描画互換(シェーダー拡張など renderer.gl / _drawThese を使う拡張機能向け)。
+   * 通常の描画は2Dのまま。拡張機能が _drawThese を差し替えている間だけ、ステージをWebGL経由で合成する。
+   * bridge.paint(ctx, ids) … 指定した drawable を2Dで描く関数 */
+  global.createPaintGL = function (bridge) {
+    let cv = null, gl = null, prog, buf, tex, aPos, lost = false;
+    const src2d = document.createElement("canvas");
+    function init() {
+      if (gl || lost) return gl;
+      cv = document.createElement("canvas");
+      cv.width = 480; cv.height = 360;
+      gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+      if (!gl) { lost = true; return null; }
+      const sh = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); return s; };
+      prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}"));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, "precision mediump float;uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=texture2D(t,v);}"));
+      gl.linkProgram(prog);
+      aPos = gl.getAttribLocation(prog, "p");
+      buf = gl.createBuffer();
+      const old = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, old);
+      tex = gl.createTexture();
+      return gl;
+    }
+    /* 現在のフレームバッファへ drawable を重ねる(拡張機能の状態は元に戻す) */
+    function paintBase(ids) {
+      if (!init()) return;
+      if (src2d.width !== cv.width || src2d.height !== cv.height) { src2d.width = cv.width; src2d.height = cv.height; }
+      const x = src2d.getContext("2d");
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.clearRect(0, 0, src2d.width, src2d.height);
+      bridge.paint(x, ids);
+      const program = gl.getParameter(gl.CURRENT_PROGRAM), array = gl.getParameter(gl.ARRAY_BUFFER_BINDING),
+        unit = gl.getParameter(gl.ACTIVE_TEXTURE), blend = gl.isEnabled(gl.BLEND),
+        func = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((n) => gl.getParameter(n)),
+        view = gl.getParameter(gl.VIEWPORT);
+      gl.activeTexture(gl.TEXTURE0);
+      const bound = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src2d);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+      gl.viewport(0, 0, cv.width, cv.height);
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disableVertexAttribArray(aPos);
+      gl.bindTexture(gl.TEXTURE_2D, bound);
+      gl.activeTexture(unit);
+      gl.bindBuffer(gl.ARRAY_BUFFER, array);
+      gl.useProgram(program);
+      gl.blendFuncSeparate(...func);
+      if (!blend) gl.disable(gl.BLEND);
+      gl.viewport(view[0], view[1], view[2], view[3]);
+    }
+    let fn = paintBase, owner = null;
+    return {
+      context: init,
+      get canvas() { init(); return cv; },
+      get hooked() { return fn !== paintBase; },
+      get drawThese() { return fn; },
+      hook(f, who) {
+        /* 拡張機能が解除するときは bind した元の関数を書き戻す */
+        if (typeof f !== "function" || f.name === "bound paintBase") { fn = paintBase; owner = null; }
+        else { fn = f; owner = who; }
+        bridge.present();
+      },
+      release(who) { if (owner === who) { fn = paintBase; owner = null; bridge.present(); } },
+      /* ステージ全体を合成する。成功したら true */
+      compose(width, height, ids) {
+        if (!init() || gl.isContextLost()) return false;
+        if (cv.width !== width || cv.height !== height) { cv.width = width; cv.height = height; }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, width, height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        fn(ids, "default", null, {});
+        return true;
+      },
+    };
+  };
   global.createPaintRenderer = function (bridge) {
     const drawables = [];
     const skins = [];
@@ -265,6 +356,8 @@
         byTarget.delete(target.id);
       },
       release(owner) {
+        owner.released = true;
+        bridge.gl?.release(owner);
         for (const skin of skins) if (skin?.owner === owner) destroySkin(skin.id);
         for (const texture of [...textures]) if (texture.owner === owner) deleteTexture(texture);
       },
@@ -281,15 +374,26 @@
             return bridge.clone(this.nativeTarget, owner);
           }
         }
+        /* テクスチャの削除などは従来の互換処理、それ以外は本物の WebGL に渡す */
         const gl = new Proxy(
           {
             CLAMP_TO_EDGE: 33071,
-            deleteTexture,
+            deleteTexture(texture) {
+              if (textures.has(texture)) deleteTexture(texture);
+              else bridge.gl?.context()?.deleteTexture(texture);
+            },
+            flush() {
+              bridge.gl?.context()?.flush();
+              if (!owner.released && bridge.gl?.hooked) bridge.present();
+            },
           },
           {
             get(obj, prop) {
               if (prop in obj) return obj[prop];
-              throw Error("PaintEditor Canvas renderer: unsupported WebGL API " + String(prop));
+              const real = bridge.gl?.context();
+              if (!real) throw Error("このブラウザではWebGLを利用できません");
+              const value = real[prop];
+              return typeof value === "function" ? value.bind(real) : value;
             },
           },
         );
@@ -304,6 +408,18 @@
             nextSkinId = value;
           },
           createTextWrapper,
+          get canvas() {
+            return bridge.gl?.canvas;
+          },
+          draw() {
+            if (!owner.released) bridge.drawNow();
+          },
+          get _drawThese() {
+            return bridge.gl?.drawThese;
+          },
+          set _drawThese(value) {
+            if (!owner.released) bridge.gl?.hook(value, owner);
+          },
           updateDrawableSkinId(drawableID, skinID) {
             const d = drawables[drawableID],
               skin = skins[skinID];

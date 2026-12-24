@@ -190,7 +190,7 @@ PLAYWRIGHT_MODULE=/path/to/playwright-core/index.mjs node tests/sound-effects.mj
   (オブジェクトの `stx` / `sty`。描画・当たり判定・クリック判定・クローンに反映。保存はせず、実行のたびに100%から)
 - 拡張機能のURL読み込み: 取得時の余計なヘッダーをやめ(CORS事前確認の失敗を避ける)、`stretch` / `lab/text` のような
   公式ギャラリー名、`?extension=URL`、GitHubのページURL、http→httpsを自動で整形。GitHubはjsDelivrにも自動で切替。
-  それでも取得できない時だけ、確認のうえ中継サービス(corsproxy.io)経由で再挑戦。HTMLページを取り込んだ場合は理由を表示。
+  それでも取得できない時だけ、確認のうえ中継サービス(allorigins.win)経由で再挑戦。HTMLページを取り込んだ場合は理由を表示。
 
 
 ## Scratch(.sb3 / .sprite3)書き出しにアニメーションのプログラムを含める

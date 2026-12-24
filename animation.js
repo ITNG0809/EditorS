@@ -1793,14 +1793,18 @@ if(RT&&!RT.halt&&!RT.pause&&S.open&&EX.src.some(s=>(s.ev.BEFORE_EXECUTE||[]).len
 });
 }
 /* ----- WebGLステージ(拡張機能が描画を差し替えている間だけ使う) ----- */
-let glMap=new Map(),glK=1,glBusy=false,glFrame=0;
+let glMap=new Map(),glK=1,glBusy=false,glFrame=0,glBlit=false;
 const glPresent=()=>{if(!glFrame)glFrame=requestAnimationFrame(()=>{glFrame=0;drawStage()})};
 const GLS=window.createPaintGL({present:glPresent,paint(x,ids){x.setTransform(glK,0,0,glK,0,0);x.imageSmoothingEnabled=true;for(const id of ids){const d=glMap.get(id);if(d){x.save();d(x);x.restore()}}}});
-H.glStage=(x,cv,k)=>{if(!GLS.hooked||glBusy)return false;glBusy=true;try{glK=k;glMap=new Map();const ids=[],L=stList(),add=(id,f)=>{ids.push(id);glMap.set(id,f)};
+const glShow=x=>{x.fillStyle='#fff';x.fillRect(0,0,480,360);x.drawImage(GLS.canvas,0,0,480,360)};
+H.glStage=(x,cv,k)=>{if(!GLS.hooked||glBusy)return false;
+/* 拡張機能が自分で描き直した時は、合成し直さずにそのまま映す(合成し直すと拡張機能が次のコマを飛ばし、FPSが下がる) */
+if(glBlit){glShow(x);return true}glBusy=true;try{glK=k;glMap=new Map();const ids=[],L=stList(),add=(id,f)=>{ids.push(id);glMap.set(id,f)};
 if(!L.some(o=>o.stage))add(-1,c=>drawBackdrop(c,k));if(H.drawPen)add(-2,c=>H.drawPen(c));L.forEach(o=>add(EXR.drawableFor(o).id,c=>drawObj(c,o,k)));
-if(!GLS.compose(cv.width,cv.height,ids))return false;x.fillStyle='#fff';x.fillRect(0,0,480,360);x.drawImage(GLS.canvas,0,0,480,360);return true}catch(e){exErr(e);return false}finally{glBusy=false}};
+if(!GLS.compose(cv.width,cv.height,ids))return false;glShow(x);return true}catch(e){exErr(e);return false}finally{glBusy=false}};
 const EXR=window.createPaintRenderer({
 redraw:exRedraw,gl:GLS,present:glPresent,
+blit(){const cv=q('#scs');if(cv&&cv.clientWidth&&!glBusy){glBlit=true;try{drawStage()}finally{glBlit=false}}},
 drawNow(){const cv=q('#scs');if(cv&&cv.clientWidth&&!glBusy)drawStage()},
 clone(T,src){
 if(src.cloneResult)return exTarget(src.cloneResult,src);

@@ -384,7 +384,7 @@
             },
             flush() {
               bridge.gl?.context()?.flush();
-              if (!owner.released && bridge.gl?.hooked) bridge.present();
+              if (!owner.released && bridge.gl?.hooked) bridge.blit();
             },
           },
           {

@@ -1752,17 +1752,20 @@ if(/^http:\/\//i.test(u)&&location.protocol=='https:'&&!/^http:\/\/(localhost|12
 if(m=/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/?#]+)\/([^?#]+)/i.exec(u))u='https://raw.githubusercontent.com/'+m[1]+'/'+m[2]+'/'+m[3]+'/'+m[4];
 if((m=/^https?:\/\/extensions\.turbowarp\.org\/([^?#]*?)\/?(?:[?#].*)?$/i.exec(u))&&m[1]&&!/\.js$/i.test(m[1]))u='https://extensions.turbowarp.org/'+m[1]+'.js';
 return u};
-const exAlt=u=>{const m=/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(u);return m?['https://cdn.jsdelivr.net/gh/'+m[1]+'/'+m[2]+'@'+m[3]+'/'+m[4]]:[]};
+const exAlt=u=>{const g=/^https:\/\/extensions\.turbowarp\.org\/([^?#]+\.js)(?:[?#].*)?$/i.exec(u);
+/* 公式ギャラリーは、同じ拡張機能を公式のGitHubリポジトリ(raw → jsDelivr)からも取得できる */
+if(g)return['https://raw.githubusercontent.com/TurboWarp/extensions/master/extensions/'+g[1],'https://cdn.jsdelivr.net/gh/TurboWarp/extensions@master/extensions/'+g[1]];
+const m=/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(u);return m?['https://cdn.jsdelivr.net/gh/'+m[1]+'/'+m[2]+'@'+m[3]+'/'+m[4]]:[]};
 /* 1つのURLを取得。ヘッダーは付けない(Cache-Control等を付けるとCORSの事前確認が必要になり、公開元によっては失敗する) */
 async function exFetch1(x){const c=new AbortController(),tm=setTimeout(()=>c.abort(),20000);try{const r=await fetch(x,{signal:c.signal,credentials:'omit',redirect:'follow'});if(!r.ok){const e=Error('HTTP '+r.status);e.http=r.status;throw e}return await r.text()}finally{clearTimeout(tm)}}
 const exIsHtml=s=>/^\s*<(?:!doctype|html|head|body|\?xml)/i.test(s);
-const ub=btn('読み込む',async()=>{if(busy)return;const u=exNorm(ui.value);if(!/^https?:\/\//i.test(u)){say('URL か、公式ギャラリーの名前(例: lab/text)を入れてください',1);return}ui.value=u;say('ダウンロード中…');let code=null,from=u,fail=null;
-for(const x of[u,...exAlt(u)]){try{code=await exFetch1(x);from=x;fail=null;break}catch(e){fail=fail||e}}
+const ub=btn('読み込む',async()=>{if(busy)return;const u=exNorm(ui.value);if(!/^https?:\/\//i.test(u)){say('URL か、公式ギャラリーの名前(例: lab/text)を入れてください',1);return}ui.value=u;say('ダウンロード中…');let code=null,fail=null;const log=[],note=(x,e)=>log.push(x.split('/')[2]+' → '+(e.http?'HTTP '+e.http:e.name+': '+e.message));
+for(const x of[u,...exAlt(u)]){try{code=await exFetch1(x);fail=null;break}catch(e){fail=fail||e;note(x,e)}}
 if(code==null&&!(fail&&fail.http)){/* 通信自体が失敗(CORS等): 確認のうえ中継サービス経由で再挑戦 */
-if(await uiConfirm('このURLを直接取得できませんでした(公開元がCORSを許可していない、など)。\n\n中継サービス(allorigins.win)を経由して取得しますか?\n\n注意: 中継サービスはコードを書き換えられる可能性があります。信頼できる取得元のときだけ許可してください。\n\n取得元: '+u,'経由して取得')){try{code=await exFetch1('https://api.allorigins.win/raw?url='+encodeURIComponent(u));from=u;fail=null}catch(e){say('直接の取得も、中継サービス経由の取得もできませんでした(中継サービス側が混雑・停止していることがあります)。ブラウザでURLを開いて .js を保存し、「ファイル」から読み込んでください',1);return}}}
-if(code==null){const h=fail&&fail.http;say('取得できませんでした: '+(h==404?'HTTP 404(そのURLにファイルがありません。公式ギャラリーなら https://extensions.turbowarp.org/ で拡張機能を開き、名前を確認してください)':h?'HTTP '+h:(fail&&fail.name=='AbortError'?'時間切れ(20秒)':'通信できません(ネットワーク・CORS・http/https の違いなど)')+'。ファイルを保存して「ファイル」から読み込む方法も使えます'),1);return}
+if(await uiConfirm('このURLを直接取得できませんでした(公開元がCORSを許可していない、など)。\n\n中継サービス(allorigins.win)を経由して取得しますか?\n\n注意: 中継サービスはコードを書き換えられる可能性があります。信頼できる取得元のときだけ許可してください。\n\n取得元: '+u,'経由して取得')){try{code=await exFetch1('https://api.allorigins.win/raw?url='+encodeURIComponent(u));fail=null}catch(e){note('https://api.allorigins.win/',e);say('直接の取得も、中継サービス経由の取得もできませんでした。詳細: '+log.join(' / ')+'。「ファイル」からの読み込みも使えます',1);return}}}
+if(code==null){const h=fail&&fail.http;say('取得できませんでした: '+(h==404?'HTTP 404(そのURLにファイルがありません。公式ギャラリーなら https://extensions.turbowarp.org/ で拡張機能を開き、名前を確認してください)':h?'HTTP '+h:(fail&&fail.name=='AbortError'?'時間切れ(20秒)':'通信できません(ネットワーク・CORS・http/https の違いなど)')+'。ファイルを保存して「ファイル」から読み込む方法も使えます')+' 詳細: '+log.join(' / '),1);return}
 if(exIsHtml(code)){say('取得した内容がウェブページ(HTML)でした。拡張機能の .js ファイルそのもののURLを入れてください(GitHubなら「Raw」のURL)',1);return}
-add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL',url:from})},1);ui.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();ub.click()}};const r2=el('div','ex-row');r2.append(ui,ub);panels.url.append(r2);
+add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL',url:u})},1);ui.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();ub.click()}};const r2=el('div','ex-row');r2.append(ui,ub);panels.url.append(r2);
 /* 公式ギャラリーの追加ボタン(分類・絞り込みつき) */
 const galUrl=n=>'https://extensions.turbowarp.org/'+n+'.js',galBtns=[],gal=el('div','ex-gal'),gq=el('input');gq.type='text';gq.placeholder='ボタンを絞り込む(名前)';gq.setAttribute('aria-label','拡張機能ボタンの絞り込み');
 const gl=el('div','ex-gh');gl.textContent='公式ギャラリーから追加(押すと読み込みます)。このエディターで対応している機能の範囲で動くと判断したものです。1つずつの動作確認はしていません。描画の内部や音声エンジンなどを使う拡張機能は載せていません(伸縮は「見た目」に最初からあります)。';

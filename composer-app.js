@@ -4584,17 +4584,3 @@ init();
 })();
 ;
 ;
-
-/* ソングエディターのトラック名の欄は、右端をドラッグして幅を変えられる(ダブルクリックで元の幅) */
-(()=>{
-  const sgh=document.getElementById('sgh'),rc=document.getElementById('rc');if(!sgh||!rc)return;
-  const KEY='bgm_sgh_w',grip=document.createElement('div');grip.id='sghGrip';grip.title='ドラッグでトラック欄の幅を変更';sgh.appendChild(grip);
-  const set=w=>{if(w)rc.style.setProperty('--sgh-user',w+'px');else rc.style.removeProperty('--sgh-user');dispatchEvent(new Event('resize'))};
-  try{const w=+localStorage.getItem(KEY);if(w>=120&&w<=420)set(w)}catch(_){}
-  let st=null;
-  grip.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();grip.setPointerCapture(e.pointerId);st={x:e.clientX,w:sgh.offsetWidth,now:0}});
-  grip.addEventListener('pointermove',e=>{if(!st)return;st.now=Math.round(Math.max(120,Math.min(420,st.w+e.clientX-st.x)));set(st.now)});
-  const end=()=>{if(st&&st.now){try{localStorage.setItem(KEY,st.now)}catch(_){}}st=null};
-  grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);
-  grip.addEventListener('dblclick',()=>{set(0);try{localStorage.removeItem(KEY)}catch(_){}});
-})();

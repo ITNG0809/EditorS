@@ -108,7 +108,7 @@
     const skins = [];
     const byTarget = new Map();
     const textures = new Set();
-    let nextSkinId = 0;
+    let nextSkinId = 1; // 0 は拡張機能側で「失敗」とみなされる
     let nextDrawableId = 0;
 
     class Events {
@@ -273,7 +273,10 @@
         d = {
           id: nextDrawableId++,
           target,
-          skin: null,
+          _skin: null,
+          /* Scratch ではどの drawable にも skin があるため、差し替えていないときは空の skin を返す */
+          get skin() { return this._skin || { id: 0, _id: 0, empty: true }; },
+          set skin(value) { this._skin = value && !value.empty ? value : null; },
           costume: target.c,
           get scale() {
             return [this.target.size, this.target.size];
@@ -303,7 +306,8 @@
       if (!d) return null;
       // Effect rendering uses a shallow copy of the target; keep the real target in the drawable.
       drawableFor(d.target);
-      const skin = d.skin;
+      const own = skins.find((s) => s && s.differsFromAsset && s.costume && s.costume === d.target.c);
+      const skin = d._skin || own;
       if (!skin) return null;
       const scale = Math.max(0.01, Math.abs(target.size)) * Math.max(1, pixelScale);
       const texture = skin.getTexture([scale, scale]);
@@ -429,13 +433,90 @@
             bridge.redraw();
           },
           destroySkin,
-        };
-        renderer.exports = {
-          Skin: class extends Skin {
-            constructor(id, r) {
-              super(id, r, owner);
-            }
+          on() {},
+          off() {},
+          createSVGSkin(svg, center) {
+            const skin = new renderer.exports.SVGSkin(nextSkinId++, renderer);
+            skins[skin.id] = skin;
+            skin.setSVG(svg, center);
+            return skin.id;
           },
+          updateSVGSkin(id, svg, center) {
+            const skin = skins[id];
+            if (!skin?.setSVG) return;
+            skin.differsFromAsset = true;
+            skin.setSVG(svg, center);
+          },
+          createBitmapSkin(image, resolution, center) {
+            const skin = new renderer.exports.Skin(nextSkinId++, renderer);
+            skins[skin.id] = skin;
+            const r = resolution || 2;
+            skin._setTexture(image);
+            skin._size = [image.width / r, image.height / r];
+            skin._rotationCenter = center ? [center[0] / r, center[1] / r] : [skin._size[0] / 2, skin._size[1] / 2];
+            return skin.id;
+          },
+          getBounds(id) {
+            const d = drawables[id];
+            const b = d && api.box(d.target);
+            const t = d?.target;
+            if (!t) return { left: 0, right: 0, top: 0, bottom: 0 };
+            const k = t.size / 100, [l, u, r, w] = b || [0, 0, 0, 0];
+            return { left: t.x + l * k, right: t.x + r * k, top: t.y - u * k, bottom: t.y - w * k };
+          },
+          getFencedPositionOfDrawable(id, [x, y]) {
+            return [Math.max(-240, Math.min(240, x)), Math.max(-180, Math.min(180, y))];
+          },
+        };
+        class OwnSkin extends Skin {
+          constructor(id, r) {
+            super(id, r, owner);
+            this._size = [0, 0];
+          }
+          get _id() { return this.id; }
+          get size() { return this._size; }
+          getTexture() { return this._texture; }
+        }
+        class SVGSkin extends OwnSkin {
+          constructor(id, r) {
+            super(id, r);
+            this._svgImage = new Image();
+            this._svgImageLoaded = false;
+            this._svgImage.onload = () => {
+              const [w, h] = this._size;
+              if (!(w > 0 && h > 0)) return;
+              const k = Math.min(2, 4096 / Math.max(w, h));
+              const cv = document.createElement("canvas");
+              cv.width = Math.max(1, Math.ceil(w * k));
+              cv.height = Math.max(1, Math.ceil(h * k));
+              cv.getContext("2d").drawImage(this._svgImage, 0, 0, cv.width, cv.height);
+              this._setTexture(cv);
+              this._svgImageLoaded = true;
+              this.emitWasAltered();
+            };
+          }
+          resetMIPs() {}
+          setEmptyImageData() {}
+          calculateRotationCenter() { return [this._size[0] / 2, this._size[1] / 2]; }
+          setSVG(text, center) {
+            const root = new DOMParser().parseFromString(String(text), "image/svg+xml").documentElement;
+            const vb = (root.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+            const box = vb.length === 4 && vb.every(Number.isFinite);
+            const w = parseFloat(root.getAttribute("width")) || (box ? vb[2] : 0);
+            const h = parseFloat(root.getAttribute("height")) || (box ? vb[3] : 0);
+            this._size = [w, h];
+            this._rotationCenter = center ? [center[0], center[1]] : [w / 2, h / 2];
+            this._svgImageLoaded = false;
+            if (root.nodeName === "svg") {
+              root.setAttribute("width", w);
+              root.setAttribute("height", h);
+            }
+            this._svgImage.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root));
+          }
+        }
+        renderer.exports = {
+          SVGSkin,
+          Skin: OwnSkin,
           CanvasMeasurementProvider,
           twgl: {
             createTexture(context, options) {

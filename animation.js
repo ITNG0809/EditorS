@@ -497,7 +497,8 @@ if((nh.gt&&nh.gt.length)||(nh.ex&&nh.ex.length))hatLoop=true}
 if(hatLoop&&!RT.halt)ensureLoop();
 if(H.renderWS&&WS.wsc)markRunning()}
 /* ---------- スレッド ---------- */
-function startScript(T,s){const key=T.id+'|'+s.id,old=RT.tmap.get(key);if(old)old.dead=true;const th={T,s,key,dead:false,stop:false};th.gen=scriptGen(s,T,th);RT.threads.push(th);RT.tmap.set(key,th);ensureLoop();return th}
+const THP={isCompiled:false,getId(){return this.key},get topBlock(){return this.s.id},get status(){return this.dead?4:0},get isKilled(){return this.dead},peekStack(){return this.s.id},peekStackFrame(){return{executionContext:{}}},stopThisScript(){this.stop=true},blockContainer:{getBlock:()=>null}};
+function startScript(T,s){const key=T.id+'|'+s.id,old=RT.tmap.get(key);if(old)old.dead=true;const th=Object.assign(Object.create(THP),{T,s,key,dead:false,stop:false});th.gen=scriptGen(s,T,th);RT.threads.push(th);RT.tmap.set(key,th);ensureLoop();return th}
 function* runList(arr,T,th){for(let i=0;i<arr.length;i++){if(th.stop||T.dead)return;yield* execBlock(arr[i],T,th)}}
 function ev(x,T,th){if(x&&typeof x=='object'){const d=BK[x.op];if(!d||!d.fn)return 0;const A={};for(const k in d.inp)A[k]=ev(x.in?x.in[k]:undefined,T,th);return d.fn(T,A,th,x)}return x}
 /* 非同期の拡張ブロック(Promiseを返す値ブロック)を待つための評価: 値ブロックがPENDを投げたら、完了まで待ってから式を評価し直す(解決済みの値は th.pc に保存) */
@@ -1562,7 +1563,8 @@ const PK={h:'h',color:'h','色':'h',s:'s',saturation:'s','鮮やかさ':'s',b:'b
 H.drawPen=x=>{if(RT&&RT.pc)x.drawImage(RT.pc,0,0,480,360)};
 menuDefs.penp=()=>[['h','色'],['s','鮮やかさ'],['b','明るさ'],['a','透明度']];
 def('pen_clear','pen','stack','すべて消す',{},()=>{if(RT&&RT.pc)penCtx().clearRect(0,0,480,360)});
-def('pen_stamp','pen','stack','スタンプ',{},T=>{if(RT&&T.vis)drawObj(penCtx(),T,penK())});
+/* Scratchと同じく、隠れているスプライトもスタンプできる(描く間だけ表示扱いにする) */
+def('pen_stamp','pen','stack','スタンプ',{},T=>{if(!RT)return;const v=T.vis;T.vis=true;try{drawObj(penCtx(),T,penK())}finally{T.vis=v}});
 def('pen_down','pen','stack','ペンを下ろす',{},T=>{const P=PN(T);if(!P.down){P.down=true;T._px=T.x;T._py=T.y;penDot(T)}});
 def('pen_up','pen','stack','ペンを上げる',{},T=>{PN(T).down=false});
 def('pen_setcolor','pen','stack','ペンの色を[C]にする',{C:['c','#0000ff']},(T,A)=>{const c=penRgb(A.C);if(!c)return;const[h,s,v]=rgb2hsv(c[0],c[1],c[2]);Object.assign(PN(T),{h:h*100,s:s*100,b:v*100,a:(1-clamp(c[3],0,1))*100})});
@@ -1603,7 +1605,7 @@ function exTarget(T,src){const cache=src?src.targets:EXW;let w=cache.get(T);if(w
 w=src?new src.canvas.RenderedTarget(T):{};Object.defineProperties(w,Object.getOwnPropertyDescriptors({get x(){return T.x},set x(v){T.x=cl(toNum(v))},get y(){return T.y},set y(v){T.y=cl(toNum(v))},get direction(){return T.dir},set direction(v){T.dir=normDir(toNum(v))},get size(){return T.size},set size(v){T.size=clamp(toNum(v),0,1e4)},get visible(){return!!T.vis},set visible(v){T.vis=!!v},
 get currentCostume(){return costList(T).indexOf(T.c)},id:T.isClone?T.id:(T.src||T).id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},get variables(){return exVars(T)},getName:()=>T.stage?'Stage':T.name,getBounds(){const b=aabb(corners(T));return{left:b[0]-240,right:b[2]-240,top:180-b[1],bottom:180-b[3]}},lookupVariableByNameAndType(n,t){return exLookup(this,n,t)},
 setXY(x,y){T.x=cl(toNum(x));T.y=cl(toNum(y))},setDirection(d){T.dir=normDir(toNum(d))},setSize(s){T.size=clamp(toNum(s),0,1e4)},setVisible(v){T.vis=!!v},
-setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));cache.set(T,w);EXR.drawableFor(T);return w}
+setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));exTargetExtra(w,T,src);exAssetTarget(w,T,src);cache.set(T,w);EXR.drawableFor(T);return w}
 const exStage={isStage:true,get variables(){return exVars(null)},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType(n,t){return exLookup(this,n,t)}};
 /* 変数を Scratch 形式 {id:{name,value}} で見せる。T=null はステージ(全オブジェクト共通の変数) */
 function exVars(T){const out={},add=(m,p)=>{if(m)for(const n of Object.keys(m))out[p+n]={id:p+n,name:n,type:'',get value(){return m[n]},set value(v){m[n]=v}}};
@@ -1618,8 +1620,8 @@ function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.lo
 function exRuntime(src){const rt={get targets(){const L=stList().map(T=>exTarget(T,src));if(!stList().some(o=>o.stage))L.unshift(exBack);return L},extensionStorage:exStore(src),get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
 ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
 startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
-getEditingTarget:()=>{const o=OBJ();if(!o)return null;const T=(RT&&RT.list.find(t=>!t.isClone&&t.src===o))||o;return{get variables(){return exVars(T)},isStage:!!o.stage,getName:()=>o.name}},
-on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;return rt}
+getEditingTarget:()=>rt.getEditingTarget2(),
+on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;exRtExtra(rt,src);exAssetRuntime(rt,src);rt.getEditingTarget2=()=>{const o=OBJ(),T=o&&((RT&&RT.list.find(t=>!t.isClone&&t.src===o))||o);return T?exTarget(T,src):null};return rt}
 const exEmit=(n,...a)=>{for(const s of EX.src)(s.ev[n]||[]).slice().forEach(f=>{try{f(...a)}catch(e){exErr(e)}})};
 const exUrlOk=u=>/^(https?:|data:|blob:)/i.test(String(u));
 /* ---------- PenguinMod だけにある API ---------- */
@@ -1711,7 +1713,95 @@ d.ex={ext,opc,full:id+'_'+opc,func:typeof bi.func=='string'&&bi.func?bi.func:opc
 const exParts=t=>t.split(/(\[[A-Z0-9_]+\])/).filter(x=>x!=='').map(x=>/^\[[A-Z0-9_]+\]$/.test(x)?{i:x.slice(1,-1)}:{t:x});
 /* ---------- 実行: 引数→メソッド呼び出し(util互換) ---------- */
 function exCall(d,A,util){const X=d.ex,a={};for(const[k,n,ty]of X.keys){let v=A[k];if(ty=='Boolean')v=toBool(v);a[n]=v}const f=X.ext.inst[X.func];if(typeof f!='function')throw Error('メソッド「'+X.func+'」が見つかりません');return f.call(X.ext.inst,a,util)}
-function exUtil(T,th,b,src){return{stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery(){},getParam(){return undefined}}}
+function exUtil(T,th,b,src){return{stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery:(dev,fn,args)=>exIoQuery(dev,fn,args),getParam(){return undefined},
+yieldTick(){this._y=true},
+/* 「〇秒で」系の待ち(TurboWarpのスタックタイマー) */
+stackTimerNeedsInit(){return!this.stackFrame.timer},startStackTimer(ms){const t={startTime:0,start(){this.startTime=now()},timeElapsed(){return now()-this.startTime}};t.start();this.stackFrame.timer=t;this.stackFrame.duration=toNum(ms)},stackTimerFinished(){return this.stackFrame.timer.timeElapsed()>=this.stackFrame.duration}}}
+/* ---------- TurboWarp互換の追加分: スプライト・スレッド・入力 ---------- */
+const exOrig=n=>{const T=RT&&RT.list.find(t=>!t.isClone&&!t.stage&&t.name===String(n));return T||null};
+function exIoQuery(dev,fn){if(dev=='mouse')return fn=='getScratchX'?MS.x:fn=='getScratchY'?MS.y:fn=='getIsDown'?MS.down:undefined;return undefined}
+function exTargetExtra(w,T,src){const cos=()=>costList(T).map(c=>({name:String(c.name??c.n??''),rotationCenterX:0,rotationCenterY:0,bitmapResolution:1,dataFormat:'svg'}));
+Object.defineProperties(w,Object.getOwnPropertyDescriptors({
+get sprite(){return{name:T.name,get costumes(){return cos()},get costumes_(){return cos()},sounds:[],get clones(){return RT?RT.list.filter(t=>(t.src||t)===(T.src||T)).map(t=>exTarget(t,src)):[]}}},
+getCostumes:()=>cos(),getSounds:()=>[],getCostumeIndexByName:n=>cos().findIndex(c=>c.name===String(n)),
+get rotationStyle(){return T.rot},setRotationStyle(v){T.rot=v},
+effects:{color:0,fisheye:0,whirl:0,pixelate:0,mosaic:0,brightness:0,get ghost(){return T.ghost||0},set ghost(v){T.ghost=clamp(toNum(v),0,100)}},
+setEffect(n,v){this.effects[n]=toNum(v);exRedraw()},clearEffects(){for(const k in this.effects)this.effects[k]=0;exRedraw()},
+lookupVariableById(id){const v=this.variables;if(v[id])return v[id];const n=String(id).slice(String(id).indexOf(':')+1);return Object.values(v).find(x=>x.name===n)||null},updateAllDrawableProperties(){exRedraw()},
+isSprite:()=>!T.stage,get renderer(){return src&&src.canvas.renderer}}))}
+function exRtExtra(rt,src){const find=n=>{const T=exOrig(n);return T?exTarget(T,src):undefined};let ac=null,gain=null;
+Object.defineProperties(rt,Object.getOwnPropertyDescriptors({
+get threads(){return RT?RT.threads:[]},isActiveThread:t=>!!RT&&!t.dead&&RT.threads.includes(t),isWaitingThread:()=>false,
+getSpriteTargetByName:find,getTargetById:id=>rt.targets.find(t=>t.id===id),
+stopForTarget(t,skip){if(RT)for(const th of RT.threads)if(th!==skip&&th.T===t.nativeTarget){th.dead=th.stop=true}},
+allScriptsByOpcodeDo(op,f,target){if(!RT)return;for(const T of RT.list){if(target&&T!==target.nativeTarget)continue;for(const k of['xe','ex'])for(const sc of T.hats[k]||[]){const d=BK[sc.b[0].op];if(d&&d.ex&&(d.ex.full===op||d.ex.opc===op))f({blockId:sc.id,fieldsOfInputs:{}},exTarget(T,src))}}},
+greenFlag:()=>flag(),stopAll:()=>stopAll(),once(n,f){const g=(...a)=>{rt.off(n,g);f(...a)};return rt.on(n,g)},
+get frameLoop(){return{framerate:ENG.fps}},get currentStepTime(){return 1000/ENG.fps},setInterpolation(){},setFramerate(v){ENG.fps=vFps(v)},
+turboMode:false,isPackaged:false,runtimeOptions:{maxClones:300,fencing:true,miscLimits:true},requestTargetsUpdate(){},requestBlocksUpdate(){},
+get audioEngine(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return undefined;ac=new C;gain=ac.createGain();gain.connect(ac.destination)}return{audioContext:ac,inputNode:gain,getInputNode:()=>gain}},
+extensionManager:{isExtensionLoaded:id=>!!exFind(id),isBuiltinExtension:()=>false,refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()}}}))}
+function exAssetApi(api,src){exAssetVm(api,src);return api}
+function exApiExtra(api,src){const rt=src.rt,yes=()=>Promise.resolve(true);
+Object.assign(api,{canReadClipboard:yes,canNotify:yes,canGeolocate:yes,canRecordAudio:yes,canRecordVideo:yes,canDownload:yes,
+download:async(u,name)=>{if(!exUrlOk(u))throw Error('許可されていないURLです: '+u);const a=document.createElement('a');a.href=u;a.download=String(name||'download');document.body.append(a);a.click();a.remove()}});
+if(!api.gui)api.gui={getBlockly:()=>new Promise(()=>{}),getBlocklyEagerly:()=>new Promise(()=>{})};
+Object.assign(api.vm,{on:(n,f)=>rt.on(n,f),addListener:(n,f)=>rt.on(n,f),once:(n,f)=>rt.once(n,f),greenFlag:()=>flag(),stopAll:()=>stopAll(),setInterpolation(){},
+postIOData(dev,d){if(!d)return;if(dev=='mouse'){if(d.x!=null){MS.x=d.x/(d.canvasWidth||480)*480-240;MS.y=180-d.y/(d.canvasHeight||360)*360}if(d.isDown!=null)MS.down=!!d.isDown}
+else if(dev=='keyboard'){const k=String(d.key).toLowerCase(),n={' ':'space',arrowup:'up arrow',arrowdown:'down arrow',arrowleft:'left arrow',arrowright:'right arrow'}[k]||k;if(d.isDown)KD.set('io:'+n,new Set([n]));else KD.delete('io:'+n)}}});
+return api}
+/* ---------- TurboWarp互換の追加分: コスチューム・音・スプライトの素材操作 ---------- */
+const exB64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const exMime=(u,f)=>f=='svg'?'image/svg+xml':f=='mp3'?'audio/mpeg':f=='wav'?'audio/wav':u[0]==255&&u[1]==216?'image/jpeg':u[0]==66&&u[1]==77?'image/bmp':'image/png';
+function exAsset(bytes,fmt,id){return{data:bytes,dataFormat:fmt,get assetId(){return id||(id=window.CEX.md5(bytes))},assetType:{runtimeFormat:fmt,contentType:exMime(bytes,fmt)},encodeDataURI(){return'data:'+exMime(bytes,fmt)+';base64,'+exB64(bytes)},decodeText(){return new TextDecoder().decode(bytes)}}}
+const exSkinIds=new WeakMap();
+function exCostumeObj(c,src){let d;const D=()=>d||(d=window.CEX.data(c)),o={get name(){return String(c.n)},get size(){return[D().w*D().res,D().h*D().res]},get rotationCenterX(){return D().rcx},get rotationCenterY(){return D().rcy},get bitmapResolution(){return D().res},get dataFormat(){return D().fmt},
+get asset(){return exAsset(D().bytes,D().fmt)},get assetId(){return this.asset.assetId},
+get skinId(){const r=src.canvas.renderer;let id=exSkinIds.get(c);if(id===undefined||!r._allSkins[id]){id=D().fmt=='svg'?r.createSVGSkin(new TextDecoder().decode(D().bytes),[D().rcx,D().rcy]):r.createSVGSkin('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');r._allSkins[id].costume=c;exSkinIds.set(c,id)}return id}};return o}
+/* 削除は元に戻せないので、拡張機能ごとに1回(緑の旗のたびに)確認する */
+async function exMayDelete(src,what){if(src.delOK)return true;const ok=await uiConfirm('拡張機能が'+what+'を削除しようとしています。元に戻せないことがあります。\n許可すると、次に緑の旗を押すまで確認せずに削除します。','削除を許可');if(ok)src.delOK=true;return ok}
+function exSounds(sp){if(!sp)return[];if(!sp.ex)sp.ex=sp.stage?{sounds:[]}:{sounds:[]};if(!sp.ex.sounds)sp.ex.sounds=[];if(!sp.snd)sp.snd={};return sp.ex.sounds}
+const exSprOf=T=>T.c?window.CEX.find(T.c):null;
+const exSoundObj=(sp,s)=>({get name(){return s.name},soundId:s.assetId,assetId:s.assetId,dataFormat:s.dataFormat,get asset(){const b=sp.snd[s.md5ext];return b?exAsset(b,s.dataFormat,s.assetId):null}});
+function exAssetsChanged(){reindex();for(const sc of S.scenes)for(const o of sc.objs)if(o.c&&!CI.has(o.c)){const sp=o.ref&&SPS.find(p=>p.n===o.ref.sp);if(sp){o.c=sp.cs[0];syncRef(o)}}
+if(RT)for(const T of RT.list)if(T.c&&!CI.has(T.c))T.c=T.src&&CI.has(T.src.c)?T.src.c:null;touch();E.rd=1;redraw()}
+function exRemoveSprite(T){const s=SC();if(!T||T.stage)return;const o=T.src||T;if(RT)for(const t of RT.list.slice())if((t.src||t)===o){t.dead=true;RT.list.splice(RT.list.indexOf(t),1);exRemoveTarget(t)}const i=s.objs.indexOf(o);if(i>=0)s.objs.splice(i,1);if(S.sel===o.id)S.sel=null;touch();refreshAll();E.rd=1;redraw()}
+async function exAddSprite(buf){const sp=await window.CEX.addSprite(buf);reindex();const scene=SC(),context=scratchContext(scene);const names=scene.objs.map(o=>o.name);let n=sp.n,k=2;while(names.includes(n))n=sp.n+k++;context.targetNames.set(sp.scratchName,n);
+const o=newObj(sp.cs[sp.ci],n);applyScratch(o,sp,scene,context);scene.objs.push(o);if(RT)RT.list.push(mkTarget(o));touch();refreshAll();E.rd=1;redraw()}
+function exAssetTarget(w,T,src){const spr=()=>exSprOf(T),changed=()=>exAssetsChanged();
+Object.defineProperties(w,Object.getOwnPropertyDescriptors({
+get sprite(){return{get name(){return T.name},set name(v){exRename(T,v)},get costumes(){return costList(T).map(c=>exCostumeObj(c,src))},get costumes_(){return this.costumes},get sounds(){const sp=spr();return exSounds(sp).map(s=>exSoundObj(sp,s))},
+get clones(){return RT?RT.list.filter(t=>(t.src||t)===(T.src||T)).sort((a,b)=>(a.isClone?1:0)-(b.isClone?1:0)).map(t=>exTarget(t,src)):[exTarget(T,src)]}}},
+get currentCostume(){return costList(T).indexOf(T.c)},getCurrentCostume(){return this.sprite.costumes[this.currentCostume]},getCostumes(){return this.sprite.costumes},getSounds(){return this.sprite.sounds},getCostumeIndexByName(n){return costList(T).findIndex(c=>String(c.n)===String(n))},
+renameCostume(i,n){const sp=spr();if(sp){window.CEX.renameCostume(sp,i,n);changed()}},
+async deleteCostume(i){const sp=spr();if(!sp||!await exMayDelete(src,'コスチューム「'+(sp.cs[i]&&sp.cs[i].n)+'」'))return;const gone=sp.cs[i];if(!window.CEX.removeCostume(sp,i))return;if(RT)for(const t of RT.list)if(t.c===gone)t.c=sp.cs[Math.min(i,sp.cs.length-1)];changed()},
+reorderCostume(i,j){const sp=spr();if(sp){window.CEX.moveCostume(sp,i,j);changed();return true}return false},
+renameSound(i,n){const s=exSounds(spr())[i];if(s){s.name=String(n);changed()}},
+async deleteSound(i){const L=exSounds(spr()),s=L[i];if(!s||!await exMayDelete(src,'音「'+s.name+'」'))return;const k=L.indexOf(s);if(k>=0)L.splice(k,1);changed()},
+reorderSound(i,j){const L=exSounds(spr());if(!L[i]||j<0||j>=L.length)return false;const[s]=L.splice(i,1);L.splice(j,0,s);changed();return true},
+getLayerOrder(){return RT?RT.list.indexOf(T)+1:0},
+isTouchingObject(n){const o=exOrig(n);return o?exTouch(T,RT.list.filter(t=>(t.src||t)===(o.src||o))):false},
+makeClone(){const n=createClone(T,'_myself_');return n?exTarget(n,src):null}}))}
+function exRename(T,v){const n=String(v).trim();if(!n||T.stage||n==='Stage')return;const s=SC(),o=T.src||T;if(s.objs.some(p=>p!==o&&p.name===n))return;o.name=n;if(RT)for(const t of RT.list)if((t.src||t)===o)t.name=n;touch();refreshAll()}
+function exTouch(T,others){if(!T.vis)return false;const A=aabb(corners(T));for(const o of others){if(o===T||o.dead||!o.vis)continue;const B=aabb(corners(o)),x0=Math.max(A[0],B[0]),y0=Math.max(A[1],B[1]),x1=Math.min(A[2],B[2]),y1=Math.min(A[3],B[3]);for(let y=y0;y<=y1;y+=2)for(let x=x0;x<=x1;x+=2)if(SCN.hitPix(T,x,y)&&SCN.hitPix(o,x,y))return true}return false}
+function exAssetRuntime(rt,src){
+rt.storage={AssetType:{ImageBitmap:{runtimeFormat:'png',contentType:'image/png'},ImageVector:{runtimeFormat:'svg',contentType:'image/svg+xml'},Sound:{runtimeFormat:'wav',contentType:'audio/wav'}},DataFormat:{SVG:'svg',PNG:'png',JPG:'jpg',MP3:'mp3',WAV:'wav'},createAsset:(type,fmt,data,id)=>exAsset(data,fmt,id)};
+rt.ext_scratch3_control={_createClone(name,target){const T=target&&target.nativeTarget;if(T)createClone(T,String(name))}};
+rt.disposeTarget=t=>{const T=t&&t.nativeTarget;if(T&&T.isClone)deleteClone(T,{})};
+Object.defineProperty(rt,'_cloneCounter',{configurable:true,get:()=>RT?RT.clones:0})}
+function exAssetVm(api,src){const rt=src.rt,byId=id=>rt.targets.find(t=>t.id===id)||null;
+Object.assign(api.vm,{
+async addCostume(md5ext,c,targetId){const t=byId(targetId)||rt.getEditingTarget2(),sp=t&&t.nativeTarget&&exSprOf(t.nativeTarget);if(!sp)throw Error('追加先のスプライトがありません');const a=c.asset,f=exMime(a.data,a.dataFormat),fmt=f=='image/svg+xml'?'svg':f=='image/jpeg'?'jpg':f=='image/bmp'?'bmp':'png';
+let rx=c.rotationCenterX,ry=c.rotationCenterY;if(rx==null){const im=new Image;im.src=a.encodeDataURI();await im.decode().catch(()=>{});rx=(im.naturalWidth||0)/2;ry=(im.naturalHeight||0)/2}
+const n=await window.CEX.addCostume(sp,c.name,a.data,fmt,rx,ry);exAssetsChanged();const T=t.nativeTarget;T.c=n;E.rd=1;redraw()},
+async addSound(o,targetId){const t=byId(targetId),sp=t&&t.nativeTarget&&exSprOf(t.nativeTarget);if(!sp)throw Error('追加先のスプライトがありません');const a=o.asset,L=exSounds(sp),h=a.data,fmt=h[0]==82&&h[1]==73?'wav':'mp3',md=a.assetId+'.'+fmt;sp.snd[md]=h;
+let name=String(o.name)||'sound',k=2;while(L.some(x=>x.name===name))name=String(o.name)+k++;L.push({name,assetId:a.assetId,dataFormat:fmt,md5ext:md,rate:44100,sampleCount:0});exAssetsChanged()},
+addSprite:b=>exAddSprite(typeof b=='string'?new TextEncoder().encode(b).buffer:b),
+async deleteSprite(id){const t=byId(id);if(t&&await exMayDelete(src,'スプライト「'+t.getName()+'」'))exRemoveSprite(t.nativeTarget)},
+async exportSprite(id){const t=byId(id),sp=t&&t.nativeTarget&&exSprOf(t.nativeTarget);if(!sp)throw Error('スプライトがありません');return window.CEX.exportSprite(sp)}})}
+function exStageHost(r,src){r.maxTextureDimension=4096;
+r.setDrawableOrder=(id,order,group,relative)=>{if(!RT)return;const i=RT.list.findIndex(T=>EXR.drawableFor(T).id===id);if(i<0)return;const[T]=RT.list.splice(i,1),min=RT.list.some(t=>t.stage)?1:0;const n=clamp(Math.round(relative?i+toNum(order):toNum(order)),min,RT.list.length);RT.list.splice(n,0,T);E.rd=1;redraw()};
+r.isTouchingDrawables=(id,ids)=>{if(!RT)return false;const T=RT.list.find(t=>EXR.drawableFor(t).id===id);return!!T&&exTouch(T,RT.list.filter(t=>!t.stage&&(!ids||ids.includes(EXR.drawableFor(t).id))))};
+r.requestSnapshot=f=>{SCN.drawNow();const cv=q('#scs');if(cv)f(cv.toDataURL('image/png'))}}
 function exRep(d,T,A,th,b){const pc=th&&th.pc;if(pc&&pc.has(b))return pc.get(b);let r;
 try{r=exCall(d,A,exUtil(T,th||{},b,d.ex.ext.src))}catch(e){exErr(e);return d.kind=='b'?false:''}
 if(r&&typeof r.then=='function'){if(!th||th.poll||!th.gen){r.then(()=>{},()=>{});return d.kind=='b'?false:''}th.pw={b,p:r};throw PEND}return exVal(d,r)}
@@ -1729,8 +1819,9 @@ if(f)for(const k in f){const kk=d.ex.keys.find(z=>z[1]==k);if(kk&&String(h.in[kk
 function exPoll(){for(const T of RT.list.slice()){if(T.dead)continue;const on=T.xon||(T.xon={});for(const s of T.hats.ex||[]){const h=s.b[0],d=BK[h.op];if(!d||!d.ex)continue;let v=false;
 try{const th={poll:1,pc:null},A={};for(const k in d.inp)A[k]=ev(h.in?h.in[k]:undefined,T,th);const r=exCall(d,A,exUtil(T,th,h,d.ex.ext.src));v=!(r&&typeof r.then=='function')&&toBool(r)}catch(e){exErr(e)}
 if(d.ex.edge){if(v&&!on[s.id])startScript(T,s)}else if(v){const t=RT.tmap.get(T.id+'|'+s.id);if(!t||t.dead)startScript(T,s)}on[s.id]=v}}}
-{const _ta=tickAll;tickAll=function(){if(RT&&!RT.halt)exPoll();_ta()}}
-{const _fl=flag;flag=function(){_fl();exEmit('PROJECT_START')};const _sa=stopAll;stopAll=function(){_sa();exEmit('PROJECT_STOP_ALL')}}
+{const _ta=tickAll;tickAll=function(){if(RT&&!RT.halt)exPoll();exEmit('BEFORE_EXECUTE');_ta();exEmit('AFTER_EXECUTE')}}
+{const _pa=pause;pause=function(){const was=RT&&RT.pause;_pa();if(!was&&RT&&RT.pause)exEmit('RUNTIME_PAUSED')};const _un=unpause;unpause=function(){const was=RT&&RT.pause;_un();if(was)exEmit('RUNTIME_UNPAUSED')}}
+{const _fl=flag;flag=function(){for(const s of EX.src)s.delOK=false;_fl();exEmit('PROJECT_START')};const _sa=stopAll;stopAll=function(){_sa();exEmit('PROJECT_STOP_ALL')}}
 /* ---------- パレット・カテゴリ・色 ---------- */
 const exS=document.createElement('style');exS.id='ex_css';document.head.append(exS);
 const EXCSS=`.sb-cats .ex-add{position:sticky;left:0;z-index:2;background:var(--pn2);border-color:var(--bd);gap:4px;padding:0 10px}.sb-cats .ex-add svg{width:18px;height:18px}
@@ -1787,7 +1878,7 @@ ATR.on=!ATR.on;atrFailed.clear();try{localStorage.setItem('ced_tr_on',ATR.on?'1'
 /* ---------- 読み込み・削除・保存 ---------- */
 function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};src.pm=exIsPM(code,src.url);try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);if(src.pm)exPMRuntime(src.rt);EX.src.push(src);
 const host=exBox(),had=host?new Set(host.children):null,track=()=>{if(host)for(const n of host.children)if(!had.has(n)&&!n.classList.contains('ex-ov')&&!EX.src.some(x=>x.dom.includes(n)))src.dom.push(n)};
-try{new Function('Scratch',code)(exAPI(src));track()}catch(e){track();exUnload(src,false);throw e}exSync();(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
+try{new Function('Scratch',code)(exAssetApi(exApiExtra(exAPI(src),src),src));track()}catch(e){track();exUnload(src,false);throw e}exSync();(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
 function exPurge(ops){const isX=b=>b&&typeof b=='object'&&ops.has(b.op),fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isX(v))b.in[k]=dflIn(b,k);else fix(v)}}},
 rm=a=>{for(let i=a.length-1;i>=0;i--){const b=a[i];if(isX(b)){a.splice(i,1);continue}fix(b);if(b.c)for(const k in b.c)rm(b.c[k])}};
 S.scenes.forEach(s=>s.objs.forEach(o=>{o.sc=o.sc.filter(z=>!(z.b[0]&&isX(z.b[0])&&BK[z.b[0].op]&&BK[z.b[0].op].kind=='hat'));o.sc.forEach(z=>rm(z.b));o.sc=o.sc.filter(z=>z.b.length)}))}
@@ -1937,7 +2028,7 @@ Object.defineProperty(r,'dirty',{configurable:true,get:()=>true,set(v){if(v&&S.o
 if(/canvas\s*\??\.\s*parent(Element|Node)/.test(src.code)){const d=Object.getOwnPropertyDescriptor(r,'canvas');Object.defineProperty(r,'canvas',{configurable:true,get:()=>R.cv||d.get.call(r)});exWatch()}
 r.addOverlay=(node,mode)=>{const host=exBox(),clip=document.createElement('div'),inner=document.createElement('div');clip.className='ex-ov';clip.style.cssText='position:absolute;overflow:hidden;pointer-events:none;z-index:2';inner.style.cssText='position:absolute;transform-origin:0 0';inner.append(node);clip.append(inner);const o={element:node,container:clip,clip,inner,mode:mode||'scale'};src.ov.set(node,o);if(host)host.append(clip);exWatch();exSync();return o};
 r.removeOverlay=node=>{const o=src.ov.get(node);if(o){o.clip.remove();src.ov.delete(node)}};
-r._updateOverlays=exSync}
+r._updateOverlays=exSync;exStageHost(r,src)}
 function exAfterDraw(){if(_exInDraw)return;const L=EX.src.filter(s=>s.canvas.renderer.draw!==s.baseDraw);if(!L.length)return;_exInDraw=true;try{for(const s of L){try{s.canvas.renderer.draw()}catch(e){exErr(e)}}}finally{_exInDraw=false}}
 {const base=drawStage;drawStage=function(){base();exAfterDraw()}}
 /* ---------- Canvas描画API互換層: 拡張機能単位の状態・解放・クローン ---------- */

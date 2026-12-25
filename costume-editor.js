@@ -1264,6 +1264,22 @@ finally{progEnd();svgImport.q=0}}
 $('#czo').onclick=()=>czout();$('#czi').onclick=()=>$('#czf').click();$('#czf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)czin(f)};
 // .sprite3 / .sb3 のボタンはプログラミングエディター側にある。そこから呼ぶための窓口(入出力エンジン本体はこのファイルのまま)
 window.CEIO={s3out:sp=>s3out(sp),sb3out:()=>sb3out(),s3in:f=>s3in(f),czout:sp=>czout(sp),czin:f=>czin(f)};
+/* ---------- 拡張機能向けの素材窓口(コスチューム・音の読み書き) ---------- */
+window.CEX=(()=>{
+const find=c=>{spSave();return SPS.find(s=>s.cs.includes(c))||null};
+const refresh=sp=>{try{if(SPS[SPI]===sp){ci=Math.max(0,Math.min(ci,cs.length-1));list.force=1;go(ci)}spUI()}catch(e){console.warn(e)}};
+const data=c=>{if(c.k=='v'){const bb=vecBBox(c),t=svg(c,bb);return{fmt:'svg',bytes:te(t),rcx:c.cx-(bb?bb[0]:0),rcy:c.cy-(bb?bb[1]:0),res:1,w:bb?bb[2]-bb[0]:c.w,h:bb?bb[3]-bb[1]:c.h}}
+const o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);const R=RS(c);return{fmt:'png',bytes:b2u(o.toDataURL('image/png').split(',')[1]),rcx:c.cx,rcy:c.cy,res:R,w:c.w/R,h:c.h/R}};
+const decode=async list=>{const Z={},W=[];const q=list.map((x,i)=>{const f='ex'+i+'.'+x.fmt;Z[f]=x.bytes;return{name:x.name,md5ext:f,dataFormat:x.fmt,rotationCenterX:x.rcx,rotationCenterY:x.rcy,bitmapResolution:x.res||1}});svgImport.q=1;svgImport.w=W;return decodeCostumes(Z,q,W,[])};
+const uniq=(n,used)=>{n=String(n)||'コスチューム';let s=n,k=2;while(used.includes(s))s=n+k++;return s};
+return{find,data,md5,refresh,
+async addCostume(sp,name,bytes,fmt,rcx,rcy){const out=await decode([{name:uniq(name,sp.cs.map(c=>c.n)),bytes,fmt,rcx,rcy}]);if(!out.length)throw Error('画像を読み込めませんでした');spSave();sp.cs.push(out[0]);refresh(sp);return out[0]},
+removeCostume(sp,i){spSave();if(sp.cs.length<2||!sp.cs[i])return null;const[c]=sp.cs.splice(i,1);sp.ci=Math.max(0,Math.min(sp.ci,sp.cs.length-1));if(SPS[SPI]===sp)ci=sp.ci;refresh(sp);return c},
+renameCostume(sp,i,n){spSave();const c=sp.cs[i];if(!c||c.n===String(n))return;c.n=uniq(n,sp.cs.map(x=>x.n));refresh(sp)},
+moveCostume(sp,i,j){spSave();if(!sp.cs[i]||j<0||j>=sp.cs.length)return;const[c]=sp.cs.splice(i,1);sp.cs.splice(j,0,c);refresh(sp)},
+async addSprite(buf){const Z=await unzip(buf);if(!Z['sprite.json'])throw Error('.sprite3 ではありません(sprite.json がありません)');const t=JSON.parse(td(Z['sprite.json']));svgImport.q=1;svgImport.w=[];const out=await decodeCostumes(Z,t.costumes||[],[],[]);if(!out.length)throw Error('読み込めるコスチュームがありません');
+spSave();const e=exOf(t,Z),n=spUnique(String(t.name||'スプライト')),s={n,scratchName:String(t.name||n),cs:out,ci:Math.min(Math.max(0,t.currentCostume|0),out.length-1),ex:e.ex,snd:e.snd,stage:false};SPS.push(s);try{spUI()}catch(x){}return s},
+async exportSprite(sp){spSave();const files=[],t=await spTarget(sp,1,files,new Set(),()=>{});return new Blob([zipMake([['sprite.json',te(JSON.stringify(t))],...files])],{type:'application/zip'})}}})();
 // Fontエディターで作ったフォントを登録する(同じ名前は新しいもので置き換え)
 window.CEIO.addFont=async(name,data)=>{const n=String(name).replace(/["'\\,;{}]/g,'').trim()||'MyFont',o={n,data,fb:'sans-serif'};for(const ff of [...document.fonts])if(ff.family.replace(/"/g,'')===n)document.fonts.delete(ff);const i=fonts.findIndex(x=>x.n==n);if(i<0)fonts.push(o);else fonts[i]=o;badFont.delete(n);await regFont(o);if(badFont.has(n))throw Error('フォントを読み込めませんでした');$('#fn').value=FL.findIndex(x=>x.n==n);const l=$('#fnb .fnt');if(l)l.textContent=n;return n};
 // ===== 他のエディター(プログラミングの拡張機能など)向けのフォント窓口 =====

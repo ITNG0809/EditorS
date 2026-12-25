@@ -22,8 +22,8 @@ function flip(value,isText,toDark,accent){return value.replace(/#[0-9a-f]{3,8}\b
 function convert(rules,dark){let res=''
  for(const r of rules){
   if(r.type===4){if(!/prefers-color-scheme/.test(r.media.mediaText)){const x=convert(r.cssRules,dark);if(x)res+=`@media ${r.media.mediaText}{${x}}`}continue}
-  if(!r.selectorText||/data-theme|#fontstudio|#composer/.test(r.selectorText)||KEEP.test(r.selectorText))continue
-  const db=dark||DARKBASE.test(r.selectorText),css=r.style.cssText,accent=/background[^;]*(#855cd6|rgb\(133, 92, 214\)|var\(--ac)/i.test(css);let d=''
+  if(!r.selectorText||/data-theme|#fontstudio|#composer/.test(r.selectorText)||KEEP.test(r.selectorText)||DARKBASE.test(r.selectorText))continue // もともと暗い画面は反転しない
+  const db=dark,css=r.style.cssText,accent=/background[^;]*(#855cd6|rgb\(133, 92, 214\)|var\(--ac)/i.test(css);let d=''
   for(const m of css.matchAll(/([-\w]+):\s*((?:[^;(]|\([^)]*(?:\([^)]*\))?[^)]*\))+)/g)){
    const[,p,v]=m;if(!/color|background|border|outline|shadow|fill|stroke|^--/.test(p))continue
    const text=/^(color|fill|stroke|caret-color)$/.test(p)||/^--.*(tx|text|fg|ink)/.test(p)
@@ -46,7 +46,7 @@ function start(){const base=document.createElement('style');base.dataset.theme='
  base.textContent=`:root{color-scheme:light dark}
 #btnTheme{display:none!important}
 @media(prefers-color-scheme:dark){body{background:#1b1c22;color:#e6e6ee}input,select,textarea{background-color:#272933;color:#e6e6ee}.su-menu,button.su-more{background:#262833!important;color:#e6e6ee!important}.su-menu button{color:#e6e6ee}.su-menu button:hover{background:#383a4a}}
-@media(prefers-color-scheme:light){#ae,#three-editor{color:#22232b}}`
+#ae,#three-editor{color-scheme:dark}`
  document.head.prepend(base);scan();addEventListener('load',scan)
  new MutationObserver(scan).observe(document.head,{childList:true})}
 document.readyState==='loading'?addEventListener('DOMContentLoaded',start):start()

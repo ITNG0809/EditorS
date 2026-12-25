@@ -1032,3 +1032,20 @@ Blender の編集モードにあって足りなかったツールを追加しま
 - `runtime.extensionStorage` はシーンの `exts[].storage` に保存し、読み込み後に `PROJECT_LOADED` を送ります。
 - `runtime.targets` は停止中もオブジェクトを返します。`target.id` は実行のたびに変わりません(クローンは除く)。`target.getBounds()` に対応。
 - 制限: 拡張機能を削除・再読込したあと画面を完全に初期化するには、ページの再読み込みが確実です(拡張機能側に終了処理がないため)。吹き出しと変数モニターにはシェーダーはかかりません。
+
+## 拡張機能の互換機能追加(Iframe・画面効果)
+
+- `animation.js` に追加: `Scratch.renderer.addOverlay/removeOverlay`、`canEmbed`、`vm.on`、`translate.setup`(日本語訳)、拡張機能からの変数の読み書き、`renderer.draw` を差し替える拡張機能への毎コマ呼び出しと `renderer.dirty`。
+- `renderer.canvas` は、コードで `canvas.parentElement` を使う拡張機能にだけ表示中のステージcanvasを返し、それ以外はこれまで通りWebGL用canvasを返します。
+- 画面効果は、ステージ上の変数表示や吹き出しにもかかります。
+
+## ブロックをタップして実行
+
+- 作業エリアのブロックをタップ/クリックすると、つながっているスクリプト全体を実行(`animation.js` の `tapRun`)。実行中にもう一度タップすると停止。
+- パレットのブロックはそのブロックだけ実行。値・条件ブロックは結果を吹き出しで表示。
+- 実行結果は旗と同じ扱いで、リセットで編集時の状態に戻ります。
+
+## 一つ戻る / 進む
+
+- 上のバーの矢印ボタン、または Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z(`animation.js` の `HS` / `histGo`)。対象はブロック・オブジェクト・シーン・変数の編集(最大100回)。
+- エディターを閉じる・プロジェクトを読み込む・拡張機能を削除すると、履歴は消えます。

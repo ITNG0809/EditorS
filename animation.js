@@ -129,8 +129,29 @@ function packObj(o){if(alive(o))syncRef(o);return{id:o.id,name:o.name,ref:o.ref,
 const vFps=v=>{v=Math.round(Number(v));return Number.isFinite(v)&&v>=1&&v<=250?v:30};
 const packScene=s=>({id:s.id,n:s.n,bg:s.bg,fps:vFps(s.fps),msgs:s.msgs,gvars:s.gvars,glists:s.glists||{},defs:s.defs||[],mons:s.mons||[],objs:s.objs.map(packObj)});
 SCN.pack=()=>{reindex();const o={v:1,cur:S.cur,scenes:S.scenes.map(packScene)},x=H.exPack?H.exPack():[];if(x.length)o.exts=x;return o};
-let _sv=0,_svWarn=0;function touch(){if(H.liveSync)H.liveSync();clearTimeout(_sv);_sv=setTimeout(()=>{try{localStorage.setItem('ced_scn',JSON.stringify(SCN.pack()))}catch(e){if(!_svWarn){_svWarn=1;toast('シーンの自動保存に失敗しました(容量不足の可能性)。JSONで書き出してください')}}},500)}
+let _sv=0,_svWarn=0;function touch(){if(H.liveSync)H.liveSync();histTouch();clearTimeout(_sv);_sv=setTimeout(()=>{try{localStorage.setItem('ced_scn',JSON.stringify(SCN.pack()))}catch(e){if(!_svWarn){_svWarn=1;toast('シーンの自動保存に失敗しました(容量不足の可能性)。JSONで書き出してください')}}},500)}
 SCN.touch=touch;
+/* ---------- 一つ戻る / 進む ----------
+   編集のたび(touch)に全シーンの状態を控えておき、戻る・進むでその状態へ差し替える。
+   オブジェクトは作り直さず中身だけ書き戻す。履歴はエディターを閉じる・プロジェクトを読み込む・拡張機能を削除すると消える */
+const HS={undo:[],redo:[],last:null,t:0,bu:null,br:null};
+function histTake(){const scenes=new Map(),objs=new Map();S.scenes.forEach(z=>{scenes.set(z.id,z);z.objs.forEach(o=>objs.set(o.id,[o,o.c]))});return{j:JSON.stringify(S.scenes.map(packScene)),cur:S.cur,sel:S.sel,scenes,objs}}
+function histUI(){if(HS.bu){HS.bu.disabled=!HS.undo.length;HS.br.disabled=!HS.redo.length}}
+function histReset(){clearTimeout(HS.t);HS.undo=[];HS.redo=[];HS.last=S.open&&S.scenes.length?histTake():null;histUI()}
+function histTouch(){if(!HS.last)return;clearTimeout(HS.t);HS.t=setTimeout(histCommit,350)}
+function histCommit(){clearTimeout(HS.t);if(!HS.last||!S.open)return;if(DG){histTouch();return}/* ブロックを持ち上げている途中は記録しない */
+const n=histTake();if(n.j===HS.last.j){HS.last=n;return}HS.undo.push(HS.last);HS.redo=[];HS.last=n;let size=0;for(let i=HS.undo.length-1;i>=0;i--){size+=HS.undo[i].j.length;if(HS.undo.length-i>100||size>3e7){HS.undo.splice(0,i+1);break}}histUI()}
+function histGo(back){if(DG||document.querySelector('.sc-ov,#uidlg'))return;histCommit();const from=back?HS.undo:HS.redo,to=back?HS.redo:HS.undo;if(!from.length)return;const e=from.pop();to.push(HS.last);histApply(e)}
+function histApply(e){const a=JSON.parse(HS.last.j),b=JSON.parse(e.j),J=JSON.stringify,
+/* ブロック・変数以外(配置・オブジェクト・シーン)が変わるときは、実行を止めてから戻す */
+shape=v=>J(v,(k,x)=>['sc','vars','lists','gvars','glists','msgs','defs','mons'].includes(k)?undefined:x);
+if(shape(a)!==shape(b))stopRun();
+/* 変わった場所(シーンとオブジェクト)を表示する */
+const old=new Map(a.map(z=>[z.id,z]));let ci=b.findIndex(z=>z.id===(SC()&&SC().id)&&J(z)!==J(old.get(z.id)));if(ci<0)ci=b.findIndex(z=>J(z)!==J(old.get(z.id)));
+let sel=S.sel;if(ci>=0){const om=new Map((old.get(b[ci].id)||{objs:[]}).objs.map(o=>[o.id,J(o)])),ch=b[ci].objs.filter(o=>J(o)!==om.get(o.id));if(ch.length&&!ch.some(o=>o.id===sel))sel=ch[0].id}
+S.scenes=b.map(d=>{const z=e.scenes.get(d.id),L=d.objs.map(p=>{const[o,c]=e.objs.get(p.id);Object.assign(o,p,{c,rot:p.rot});return o});return Object.assign(z,d,{objs:L})});
+S.cur=ci>=0?ci:clamp(e.cur,0,S.scenes.length-1);S.sel=SC().objs.some(o=>o.id===sel)?sel:e.sel;WS.selB=null;
+refreshAll();renderPal();redraw();touch();clearTimeout(HS.t);HS.last=histTake();histUI()}
 const vRef=r=>r&&typeof r=='object'&&typeof r.sp=='string'?{sp:r.sp.slice(0,80),cn:String(r.cn==null?'':r.cn).slice(0,80),ci:Math.max(0,r.ci|0),st:!!r.st}:null;
 const vLists=v=>{const o={};if(v&&typeof v=='object'&&!Array.isArray(v))Object.keys(v).slice(0,200).forEach(k=>{const a=v[k];if(k&&k.length<=40&&Array.isArray(a))o[k]=a.slice(0,200000).filter(x=>typeof x=='number'&&Number.isFinite(x)||typeof x=='string'||typeof x=='boolean').map(x=>typeof x=='string'?x.slice(0,1000):x)});return o};
 const vVars=v=>{const o={};if(v&&typeof v=='object'&&!Array.isArray(v))Object.keys(v).slice(0,200).forEach(k=>{const x=v[k];if(k&&k.length<=40&&(typeof x=='number'&&Number.isFinite(x)||typeof x=='string'||typeof x=='boolean'))o[k]=typeof x=='string'?x.slice(0,200):x});return o};
@@ -143,7 +164,7 @@ SCN.vScene=vScene;
 function bindAll(){reindex();RC=new WeakMap();VPX=0;let miss=0;S.scenes.forEach(s=>s.objs.forEach(o=>{bindObj(o);if(!o.c&&!o.stage)miss++}));return miss}
 SCN.bindAll=bindAll;
 SCN.unpack=(d,opt)=>{const W={drop:0};if(!d||!Array.isArray(d.scenes))throw Error('シーンデータの形式が違います');const prevEx=H.exPack?H.exPack():null;if(H.exRestore){const m=H.exRestore(d.exts,opt);if(m)W.exm=m}let L;try{L=d.scenes.slice(0,100).map(r=>vScene(r,W));if(!L.length)throw Error('シーンがありません')}catch(e){if(prevEx&&H.exRestore)H.exRestore(prevEx,{trust:true});throw e}
-S.scenes=L;S.cur=clamp(d.cur|0,0,L.length-1);S.sel=null;if(H.reset)H.reset();if(S.open){bindAll();refreshAll()}return W};
+S.scenes=L;S.cur=clamp(d.cur|0,0,L.length-1);S.sel=null;if(H.reset)H.reset();if(S.open){bindAll();refreshAll()}histReset();return W};
 function exportScenes(all){reindex();const P=(all?S.scenes:[SC()]).map(packScene);const ex=H.exPack?H.exPack():[];return JSON.stringify(ex.length?{kind:'ced-scene',v:1,scenes:P,exts:ex}:{kind:'ced-scene',v:1,scenes:P})}
 async function importText(t){let o;try{o=JSON.parse(t)}catch(e){throw Error('JSONとして読み込めません(ファイルが壊れています)')}
 if(!o||typeof o!='object'||o.kind!='ced-scene'||!Array.isArray(o.scenes))throw Error('シーンのファイルではありません');if(!o.scenes.length)throw Error('シーンが含まれていません');
@@ -265,6 +286,8 @@ window.PaintNav=EDNAV;
 /* ---------- 画面の組み立て ---------- */
 let R={};/* DOM参照 */
 const BTN=(i,l,t,cls)=>{const b=el('button','sc-b '+(cls||''));b.type='button';b.innerHTML=ic(i,20)+(l?'<span>'+l+'</span>':'');b.title=t||l||'';b.setAttribute('aria-label',t||l||'');return b};
+/* ステージのcanvasと入れ物。保存された拡張機能は画面を組み立てる前に復元されるので、拡張機能が重ね先を必要とするときは先にここだけ作る */
+function preStage(){if(!R.stbox){const sb=el('div','sc-stbox');R.cv=el('canvas');R.cv.id='scs';R.cv.width=480;R.cv.height=360;R.cv.tabIndex=0;R.cv.setAttribute('aria-label','ステージ(480×360)');sb.append(R.cv);R.stbox=sb}return R.stbox}
 function build(){if(R.root)return;const root=el('div');root.id='scn';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-label','プログラミング(シーンエディタ)');root.dataset.panel='stage';R.root=root;
 const top=el('div','sc-top');R.back=EDNAV.make('anim','sc-b');
 R.sel=mkSel();R.sel.title='シーンを切り替え';R.sel.setAttribute('aria-label','シーン');R.sname=el('input');R.sname.type='text';R.sname.maxLength=60;R.sname.setAttribute('aria-label','シーン名(Enterで確定)');R.sname.title='シーン名を変更';R.sname.style.width='120px';
@@ -274,10 +297,12 @@ R.bigb=BTN('sc_big','','ステージを大きく表示(切り替え)');R.exp=BTN
 /* Scratch互換の書き出し・読み込み(.sprite3 / .sb3)。エンジンはコスチュームエディター側(window.CEIO)にあり、ボタンはここに置く */
 R.sb3o=BTN('pkgout','.sb3','プロジェクト全体を.sb3で書き出し(Scratch用。全スプライト+ステージ+プログラミングのブロック)');R.s3i=BTN('pkgin','','.sprite3 / .sb3を読み込み(Scratch用。.sb3はプロジェクト全体を置き換え)');R.s3f=el('input');R.s3f.type='file';R.s3f.accept='.sprite3,.sb3,.zip';R.s3f.hidden=true;R.pkg=[R.sb3o,R.s3i,R.s3f];
 g2.append(R.bigb,R.exp,R.imp,R.file,...R.pkg);
-top.append(el('b','sc-title','プログラミングエディター'),R.back,g1,sp,R.run,g2);
+const hg=el('span','sc-grp'),hbtn=(d,t,f)=>{const b=el('button','sc-b','<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>');b.type='button';b.title=t;b.setAttribute('aria-label',t);b.disabled=true;b.onclick=f;hg.append(b);return b};
+HS.bu=hbtn('M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2','一つ戻る(Ctrl+Z)',()=>histGo(true));HS.br=hbtn('M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2','一つ進む(Ctrl+Y / Ctrl+Shift+Z)',()=>histGo(false));
+top.append(el('b','sc-title','プログラミングエディター'),R.back,hg,g1,sp,R.run,g2);
 const body=el('div','sc-body');R.code=H.buildCode?H.buildCode():el('div','p-code');if(!H.buildCode){R.code.hidden=true;body.classList.add('nc')}
 const right=el('div','sc-right'),ps=el('div','p-stage'),bar=el('div','sc-stbar');R.gd=BTN('sc_grid','','ガイド: 中心線(座標0,0)の表示切り替え');const s2=el('span','sc-sp');R.fsb=BTN('sc_fs','','全画面: ステージを画面いっぱいに表示。Escまたは右上の「戻す」で戻ります');R.res=buildResSel();R.bar=bar;R.stSp=s2;bar.append(R.gd,s2,R.fsb);
-const sb=el('div','sc-stbox');R.cv=el('canvas');R.cv.id='scs';R.cv.width=480;R.cv.height=360;R.cv.tabIndex=0;R.cv.setAttribute('aria-label','ステージ(480×360)');sb.append(R.cv);R.info=el('div','sc-info');ps.append(bar,sb,R.info);R.stbox=sb;R.ps=ps;buildFs(ps);
+const sb=preStage();R.info=el('div','sc-info');ps.append(bar,sb,R.info);R.ps=ps;buildFs(ps);
 const po=el('div','p-objs'),oh=el('div','sc-oh');R.oadd=BTN('plus','追加','スプライトからオブジェクトを追加');R.odup=BTN('dup','','選択中のオブジェクトを複製');R.odel=BTN('del','','選択中のオブジェクトを削除');
 R.ofr=BTN('sc_front','','最前面へ');R.obk=BTN('sc_back','','最背面へ');R.oup=BTN('arrU','','1つ前面へ');R.odn=BTN('arrD','','1つ背面へ');oh.append(R.oadd,R.odup,R.odel,el('span','sc-sp'),R.ofr,R.oup,R.odn,R.obk);
 R.ol=el('div','sc-ol');R.ol.setAttribute('role','listbox');R.pr=el('div','sc-pr');R.stt=el('button','sc-stt','<b>ステージ</b><canvas width="72" height="54"></canvas><span class="nm"></span><span class="n"></span>');R.stt.type='button';const orow=el('div','sc-orow'),ocol=el('div','sc-ocol');ocol.append(R.ol,R.pr);orow.append(ocol,R.stt);po.append(oh,orow);right.append(ps,po);body.append(R.code,right);
@@ -396,12 +421,14 @@ function switchScene(i){if(!S.scenes[i])return;stopRun();S.cur=i;S.sel=null;bind
 SCN.switchScene=switchScene;
 /* ---------- 開く/閉じる ---------- */
 function open(){build();try{spLeave()}catch(e){}if(!S.scenes.length)S.scenes=[newScene('シーン1')];const miss=bindAll();S.open=true;R.root.hidden=false;document.body.style.overflow='hidden';if(!R.tabs.querySelector('.on'))setPanel(S.panel);refreshAll();setTimeout(()=>{fitStage();redraw()},30);
+histReset();
 if(miss)toast('参照できないコスチュームのオブジェクトが'+miss+'個あります(「?」表示)');if(H.onOpen)H.onOpen()}
-function close(){if(!S.open)return;fsOff();stopRun();touch();S.open=false;R.root.hidden=true;try{draw()}catch(e){}}
+function close(){if(!S.open)return;fsOff();stopRun();touch();S.open=false;histReset();R.root.hidden=true;try{draw()}catch(e){}}
 SCN.open=open;SCN.close=close;
 /* ---------- キー操作(シーン画面が開いている間は、既存エディタのショートカットを必ず止める) ---------- */
 document.addEventListener('keydown',e=>{if(!S.open)return;e.stopPropagation();const t=e.target;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.isContentEditable||document.querySelector('.sc-ov,#uidlg'))return;
 if(e.key=='Escape'&&S.fs){e.preventDefault();fsOff();return}
+if((e.ctrlKey||e.metaKey)&&!e.altKey){const k=e.key.toLowerCase();if(k=='z'||k=='y'){e.preventDefault();histGo(k=='z'&&!e.shiftKey);return}}
 if(e.key=='Escape'&&!document.querySelector('.sc-menu')){close();return}
 if(H.rt&&H.rt())return;const o=OBJ();if(!o)return;const n=e.shiftKey?10:1,m={ArrowLeft:[-n,0],ArrowRight:[n,0],ArrowUp:[0,n],ArrowDown:[0,-n]}[e.key];
 if(m){e.preventDefault();o.x+=m[0];o.y+=m[1];touch();refreshProps();redraw()}else if(e.key=='Delete'||e.key=='Backspace'){e.preventDefault();delObj(o)}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='d'){e.preventDefault();dupObj(o)}});
@@ -913,9 +940,30 @@ else{clearTimeout(P.lp);P.go=true;P.mode='drag';if(P.inp){try{root.setPointerCap
 if(P.mode=='scroll'){root.scrollTop=P.st-dy;root.scrollLeft=P.sl-dx;const now=performance.now(),dt=now-P.lt;if(dt>0){P.vx=.6*P.vx+.4*(e.clientX-P.lx)/dt;P.vy=.6*P.vy+.4*(e.clientY-P.ly)/dt}P.lx=e.clientX;P.ly=e.clientY;P.lt=now;return}}
 P.lx=e.clientX;P.ly=e.clientY;if(DG)updateDrag(e)});
 const up=e=>{if(!PD||PD.id!==e.pointerId)return;const P=PD;clearTimeout(P.lp);PD=null;
-if(P.go&&DG)endDrag(e,e.type=='pointercancel');else if(P.mode=='scroll'&&e.type=='pointerup'&&performance.now()-P.lt<90)kinetic(root,P.vx,P.vy)};
+if(P.go&&DG)endDrag(e,e.type=='pointercancel');else if(!P.go&&!P.mode&&!P.inp&&!P.bp&&e.type=='pointerup')tapRun(P.be,P.pal);else if(P.mode=='scroll'&&e.type=='pointerup'&&performance.now()-P.lt<90)kinetic(root,P.vx,P.vy)};
 root.addEventListener('pointerup',up);root.addEventListener('pointercancel',up)}
 const kindOf=b=>BK[b.op].kind;
+/* ---------- ブロックをタップして実行(Scratchと同じ) ----------
+   作業エリア: タップしたブロックがつながっている塊を、上から全部実行(先頭のハットブロックは飛ばして中身を実行)。
+   パレット: そのブロックだけ実行。実行中にもう一度タップすると止める。値・条件ブロックは結果を吹き出しで表示 */
+function tapRun(be,pal){const o=OBJ();if(!o||!S.open)return;let se=null;
+if(!pal){for(let n=be;n&&n!==WS.wsc;n=n.parentNode)if(n._s&&n.parentNode===WS.wsc){se=n;break}if(!se)return}
+const src=se?se._s:{id:'tap:'+be._b.op,b:[be._b]};if(!src.b.length||!BK[src.b[0].op])return;
+if(RT&&RT.pause){toast('一時停止中です。一時停止ボタンをもう一度押してから実行してください');return}
+const rect=(se||be).getBoundingClientRect();if(!RT)buildRT();else liveApply();
+let T=RT.list.find(t=>!t.isClone&&t.src===o);if(!T){T=mkTarget(o);RT.list.push(T)}
+const key=T.id+'|'+src.id,old=RT.tmap.get(key);
+if(old&&!old.dead){old.dead=true;old.stop=true;if(se)se.classList.remove('running');return}
+RT.halt=0;const top=JSON.parse(JSON.stringify(src.b)),d=BK[top[0].op];
+if(isRep(d)){const th={T,s:{id:src.id,b:[]},key,dead:false,stop:false};th.gen=(function*(){const v=yield* evg(top[0],T,th);if(!th.stop)tapValue(rect,v)})();RT.threads.push(th);RT.tmap.set(key,th);ensureLoop()}
+else{const body=d.kind=='hat'?top.slice(1):top;if(body.length)startScript(T,{id:src.id,b:[{op:'_tap',in:{}}].concat(body)})}/* startScript は先頭(ハット)を飛ばして実行する */
+if(se)se.classList.add('running');updateRunUI()}
+function tapValue(r,v){const gp=q('#scn')||document.body,b=el('div','sb-val');b.textContent=typeof v=='number'&&!Number.isInteger(v)?String(Math.round(v*1e6)/1e6):String(v);
+b.style.cssText='position:fixed;z-index:60;max-width:240px;max-height:40vh;overflow:auto;overflow-wrap:anywhere;padding:5px 10px;border-radius:8px;background:#fff;color:#222;border:1px solid #b8c0cc;box-shadow:0 2px 8px #0004;font-size:13px';
+gp.querySelectorAll('.sb-val').forEach(x=>x.remove());gp.append(b);
+b.style.left=Math.max(4,Math.min(innerWidth-b.offsetWidth-4,r.left+r.width/2-b.offsetWidth/2))+'px';b.style.top=Math.max(4,Math.min(innerHeight-b.offsetHeight-4,r.bottom+4))+'px';
+const cl=()=>{b.remove();removeEventListener('pointerdown',out,true)},out=e=>{if(!b.contains(e.target))cl()};setTimeout(()=>addEventListener('pointerdown',out,true),0);setTimeout(cl,4000)}
+H.tapRun=tapRun;
 function pruneScripts(o){o.sc=o.sc.filter(s=>s.b.length)}
 function beginDrag(e){const o=OBJ();if(!o)return;const be=PD.be;let held;
 if(PD.pal){if(PD.bp){const se=be.closest('.sb-script'),it=se&&se._bp;if(!it||!bpUsable(it,1))return;held={arr:JSON.parse(JSON.stringify(it.blocks)),bp:it}}else{const m=JSON.parse(JSON.stringify(be._b));held={arr:[m]}}}
@@ -1542,10 +1590,14 @@ toListIndex:(i,len,all)=>{if(typeof i!=='number'){if(i==='all')return all?'ALL':
 const EXW=new WeakMap();
 function exTarget(T,src){const cache=src?src.targets:EXW;let w=cache.get(T);if(w)return w;
 w=src?new src.canvas.RenderedTarget(T):{};Object.defineProperties(w,Object.getOwnPropertyDescriptors({get x(){return T.x},set x(v){T.x=cl(toNum(v))},get y(){return T.y},set y(v){T.y=cl(toNum(v))},get direction(){return T.dir},set direction(v){T.dir=normDir(toNum(v))},get size(){return T.size},set size(v){T.size=clamp(toNum(v),0,1e4)},get visible(){return!!T.vis},set visible(v){T.vis=!!v},
-get currentCostume(){return costList(T).indexOf(T.c)},id:T.isClone?T.id:(T.src||T).id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},variables:{},getName:()=>T.stage?'Stage':T.name,getBounds(){const b=aabb(corners(T));return{left:b[0]-240,right:b[2]-240,top:180-b[1],bottom:180-b[3]}},lookupVariableByNameAndType:()=>null,
+get currentCostume(){return costList(T).indexOf(T.c)},id:T.isClone?T.id:(T.src||T).id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},get variables(){return exVars(T)},getName:()=>T.stage?'Stage':T.name,getBounds(){const b=aabb(corners(T));return{left:b[0]-240,right:b[2]-240,top:180-b[1],bottom:180-b[3]}},lookupVariableByNameAndType(n,t){return exLookup(this,n,t)},
 setXY(x,y){T.x=cl(toNum(x));T.y=cl(toNum(y))},setDirection(d){T.dir=normDir(toNum(d))},setSize(s){T.size=clamp(toNum(s),0,1e4)},setVisible(v){T.vis=!!v},
 setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));cache.set(T,w);EXR.drawableFor(T);return w}
-const exStage={isStage:true,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null};
+const exStage={isStage:true,get variables(){return exVars(null)},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType(n,t){return exLookup(this,n,t)}};
+/* 変数を Scratch 形式 {id:{name,value}} で見せる。T=null はステージ(全オブジェクト共通の変数) */
+function exVars(T){const out={},add=(m,p)=>{if(m)for(const n of Object.keys(m))out[p+n]={id:p+n,name:n,type:'',get value(){return m[n]},set value(v){m[n]=v}}};
+if(!T||T.stage)add(RT?RT.g:(SC()&&SC().gvars),'g:');if(T)add(T.vars,(T.id||'')+':');return out}
+const exLookup=(w,n,t)=>t?null:Object.values(w.variables).find(v=>v.name===n)||null;
 /* ステージのオブジェクトが無いときの背景(シェーダー拡張の「Stage」指定用) */
 const exBack={id:'_stage_',isStage:true,drawableID:-1,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null,x:0,y:0,size:100,direction:90,visible:true};
 /* runtime.extensionStorage: 拡張機能の設定。プロジェクトと一緒に保存する */
@@ -1555,6 +1607,7 @@ function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.lo
 function exRuntime(src){const rt={get targets(){const L=stList().map(T=>exTarget(T,src));if(!stList().some(o=>o.stage))L.unshift(exBack);return L},extensionStorage:exStore(src),get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
 ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
 startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
+getEditingTarget:()=>{const o=OBJ();if(!o)return null;const T=(RT&&RT.list.find(t=>!t.isClone&&t.src===o))||o;return{get variables(){return exVars(T)},isStage:!!o.stage,getName:()=>o.name}},
 on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;return rt}
 const exEmit=(n,...a)=>{for(const s of EX.src)(s.ev[n]||[]).slice().forEach(f=>{try{f(...a)}catch(e){exErr(e)}})};
 const exUrlOk=u=>/^(https?:|data:|blob:)/i.test(String(u));
@@ -1563,8 +1616,10 @@ BT={COMMAND:'command',REPORTER:'reporter',BOOLEAN:'Boolean',HAT:'hat',EVENT:'eve
 AT={ANGLE:'angle',BOOLEAN:'Boolean',COLOR:'color',NUMBER:'number',STRING:'string',MATRIX:'matrix',NOTE:'note',IMAGE:'image',COSTUME:'costume',SOUND:'sound'};
 return{BlockType:BT,ArgumentType:AT,TargetType:{SPRITE:'sprite',STAGE:'stage'},Cast:CAST,
 extensions:{register:inst=>exRegister(src,inst),unsandboxed:true,isPenguinMod:false},
-vm:{runtime:rt,renderer:src.canvas.renderer,exports:{RenderedTarget:src.canvas.RenderedTarget},extensionManager:{refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()}}},runtime:rt,
-translate:Object.assign((s,p)=>{let x=typeof s=='string'?s:(s&&s.default)||'';if(p)for(const k in p)x=x.split('{'+k+'}').join(String(p[k]));return x},{setup(){},language:'ja'}),
+renderer:src.canvas.renderer,
+vm:{on:(n,f)=>rt.on(n,f),off:(n,f)=>rt.off(n,f),removeListener:(n,f)=>rt.off(n,f),runtime:rt,renderer:src.canvas.renderer,exports:{RenderedTarget:src.canvas.RenderedTarget},extensionManager:{refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()}}},runtime:rt,
+translate:Object.assign((s,p)=>{const o=s&&typeof s=='object',d=typeof s=='string'?s:(o&&s.default)||'',id=o&&s.id?s.id:'_'+d;let x=Object.prototype.hasOwnProperty.call(src.tr,id)?String(src.tr[id]):d;if(x!==d&&d)src.rev.set(x,d);if(p)for(const k in p)x=x.split('{'+k+'}').join(String(p[k]));return x},{setup(m){if(m&&m.ja)Object.assign(src.tr,m.ja)},language:'ja'}),
+canEmbed:u=>Promise.resolve(exUrlOk(u)),
 canFetch:u=>Promise.resolve(exUrlOk(u)),fetch:async(u,o)=>{if(!exUrlOk(u))throw Error('許可されていないURLです: '+u);return fetch(u,o)},
 canOpenWindow:u=>Promise.resolve(/^https?:/i.test(String(u))),openWindow:async(u,f)=>{if(!/^https?:/i.test(String(u)))throw Error('http(s)のURLだけ開けます');if(!await uiConfirm('拡張機能が新しいタブで次のページを開こうとしています:\n'+u+'\n\n開きますか?','開く'))throw Error('ユーザーが拒否しました');return window.open(u,'_blank','noopener,noreferrer')},
 canRedirect:()=>Promise.resolve(false),redirect:()=>Promise.reject(Error('このページの移動は許可されていません'))}}
@@ -1609,7 +1664,7 @@ ext.id=id;ext.name=String(info.name||id).slice(0,40);ext.color=/^#[0-9a-f]{6}$/i
 const menus=info.menus&&typeof info.menus=='object'?info.menus:{},mk=n=>'x:'+id+':'+n;
 for(const n of Object.keys(menus)){const m=menus[n],items=Array.isArray(m)?m:(m&&m.items),key=mk(n);ext.menus.push(key);
 menuDefs[key]=()=>{let a=items;try{if(typeof a=='string'){const f=ext.inst[a];a=typeof f=='function'?f.call(ext.inst):[]}}catch(e){exErr(e);a=[]}if(!Array.isArray(a))a=[];
-const out=a.slice(0,500).map(x=>x&&typeof x=='object'?[String(x.value),String(x.text==null?x.value:x.text)]:[String(x),String(x)]);const all=exFontMenu(n,out);return all.length?all:[['','(なし)']]}}
+const out=a.slice(0,500).map(x=>x&&typeof x=='object'?[String(x.value),String(x.text==null?x.value:x.text)]:[String(ext.src.rev.get(x)??x),String(x)]);const all=exFontMenu(n,out);return all.length?all:[['','(なし)']]}}
 const KINDS={command:'stack',reporter:'r',Boolean:'b',hat:'hat',event:'hat',loop:'c',conditional:'c'};
 for(const bi of(Array.isArray(info.blocks)?info.blocks:[])){
 if(bi==='---'){ext.items.push({t:'sep'});continue}if(!bi||typeof bi!='object')continue;const bt=bi.blockType||'command';
@@ -1670,12 +1725,13 @@ for(const s of EX.src)for(const e of s.exts){CATS.push({id:e.cat,n:e.name,c:e.co
 EXA=Object.values(BK).some(d=>d.ex&&(d.kind=='r'||d.kind=='b'));exCss();if(!CATS.some(c=>c.id==WS.cat))WS.cat='motion';if(H.refresh&&!EX.quiet)H.refresh()}
 {const _rc=renderCats;renderCats=function(){_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add',ic('sc_ext',18)+'<span>拡張機能</span>');b.type='button';b.title='拡張機能を追加・管理(TurboWarp形式のJavaScript拡張機能)';b.onclick=exDialog;c.prepend(b)}}
 /* ---------- 読み込み・削除・保存 ---------- */
-function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true};try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);src.rt=exRuntime(src);EX.src.push(src);
-try{new Function('Scratch',code)(exAPI(src))}catch(e){exUnload(src,false);throw e}(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
+function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);EX.src.push(src);
+const host=exBox(),had=host?new Set(host.children):null,track=()=>{if(host)for(const n of host.children)if(!had.has(n)&&!n.classList.contains('ex-ov')&&!EX.src.some(x=>x.dom.includes(n)))src.dom.push(n)};
+try{new Function('Scratch',code)(exAPI(src));track()}catch(e){track();exUnload(src,false);throw e}exSync();(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
 function exPurge(ops){const isX=b=>b&&typeof b=='object'&&ops.has(b.op),fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isX(v))b.in[k]=dflIn(b,k);else fix(v)}}},
 rm=a=>{for(let i=a.length-1;i>=0;i--){const b=a[i];if(isX(b)){a.splice(i,1);continue}fix(b);if(b.c)for(const k in b.c)rm(b.c[k])}};
 S.scenes.forEach(s=>s.objs.forEach(o=>{o.sc=o.sc.filter(z=>!(z.b[0]&&isX(z.b[0])&&BK[z.b[0].op]&&BK[z.b[0].op].kind=='hat'));o.sc.forEach(z=>rm(z.b));o.sc=o.sc.filter(z=>z.b.length)}))}
-function exUnload(src,purge){const ops=new Set();src.exts.forEach(e=>e.ops.forEach(o=>ops.add(o)));if(purge)exPurge(ops);EXR.release(src);src.ev={};src.targets=new WeakMap();src.exts.forEach(exUndef);const i=EX.src.indexOf(src);if(i>=0)EX.src.splice(i,1);exAfter()}
+function exUnload(src,purge){const ops=new Set();src.exts.forEach(e=>e.ops.forEach(o=>ops.add(o)));if(purge)exPurge(ops);(src.ev.RUNTIME_DISPOSED||[]).slice().forEach(f=>{try{f()}catch(e){exErr(e)}});for(const el0 of[...src.ov.keys()])src.canvas.renderer.removeOverlay(el0);src.dom.forEach(n=>n.remove());src.dom=[];EXR.release(src);src.ev={};src.targets=new WeakMap();src.exts.forEach(exUndef);const i=EX.src.indexOf(src);if(i>=0)EX.src.splice(i,1);exAfter();if(purge)histReset()/* 消したブロックは戻せないので履歴を消す */}
 const exOk=r=>r&&typeof r=='object'&&typeof r.code=='string'&&r.code.length<=3e6;
 H.exPack=()=>EX.src.map(s=>({kind:'custom',name:s.name,code:s.code,url:s.url||undefined,ids:s.exts.map(e=>e.id),storage:Object.keys(s.storage).length?s.storage:undefined}));
 H.exRestore=(list,opt)=>{EX.quiet=1;try{return exRestore0(list,opt)}finally{EX.quiet=0}};
@@ -1795,6 +1851,25 @@ panels.url.append(gal);
 const lh=el('h4');lh.textContent='読み込み済み';body.append(note,tabs,panels.file,panels.text,panels.url,msg,lh,list);
 const acts=el('div','acts');acts.append(btn('閉じる',close,1));dl.append(h,body,acts);ov.append(dl);document.body.append(ov);show('file');renderList()}
 H.exDialog=exDialog;
+/* ---------- ステージへの重ね表示(HTML要素・拡張機能独自のcanvas) と 毎コマの renderer.draw ---------- */
+const exBox=()=>R.cv&&R.cv.parentElement;
+let _exRO=null,_exInDraw=false;
+/* ステージのcanvasが実際に表示されている位置と大きさに、重ねた要素を合わせる */
+function exSync(){const cv=R.cv;if(!cv||!EX.src.some(s=>s.ov.size||s.dom.length))return;const l=cv.offsetLeft+cv.clientLeft,t=cv.offsetTop+cv.clientTop,w=cv.clientWidth,h=cv.clientHeight,
+put=n=>Object.assign(n.style,{left:l+'px',top:t+'px',width:w+'px',height:h+'px'});
+for(const s of EX.src){s.dom.forEach(put);for(const o of s.ov.values()){put(o.clip);const c=o.mode=='scale-centered';
+Object.assign(o.inner.style,c?{left:'50%',top:'50%',width:'0',height:'0',transform:'scale('+w/480+')'}:{left:'0',top:'0',width:'100%',height:'100%',transform:''})}}}
+function exWatch(){if(_exRO||!window.ResizeObserver||!exBox())return;_exRO=new ResizeObserver(exSync);_exRO.observe(R.cv);_exRO.observe(exBox())}
+function exHost(src){preStage();const r=src.canvas.renderer,base=()=>{if(!_exInDraw&&!src.released&&S.open)drawStage()};
+r.draw=base;src.baseDraw=base;
+Object.defineProperty(r,'dirty',{configurable:true,get:()=>true,set(v){if(v&&S.open&&!(RT&&!RT.halt&&!RT.pause&&RT.raf))redraw()}});
+/* 画面のcanvasの隣に自分のcanvasを置く拡張機能には、表示中のステージcanvasを渡す(それ以外はこれまで通りWebGL用canvas) */
+if(/canvas\s*\??\.\s*parent(Element|Node)/.test(src.code)){const d=Object.getOwnPropertyDescriptor(r,'canvas');Object.defineProperty(r,'canvas',{configurable:true,get:()=>R.cv||d.get.call(r)});exWatch()}
+r.addOverlay=(node,mode)=>{const host=exBox(),clip=document.createElement('div'),inner=document.createElement('div');clip.className='ex-ov';clip.style.cssText='position:absolute;overflow:hidden;pointer-events:none;z-index:2';inner.style.cssText='position:absolute;transform-origin:0 0';inner.append(node);clip.append(inner);const o={element:node,container:clip,clip,inner,mode:mode||'scale'};src.ov.set(node,o);if(host)host.append(clip);exWatch();exSync();return o};
+r.removeOverlay=node=>{const o=src.ov.get(node);if(o){o.clip.remove();src.ov.delete(node)}};
+r._updateOverlays=exSync}
+function exAfterDraw(){if(_exInDraw)return;const L=EX.src.filter(s=>s.canvas.renderer.draw!==s.baseDraw);if(!L.length)return;_exInDraw=true;try{for(const s of L){try{s.canvas.renderer.draw()}catch(e){exErr(e)}}}finally{_exInDraw=false}}
+{const base=drawStage;drawStage=function(){base();exAfterDraw()}}
 /* ---------- Canvas描画API互換層: 拡張機能単位の状態・解放・クローン ---------- */
 let exFrame=0;
 function exRedraw(){

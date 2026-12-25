@@ -866,12 +866,12 @@ const serC=c=>({n:c.n,k:c.k,w:c.w,h:c.h,cx:c.cx,cy:c.cy,res:RS(c),sh:c.sh,ly:c.k
 function ser(noSnd){spSave();return JSON.stringify({v:4,ci,fonts,pal,cur:curState(),spi:SPI,prj:PRJ,sp:SPS.map(s=>({n:s.n,st:s.stage?1:0,ci:s.ci,ex:s.ex,snd:noSnd?{}:Object.fromEntries(Object.entries(s.snd||{}).map(([k,v])=>[k,u2b(v)])),cs:s.cs.map(serC)}))},rep)}
 /* ===== 読み込み進捗オーバーレイ / 時間分割 ===== */
 const PG={el:null};
-function progBegin(msg){if(PG.el)return progSet(0,msg);const e=document.createElement('div');e.id='pgov';e.setAttribute('role','alertdialog');e.setAttribute('aria-live','polite');
+function progBegin(msg){if(window.ES_QUIET)return;if(PG.el)return progSet(0,msg);const e=document.createElement('div');e.id='pgov';e.setAttribute('role','alertdialog');e.setAttribute('aria-live','polite');
 e.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,24,40,.45);display:flex;align-items:center;justify-content:center;touch-action:none';
 e.innerHTML='<div style="background:#fff;color:#222;border-radius:14px;padding:18px 22px;width:min(340px,86vw);box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:14px"><div id="pgt" style="font-weight:600;margin-bottom:10px;word-break:break-all"></div><div style="height:12px;background:#e4e8f0;border-radius:6px;overflow:hidden"><div id="pgb" style="height:100%;width:0;background:#855cd6;transition:width .12s"></div></div><div id="pgp" style="margin-top:8px;text-align:right;font-variant-numeric:tabular-nums"></div></div>';
 document.body.append(e);PG.el=e;progSet(0,msg)}
-function progSet(v,msg){if(!PG.el)return;v=Math.max(0,Math.min(1,v));PG.el.querySelector('#pgt').textContent=msg||'';PG.el.querySelector('#pgb').style.width=(v*100).toFixed(1)+'%';PG.el.querySelector('#pgp').textContent=Math.round(v*100)+'%'}
-function progEnd(){if(PG.el){PG.el.remove();PG.el=null}}
+function progSet(v,msg){if(window.ES_QUIET)return;if(!PG.el)return;v=Math.max(0,Math.min(1,v));PG.el.querySelector('#pgt').textContent=msg||'';PG.el.querySelector('#pgb').style.width=(v*100).toFixed(1)+'%';PG.el.querySelector('#pgp').textContent=Math.round(v*100)+'%'}
+function progEnd(){if(window.ES_QUIET)return;if(PG.el){PG.el.remove();PG.el=null}}
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));let SL_T0=0;
 async function slice(){if(performance.now()-SL_T0>14){await yieldUI();SL_T0=performance.now()}}
 let LOADING=0;
@@ -889,7 +889,7 @@ outS.push({n:sq.st?'Stage':String(sq.n||'スプライト'),cs:out,ci:Math.min(Ma
 progSet(1,'仕上げ中…');await yieldUI();
 if(TE)teEnd();bcommit();sel=[];selPt=-1;
 PRJ=o.prj&&typeof o.prj=='object'?{monitors:o.prj.monitors||[],extensions:o.prj.extensions||[],extensionURLs:o.prj.extensionURLs||{}}:{monitors:[],extensions:[],extensionURLs:{}};
-SPS=outS;SPI=Math.min(Math.max(0,o.spi|0),SPS.length-1);cs=SPS[SPI].cs;list.force=1;go(Math.min(SPS[SPI].ci,cs.length-1));fit();fonts.forEach(regFont);if(o.cur)applyCur(o.cur);sync();spUI()}
+SPS=outS;SPI=Math.min(Math.max(0,o.spi|0),SPS.length-1);cs=SPS[SPI].cs;list.force=1;go(Math.min(SPS[SPI].ci,cs.length-1));if(!window.ES_QUIET)fit();fonts.forEach(regFont);if(o.cur)applyCur(o.cur);sync();spUI()}
 finally{LOADING=0;progEnd()}}
 function load(t){return loadAsync(t).catch(x=>{alert('読み込みに失敗しました')})}
 function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>EditorS 画面を追加</title>
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#855cd6;font:13px system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box}
+#bar{display:flex;gap:4px;padding:3px;align-items:center;justify-content:space-between}
+#bar span{display:flex;gap:4px}
+select,button{min-height:34px;border:0;border-radius:8px;background:#fff;color:#4a2fa0;font:700 13px system-ui,sans-serif;padding:0 8px}
+#wrap{flex:1;position:relative;min-height:0;overflow:hidden}
+#bar[hidden]{display:none}
+#right,#div,#f0{position:absolute;top:0;bottom:0}
+#right{transition:transform .35s ease;transform:translateX(105%);visibility:hidden;box-shadow:-4px 0 14px #0004}
+#right.open{transform:none;visibility:visible}
+#right iframe{width:100%}
+#add{position:fixed;right:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;padding:12px 5px;border-radius:10px 0 0 10px;background:#855cd6;color:#fff;box-shadow:0 2px 8px #0004;z-index:2}
+#add[hidden]{display:none}
+#right{transition:transform .35s ease,visibility .35s}
+iframe{border:0;background:#fff;height:100%}
+#div{width:14px;z-index:1;cursor:col-resize;touch-action:none;background:linear-gradient(90deg,#855cd6 5px,#fff 5px,#fff 9px,#855cd6 9px)}
+.drag iframe{pointer-events:none}
+</style></head><body>
+<div id="bar" hidden>
+ <span><select id="s0" aria-label="左のエディター"></select><button id="r0" title="左を読み込み直す">⟳</button></span>
+ <span><button id="swap" title="左右を入れ替える">⇄</button><button id="end">画面を閉じる</button></span>
+ <span><select id="s1" aria-label="右のエディター"></select><button id="r1" title="右を読み込み直す">⟳</button></span>
+</div>
+<div id="wrap"><iframe id="f0" name="es-pane-0" title="左" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe><div id="div" hidden></div><div id="right"><iframe name="es-pane-1" title="右" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe></div></div>
+<button id="add">画面を追加</button>
+<script>
+const ED=[['costume','コスチューム'],['anim','プログラミング'],['ae','アニメーション'],['sound','音'],['composer','作曲'],['three','3D'],['sprite','シート'],['map','マップ'],['font','Font']]
+const $=id=>document.getElementById(id),F=[...document.querySelectorAll('iframe')],S=[$('s0'),$('s1')]
+let st={k:['costume','anim'],w:50}
+try{Object.assign(st,JSON.parse(localStorage.getItem('es_split')))}catch(e){}
+const save=()=>{try{localStorage.setItem('es_split',JSON.stringify(st))}catch(e){}}
+let open=false,flip=false,timer
+const R=$('right')
+/* 左右の位置と幅。右の画面はスライドし終わってから左を縮める(動きをなめらかにするため) */
+const place=(el,x,w)=>{el.style.left=x+'%';el.style.width=w+'%'}
+const size=()=>{const l=st.w,r=100-l
+ place(R,flip?0:l,r);place(F[0],open&&flip?r:0,open?l:100)
+ $('div').style.left='calc('+(flip?r:l)+'% - 7px)'}
+const show=()=>{open=true;clearTimeout(timer);$('add').hidden=true;$('bar').hidden=false
+ if(!F[1].getAttribute('src'))load(1)
+ place(R,flip?0:st.w,100-st.w);R.getBoundingClientRect();R.classList.add('open')
+ timer=setTimeout(()=>{size();$('div').hidden=false},360)}
+const hide=()=>{open=false;clearTimeout(timer);$('div').hidden=true;size();R.classList.remove('open');$('bar').hidden=true;$('add').hidden=false}
+const load=i=>{if(typeof ready!=='undefined')ready[i]=false;F[i].src='index.html?pane='+i+'&t='+Date.now()+'#'+st.k[i]}
+const lock=()=>S.forEach((s,i)=>{s.value=st.k[i];[...s.options].forEach(o=>o.disabled=o.value===st.k[1-i])})
+S.forEach((s,i)=>{ED.forEach(([v,t])=>s.add(new Option(t,v)))
+ s.onchange=()=>{st.k[i]=s.value;lock();save();F[i].contentWindow.postMessage({esSplit:s.value},'*')}
+ $('r'+i).onclick=()=>{if(confirm('この側を読み込み直します。保存していない作業は失われることがあります。'))load(i)}})
+/* 入れ替えは枠を作り直さず、位置だけ変える(作業中の内容を保つ) */
+$('swap').onclick=()=>{flip=!flip;size();$('bar').style.flexDirection=flip?'row-reverse':'row'}
+$('end').onclick=hide
+$('add').onclick=show
+const d=$('div'),W=$('wrap')
+d.onpointerdown=e=>{d.setPointerCapture(e.pointerId);W.classList.add('drag')}
+d.onpointermove=e=>{if(!d.hasPointerCapture(e.pointerId))return;const r=W.getBoundingClientRect();let p=(e.clientX-r.left)/r.width*100;if(flip)p=100-p;st.w=Math.min(80,Math.max(20,p));size()}
+d.onpointerup=d.onpointercancel=()=>{W.classList.remove('drag');save()}
+/* 片方の編集をもう片方へ届ける。読み込みが終わった側には、相手の今の内容を渡す */
+const ready=[false,false]
+addEventListener('message',e=>{const i=F.findIndex(f=>f.contentWindow===e.source),d=e.data
+ if(i<0||!d)return
+ const o=F[1-i].contentWindow
+ if(d.esData&&ready[1-i])o.postMessage({esApply:d.esData},'*')
+ if(d.esReady){ready[i]=true;if(ready[1-i])o.postMessage({esPull:1},'*')}})
+const from=location.hash.slice(1)
+if(ED.some(e=>e[0]===from))st.k[0]=from
+if(st.k[0]===st.k[1])st.k[1]=st.k[0]==='anim'?'costume':'anim'
+lock();size();load(0);load(1)
+/* 右の画面の準備ができてから出す */
+F[1].addEventListener('load',()=>setTimeout(show,500),{once:true})
+</script></body></html>

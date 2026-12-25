@@ -1733,19 +1733,28 @@ const atrTpl=d=>{let n=0;const ids=[];const s=d.parts0.map(p=>p.i?(ids.push(p.i)
 function atrParts(t,ids){const a=t.split(/[{｛]\s*(\d+)\s*[}｝]/),out=[],seen=new Set();for(let i=0;i<a.length;i++){if(i%2){const n=+a[i];if(n>=ids.length||seen.has(n))return null;seen.add(n);out.push({i:ids[n]})}else if(a[i])out.push({t:a[i]})}return seen.size==ids.length?out:null}
 /* 今の表示状態に合わせて差し替える。まだ訳がない文字列を返す */
 function atrApply(){const miss=new Set(),get=s=>{if(!ATR.on||!atrNeed(s))return null;if(ATR.map[s]!=null)return ATR.map[s];miss.add(s);return null};
-for(const op in BK){const d=BK[op];if(!d.parts0){d.parts0=d.parts;d.els0=d.els}const{s,ids}=atrTpl(d),t=get(s),p=t!=null?atrParts(t,ids):null;d.parts=p||d.parts0;d.trs=p?t:'';d.els=get(d.els0)||d.els0}
+for(const op in BK){const d=BK[op];if(!d.parts0){d.parts0=d.parts;d.els0=d.els}const{s,ids}=atrTpl(d),t=get(s),p=t!=null?atrParts(t,ids):null;d.parts=p||(t!=null?d.parts0.map(x=>x.i?x:{t:get(x.t.trim())||x.t}):d.parts0);d.trs=d.parts===d.parts0?'':d.parts.map(x=>x.t||'').join('');d.els=get(d.els0)||d.els0}
 for(const k of CATS){if(k.n0==null)k.n0=k.n;k.n=get(k.n0)||k.n0}
 for(const src of EX.src)for(const e of src.exts){for(const it of e.items)if(it.text!=null){if(it.text0==null)it.text0=it.text;it.text=get(it.text0)||it.text0}
 for(const key of e.menus){const f=menuDefs[key];if(!f)continue;if(!f.tr){const w=()=>f().map(([v,t])=>[v,(ATR.on&&ATR.map[t])||t]);w.tr=f;menuDefs[key]=w}if(ATR.on)try{f().forEach(x=>get(x[1]))}catch(err){}}}
 return miss}
-async function atrFetch(list){let i=0,fail=0;const one=async()=>{while(i<list.length&&fail<5){const s=list[i++],c=new AbortController(),tm=setTimeout(()=>c.abort(),10000);
-try{const r=await fetch(ATR.URL+encodeURIComponent(s),{signal:c.signal});const t=(await r.json()).result;if(typeof t!='string'||!t)throw Error('empty');ATR.map[s]=t.slice(0,300)}catch(e){fail++}finally{clearTimeout(tm)}}};
-await Promise.all([one(),one(),one(),one()]);try{localStorage.setItem('ced_tr_map',JSON.stringify(ATR.map))}catch(e){}return fail}
+/* 翻訳先は上から順に試す。うまくいった所を次から先に使う */
+async function atrGet(url,pick){const c=new AbortController(),tm=setTimeout(()=>c.abort(),8000);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error('HTTP '+r.status);const t=pick(await r.json());if(typeof t!='string'||!t)throw Error('空の応答');return t}finally{clearTimeout(tm)}}
+let atrLocal=null,atrBest=0,atrWhy='';
+const atrWays=[
+['ブラウザ内蔵',async s=>{if(!self.Translator)throw Error('非対応');if(!atrLocal){const o={sourceLanguage:'en',targetLanguage:'ja'};if(await Translator.availability(o)!='available')throw Error('未準備');atrLocal=await Translator.create(o)}return atrLocal.translate(s)}],
+['TurboWarp',s=>atrGet(ATR.URL+encodeURIComponent(s),j=>j.result)],
+['Scratch',s=>atrGet('https://translate-service.scratch.mit.edu/translate?language=ja&text='+encodeURIComponent(s),j=>j.result)],
+['MyMemory',s=>atrGet('https://api.mymemory.translated.net/get?langpair=en%7Cja&q='+encodeURIComponent(s),j=>j.responseStatus==200?j.responseData.translatedText:'')]];
+async function atrOne(s){const why=[];for(let n=0;n<atrWays.length;n++){const k=(atrBest+n)%atrWays.length,[name,f]=atrWays[k];try{const t=await f(s);atrBest=k;return t}catch(e){why.push(name+': '+(e&&e.name=='AbortError'?'時間切れ':e&&e.message||e))}}atrWhy=why.join(' / ');throw Error(atrWhy)}
+async function atrFetch(list){let todo=list,row=0;for(let round=0;round<3&&todo.length&&row<8;round++){if(round)await new Promise(r=>setTimeout(r,3000*round));row=0;let i=0;const q=todo,left=[];
+const one=async()=>{while(i<q.length&&row<8){const s=q[i++];try{ATR.map[s]=(await atrOne(s)).slice(0,300);row=0}catch(e){row++;left.push(s)}}};await Promise.all([one(),one()]);todo=left.concat(q.slice(i))}
+try{localStorage.setItem('ced_tr_map',JSON.stringify(ATR.map))}catch(e){}return todo.length}
 const atrFailed=new Set();
 async function atrRun(){if(ATR.busy)return;const list=[...atrApply()].filter(s=>!atrFailed.has(s));if(!list.length)return;ATR.busy=true;toast('翻訳中…('+list.length+'件)');
-const fail=await atrFetch(list);list.forEach(s=>{if(ATR.map[s]==null)atrFailed.add(s)});ATR.busy=false;if(fail)toast('翻訳できない文字がありました。通信を確認して、翻訳を一度切ってから入れ直してください');if(H.refresh)H.refresh()}
-async function atrToggle(){if(!ATR.on){let ok=false;try{ok=localStorage.getItem('ced_tr_ok')=='1'}catch(e){}
-if(!ok){if(!await uiConfirm('ブロックの文字を日本語に翻訳します。\n翻訳する文字(拡張機能のブロック名やメニュー項目)は、TurboWarpの翻訳サーバーに送信されます。','翻訳する'))return;try{localStorage.setItem('ced_tr_ok','1')}catch(e){}}}
+const fail=await atrFetch(list);list.forEach(s=>{if(ATR.map[s]==null)atrFailed.add(s)});ATR.busy=false;if(fail)uiConfirm(fail+'件を翻訳できませんでした。「原文に戻す」→「日本語に翻訳」で残りを再試行できます。\n原因: '+atrWhy,'閉じる');if(H.refresh)H.refresh()}
+async function atrToggle(){if(!ATR.on){let ok=false;try{ok=localStorage.getItem('ced_tr_ok2')=='1'}catch(e){}
+if(!ok){if(!await uiConfirm('ブロックの文字を日本語に翻訳します。\n翻訳する文字(拡張機能のブロック名やメニュー項目)は、翻訳サービス(TurboWarp・Scratch・MyMemory)に送信されることがあります。','翻訳する'))return;try{localStorage.setItem('ced_tr_ok2','1')}catch(e){}}}
 ATR.on=!ATR.on;atrFailed.clear();try{localStorage.setItem('ced_tr_on',ATR.on?'1':'0')}catch(e){}if(H.refresh)H.refresh()}
 {const _rc=renderCats;renderCats=function(){atrApply();_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add');b.type='button';b.textContent=ATR.on?'原文に戻す':'日本語に翻訳';b.onclick=atrToggle;const x=c.querySelector('.ex-add');if(x)x.after(b);else c.prepend(b);if(ATR.on)setTimeout(atrRun,0)}}
 /* ---------- 読み込み・削除・保存 ---------- */

@@ -124,6 +124,7 @@ python3 -m http.server 8000
 | Paper.js 0.12.17 | cdnjs（`index.html` の `<script>`） | 結合・マスク・減算・フィルター・切り取り・ベクター消しゴム | 該当機能を使うと「Paper.jsを読み込めませんでした」と表示（他の機能は動く） |
 | Google Fonts | fonts.googleapis.com | Webフォントの選択・プレビュー | そのフォントだけ使えない |
 | TurboWarp拡張 | 利用者が指定したURL | 「カスタム拡張機能」の読込（任意） | 読み込み失敗の表示 |
+| TurboWarp翻訳サーバー | ブロック名・メニュー項目の文字 | 「日本語に翻訳」(任意) | 原文のまま表示 |
 
 GitHub Pages（https）ならどれも問題なく使えます。
 Paper.jsを**オフラインでも使えるようにしたい**場合：`paper-core.min.js`（0.12.17）をダウンロードして

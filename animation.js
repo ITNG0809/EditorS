@@ -316,12 +316,12 @@ if(narrow){R.g2.append(R.bigb,R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,
 else {R.g2.append(R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.g2);R.bar.replaceChildren(R.run,R.stSp,R.res,R.gd,R.bigb,R.fsb)}/* 書き出し・読み込み系は、画面の広さに関わらず上のバーに置く */
 R.root.classList.toggle('run-top',!!narrow);setTimeout(()=>{if(S.open){fitStage();redraw()}},0)}
 function setPanel(k){S.panel=k;R.root.dataset.panel=k;R.tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p==k));fitStage();redraw();if(k=='code'&&H.renderWS)H.renderWS()}
-const RES=[1,2,3,4,6];try{const v=+localStorage.getItem('ced_scn_res');S.res=RES.includes(v)?v:0}catch(e){S.res=0}
+const RES=[3,4,6];try{const v=+localStorage.getItem('ced_scn_res');S.res=RES.includes(v)?v:0}catch(e){S.res=0}
 function buildResSel(){const w=mkSel();w.setOptions([['0','画質: 自動'],...RES.map(n=>[String(n),'画質: '+480*n+'×'+360*n])]);w.value=String(S.res);w.title='ステージの描画の解像度';w.setAttribute('aria-label','ステージの解像度');
 w.onchange=()=>{S.res=+w.value||0;try{localStorage.setItem('ced_scn_res',S.res)}catch(e){}fitStage();redraw()};return w}
 function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:2,pv=S.fs?0:10,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pv;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy)w=Math.min(517,Math.max(297,(R.root.clientHeight-130)*.5*4/3));w=Math.max(S.fs?40:160,Math.floor(w));
 /* 通常の2列表示では、右の列の幅をステージの幅にぴったり合わせる(ステージの左右に空白ができない。余った幅はコード側へ) */
-if(!flexy)R.root.style.setProperty('--rw',(w+3)+'px');else R.root.style.removeProperty('--rw');const h=Math.round(w*.75),d=devicePixelRatio||1,k=S.res||Math.min(S.fs?6:1e9,2*Math.max(1,Math.ceil(w*d/960-.02)))/* S.res: 選んだ解像度(倍)。0=自動 */;cv.style.width=w+'px';cv.style.height=h+'px';
+if(!flexy)R.root.style.setProperty('--rw',(w+3)+'px');else R.root.style.removeProperty('--rw');const h=Math.round(w*.75),d=devicePixelRatio||1,k=Math.max(S.res||0,Math.min(S.fs?6:1e9,2*Math.max(1,Math.ceil(w*d/960-.02))))/* S.res: 選んだ解像度(倍)。0=自動。表示サイズより粗くはしない */;cv.style.width=w+'px';cv.style.height=h+'px';
 const W=Math.round(480*k),Hh=Math.round(360*k);if(cv.width!=W||cv.height!=Hh){cv.width=W;cv.height=Hh}}
 
 /* ---------- 全画面(ステージを画面いっぱいに拡大。4:3のまま最大に広げる) ---------- */
@@ -871,7 +871,7 @@ let mx=0,my=0;o.sc.forEach(s=>{const e=renderScript(s,false);e.style.left=s.x+'p
 wsc.querySelectorAll(':scope > .sb-script').forEach(e=>{mx=Math.max(mx,e._s.x+e.offsetWidth);my=Math.max(my,e._s.y+e.offsetHeight)});WS.cw=DG?Math.max(WS.cw,mx+300):mx+300;WS.ch=DG?Math.max(WS.ch,my+300):my+300;applyZoom();markRunning()}
 function renderPal(){const p=WS.pal;if(!p)return;const o=OBJ(),cat=WS.cat;p.innerHTML='';const add=op=>{const b=mkBlock(op,palPre(op,o));const sc=renderScript({b:[b]},true);p.append(H.monRow&&H.monOk(op)?H.monRow(op,b,sc):sc)};
 /* ブロック検索中は、すべてのカテゴリからブロック名(と分類名)が一致するものだけを並べる */
-const qt=WS.qt||[];if(qt.length){let n=0;CATS.forEach(k=>(PAL[k.id]||[]).forEach(op=>{const d=BK[op];if(!d||!window.ESSearch)return;if(ESSearch.match(d.tpl.replace(/\[[A-Z0-9_]+\]/g,' ')+' '+k.n,qt)){add(op);n++}}));
+const qt=WS.qt||[];if(qt.length){let n=0;CATS.forEach(k=>(PAL[k.id]||[]).forEach(op=>{const d=BK[op];if(!d||!window.ESSearch)return;if(ESSearch.match(d.tpl.replace(/\[[A-Z0-9_]+\]/g,' ')+' '+(d.trs||'')+' '+k.n,qt)){add(op);n++}}));
 if(WS.sq)WS.sq.info(n?n+' 件':'');if(!n){const e=el('div','sb-none');e.textContent='一致するブロックがありません';p.append(e)}p.scrollTop=0;return}
 if(WS.sq)WS.sq.info('');if(PALX[cat])PALX[cat](p,o);(PAL[cat]||[]).forEach(op=>{if(op=='msg_send'&&0)return;add(op)});p.scrollTop=0}
 const PALX={};H.PALX=PALX;
@@ -1724,6 +1724,30 @@ function exAfter(){for(let i=CATS.length-1;i>=0;i--)if(CATS[i].id.startsWith('x_
 for(const s of EX.src)for(const e of s.exts){CATS.push({id:e.cat,n:e.name,c:e.color});PALX[e.cat]=exPal(e)}
 EXA=Object.values(BK).some(d=>d.ex&&(d.kind=='r'||d.kind=='b'));exCss();if(!CATS.some(c=>c.id==WS.cat))WS.cat='motion';if(H.refresh&&!EX.quiet)H.refresh()}
 {const _rc=renderCats;renderCats=function(){_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add',ic('sc_ext',18)+'<span>拡張機能</span>');b.type='button';b.title='拡張機能を追加・管理(TurboWarp形式のJavaScript拡張機能)';b.onclick=exDialog;c.prepend(b)}}
+/* ---------- ブロックの自動翻訳(表示だけ差し替える。保存・実行・書き出しは元の文字のまま) ---------- */
+const ATR={on:false,map:{},busy:false,URL:'https://trampoline.turbowarp.org/translate/translate?language=ja&text='};
+try{ATR.on=localStorage.getItem('ced_tr_on')=='1';ATR.map=JSON.parse(localStorage.getItem('ced_tr_map')||'{}')||{}}catch(e){}
+const atrNeed=s=>typeof s=='string'&&!/[\u3040-\u30ff\u3400-\u9fff]/.test(s)&&/\p{L}{2,}/u.test(s);
+const atrTpl=d=>{let n=0;const ids=[];const s=d.parts0.map(p=>p.i?(ids.push(p.i),'{'+(n++)+'}'):p.t).join('');return{s,ids}};
+/* 翻訳結果を部品に戻す。引数の番号がそろっていない訳は使わない */
+function atrParts(t,ids){const a=t.split(/[{｛]\s*(\d+)\s*[}｝]/),out=[],seen=new Set();for(let i=0;i<a.length;i++){if(i%2){const n=+a[i];if(n>=ids.length||seen.has(n))return null;seen.add(n);out.push({i:ids[n]})}else if(a[i])out.push({t:a[i]})}return seen.size==ids.length?out:null}
+/* 今の表示状態に合わせて差し替える。まだ訳がない文字列を返す */
+function atrApply(){const miss=new Set(),get=s=>{if(!ATR.on||!atrNeed(s))return null;if(ATR.map[s]!=null)return ATR.map[s];miss.add(s);return null};
+for(const op in BK){const d=BK[op];if(!d.parts0){d.parts0=d.parts;d.els0=d.els}const{s,ids}=atrTpl(d),t=get(s),p=t!=null?atrParts(t,ids):null;d.parts=p||d.parts0;d.trs=p?t:'';d.els=get(d.els0)||d.els0}
+for(const k of CATS){if(k.n0==null)k.n0=k.n;k.n=get(k.n0)||k.n0}
+for(const src of EX.src)for(const e of src.exts){for(const it of e.items)if(it.text!=null){if(it.text0==null)it.text0=it.text;it.text=get(it.text0)||it.text0}
+for(const key of e.menus){const f=menuDefs[key];if(!f)continue;if(!f.tr){const w=()=>f().map(([v,t])=>[v,(ATR.on&&ATR.map[t])||t]);w.tr=f;menuDefs[key]=w}if(ATR.on)try{f().forEach(x=>get(x[1]))}catch(err){}}}
+return miss}
+async function atrFetch(list){let i=0,fail=0;const one=async()=>{while(i<list.length&&fail<5){const s=list[i++],c=new AbortController(),tm=setTimeout(()=>c.abort(),10000);
+try{const r=await fetch(ATR.URL+encodeURIComponent(s),{signal:c.signal});const t=(await r.json()).result;if(typeof t!='string'||!t)throw Error('empty');ATR.map[s]=t.slice(0,300)}catch(e){fail++}finally{clearTimeout(tm)}}};
+await Promise.all([one(),one(),one(),one()]);try{localStorage.setItem('ced_tr_map',JSON.stringify(ATR.map))}catch(e){}return fail}
+const atrFailed=new Set();
+async function atrRun(){if(ATR.busy)return;const list=[...atrApply()].filter(s=>!atrFailed.has(s));if(!list.length)return;ATR.busy=true;toast('翻訳中…('+list.length+'件)');
+const fail=await atrFetch(list);list.forEach(s=>{if(ATR.map[s]==null)atrFailed.add(s)});ATR.busy=false;if(fail)toast('翻訳できない文字がありました。通信を確認して、翻訳を一度切ってから入れ直してください');if(H.refresh)H.refresh()}
+async function atrToggle(){if(!ATR.on){let ok=false;try{ok=localStorage.getItem('ced_tr_ok')=='1'}catch(e){}
+if(!ok){if(!await uiConfirm('ブロックの文字を日本語に翻訳します。\n翻訳する文字(拡張機能のブロック名やメニュー項目)は、TurboWarpの翻訳サーバーに送信されます。','翻訳する'))return;try{localStorage.setItem('ced_tr_ok','1')}catch(e){}}}
+ATR.on=!ATR.on;atrFailed.clear();try{localStorage.setItem('ced_tr_on',ATR.on?'1':'0')}catch(e){}if(H.refresh)H.refresh()}
+{const _rc=renderCats;renderCats=function(){atrApply();_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add');b.type='button';b.textContent=ATR.on?'原文に戻す':'日本語に翻訳';b.onclick=atrToggle;const x=c.querySelector('.ex-add');if(x)x.after(b);else c.prepend(b);if(ATR.on)setTimeout(atrRun,0)}}
 /* ---------- 読み込み・削除・保存 ---------- */
 function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);EX.src.push(src);
 const host=exBox(),had=host?new Set(host.children):null,track=()=>{if(host)for(const n of host.children)if(!had.has(n)&&!n.classList.contains('ex-ov')&&!EX.src.some(x=>x.dom.includes(n)))src.dom.push(n)};
@@ -1788,6 +1812,7 @@ const EX_SAMPLE=`// サンプル拡張機能(TurboWarp形式)。このまま「�
 `;
 /* URL追加画面のボタン: 公式ギャラリーのうち、このエディターが対応している機能の範囲で動くと判断したもの [名前(URL), 表示名] */
 const EXGAL=[
+['動き・プラス系',[['NexusKitten/moremotion','動きプラス(More Motion)'],['stretch','伸び縮み'],['box2d','物理演算(Box2D)'],['JeremyGamer13/tween','トゥイーン'],['Lily/ClonesPlus','クローンプラス'],['Lily/LooksPlus','見た目プラス'],['obviousAlexC/SensingPlus','調べるプラス'],['Lily/MoreEvents','イベント追加'],['SharkPool/Messages-Plus','メッセージプラス'],['obviousAlexC/penPlus','ペンプラス V7'],['SharkPool/Camera','カメラ V2']]],
 ['文字・データ',[['lab/text','アニメーションテキスト'],['text','テキスト'],['Skyhigh173/json','JSON'],['mbw/xml','XML'],['vercte/dictionaries','辞書'],['encoding','エンコード'],['Clay/htmlEncode','HTMLエスケープ'],['numerical-encoding-2','数値エンコードV2'],['cs2627883/numericalencoding','数値エンコードV1'],['TheShovel/LZ-String','LZ圧縮'],['CST1229/zip','Zip'],['files','ファイル'],['clipboard','クリップボード'],['local-storage','ローカルストレージ']]],
 ['計算・変換',[['true-fantom/math','数学'],['bitwise','ビット演算'],['true-fantom/base','進数変換'],['Skyhigh173/bigint','巨大な整数'],['true-fantom/regexp','正規表現'],['true-fantom/couplers','型の橋渡し'],['Lily/Cast','型変換'],['DogeisCut/FormatNumbers','数値の書式'],['qxsck/data-analysis','データ分析'],['NOname-awa/graphics2d','2D図形の計算'],['NOname-awa/more-comparisons','比較ブロック追加'],['LukeAnimationss/MoreRandomness','乱数(シード)']]],
 ['時間・変数・入力',[['-SIPC-/time','日付と時刻'],['Lily/MoreTimers','複数タイマー'],['XeroName/Deltatime','デルタタイム'],['Lily/TempVariables2','一時変数'],['gamepad','ゲームパッド'],['Lily/CommentBlocks','コメントブロック'],['Lily/McUtils','McUtils']]],

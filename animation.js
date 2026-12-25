@@ -861,7 +861,9 @@ if(isRep(d)){e.classList.add(d.kind=='r'?'sb-r':'sb-b');d.parts.forEach(p=>{if(p
 e.classList.add(d.kind=='hat'?'sb-hat':d.kind=='cap'?'sb-cap':d.kind=='stack'?'sb-stack':'sb-c');if(d.nonext)e.classList.add('nonext');
 const key=d.pdef&&b.op.startsWith('pc:')?pcKey(d.pdef.items):'';if(key)e.classList.add(pcClass(key));
 const row=el('div','sb-row');d.parts.forEach((p,n)=>{if(p.t){let tx=p.t;if(!n&&key&&pcHide()){tx=tx.replace(/^\s+/,'').slice(key.length+1).trim();if(!tx)return}const t=el('span');t.textContent=tx;row.append(t)}else row.append(slotEl(b,p.i,d.inp[p.i],pal))});e.append(row);
-if(d.subs.length){d.subs.forEach((k,n)=>{if(n){const r2=el('div','sb-row');r2.textContent=d.els;e.append(r2)}const s=el('div','sb-sub');s._arr=b.c[k];s._owner=b;s._key=k;fillStack(s,b.c[k],pal);e.append(s)});e.append(el('div','sb-foot'))}
+if(d.subs.length){const leg=parts=>{const r2=el('div','sb-row');parts.forEach(p=>{if(p.t){const t=el('span');t.textContent=p.t;r2.append(t)}else r2.append(slotEl(b,p.i,d.inp[p.i],pal))});e.append(r2)};if(!b.c)b.c={};
+d.subs.forEach((k,n)=>{if(n){const l=d.legs&&d.legs[n-1];if(l)leg(l);else{const r2=el('div','sb-row');r2.textContent=d.legs&&n>1?'':d.els;e.append(r2)}}const arr=b.c[k]||(b.c[k]=[]),s=el('div','sb-sub');s._arr=arr;s._owner=b;s._key=k;fillStack(s,arr,pal);e.append(s)});
+const last=d.legs&&d.legs[d.subs.length-1];if(last)leg(last);e.append(el('div','sb-foot'))}
 return e}
 function fillStack(host,arr,pal){arr.forEach((b,i)=>{const e=renderBlock(b,pal);e._arr=arr;e._i=i;host.append(e)})}
 function renderScript(s,pal){const e=el('div','sb-script');e._s=s;fillStack(e,s.b,pal);return e}
@@ -1578,8 +1580,17 @@ def('pen_setsize','pen','stack','ペンの太さを[V]にする',{V:['n',1]},(T,
    ============================================================ */
 const EX={src:[],quiet:0};
 const exFind=id=>{for(const s of EX.src)for(const e of s.exts)if(e.id===id)return e;return null};
+const PMGAL='https://extensions.penguinmod.com/extensions/',PMREPO=['https://raw.githubusercontent.com/PenguinMod/PenguinMod-ExtensionsGallery/main/','https://cdn.jsdelivr.net/gh/PenguinMod/PenguinMod-ExtensionsGallery@main/'];
+/* ギャラリーの一覧ファイル(JS)は実行せず、name と code の文字列だけを読み取る */
+function exPMParse(text){const out=[],re=/(?<![\w$])["']?(name|code)["']?\s*:\s*(["'`])((?:\\.|(?!\2)[^\\\n])*)\2/g;let name='',m;
+const body=String(text).replace(/^\s*\/\/.*$/gm,'').replace(/^\s*\/\*[\s\S]*?\*\//gm,'');
+while(m=re.exec(body)){const v=m[3].replace(/\\(.)/g,'$1');if(m[1]=='name')name=v;else if(/^[^?#\\:]+\.js$/i.test(v)&&!v.includes('..')){out.push({name:name||v.replace(/^.*\/|\.js$/g,''),url:PMGAL+encodeURI(v.replace(/^\//,''))});name=''}}return out}
 let _exT=0;const exErr=e=>{console.error('[拡張機能]',e);const n=Date.now();if(n-_exT>1500){_exT=n;toast('拡張機能のエラー: '+((e&&e.message)||e))}};
-const exVal=(d,v)=>{if(d.kind=='b')return toBool(v);if(v==null)return'';return typeof v=='number'||typeof v=='string'||typeof v=='boolean'?v:String(v)};
+/* PenguinMod の拡張かどうか(取得元かコードで判定) */
+const exIsPM=(code,url)=>/penguinmod|sharkpool/i.test(url||'')||/isPenguinMod|Scratch\s*\.\s*(?:BlockShape|NotchShape)|registerCompiledExtensionBlocks|registerSerializer/.test(code);
+const exVal=(d,v)=>{if(d.kind=='b')return toBool(v);if(v==null)return'';
+/* PenguinMod の独自型(配列・オブジェクトのクラス)は文字にせず次のブロックへ渡す */
+if(typeof v=='object'&&d.ex&&d.ex.ext.src.pm){const p=Object.getPrototypeOf(v);if(p&&p!==Object.prototype&&!Array.isArray(v))return v;try{return JSON.stringify(v)}catch(e){return String(v)}}return typeof v=='number'||typeof v=='string'||typeof v=='boolean'?v:String(v)};
 /* ---------- Scratch.Cast ---------- */
 const exRgb=v=>{if(typeof v=='string'){const s=v.trim();let m=/^#?([0-9a-f]{6})$/i.exec(s);if(m){const n=parseInt(m[1],16);return[n>>16&255,n>>8&255,n&255]}m=/^#?([0-9a-f]{3})$/i.exec(s);if(m)return[...m[1]].map(c=>parseInt(c+c,16))}const n=Math.floor(toNum(v))>>>0;return[n>>16&255,n>>8&255,n&255]};
 const CAST={toNumber:toNum,toString:v=>typeof v=='string'?v:toStr(v),toBoolean:toBool,compare:cmp,isWhiteSpace:v=>v==null||(typeof v=='string'&&v.trim().length==0),
@@ -1611,13 +1622,24 @@ getEditingTarget:()=>{const o=OBJ();if(!o)return null;const T=(RT&&RT.list.find(
 on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;return rt}
 const exEmit=(n,...a)=>{for(const s of EX.src)(s.ev[n]||[]).slice().forEach(f=>{try{f(...a)}catch(e){exErr(e)}})};
 const exUrlOk=u=>/^(https?:|data:|blob:)/i.test(String(u));
+/* ---------- PenguinMod だけにある API ---------- */
+function exPMAPI(){const BS={HEXAGONAL:1,ROUND:2,SQUARE:3,LEAF:4,PLUS:5,OCTAGONAL:6,BUMPED:7,INDENTED:8,SCRAPPED:9,ARROW:10,TICKET:11};
+return{BlockShape:BS,NotchShape:{SQUARE:'square',ROUND:'round',HEXAGONAL:'hexagonal'},ArgumentAlignment:{LEFT:'LEFT',CENTER:'CENTRE',RIGHT:'RIGHT'},
+Clone:{simple:v=>v==null?v:JSON.parse(JSON.stringify(v))},Color:{hexToRgb:v=>{const[r,g,b]=exRgb(v);return{r,g,b}},rgbToHex:o=>'#'+[o.r,o.g,o.b].map(n=>clamp(Math.round(toNum(n)),0,255).toString(16).padStart(2,'0')).join('')},
+/* ブロック画面の内部(ScratchBlocks)はこのエディターに無いので、解決しない Promise を返して見た目の追加処理だけを省く */
+gui:{getBlockly:()=>new Promise(()=>{}),getBlocklyEagerly:()=>new Promise(()=>{})}}}
+/* 無くても動作に影響しにくい runtime の関数。保存用の独自型・コンパイル用の登録は行わない */
+function exPMRuntime(rt){const nop=()=>{};Object.assign(rt,{registerSerializer:nop,registerVariable:nop,registerCompiledExtensionBlocks:nop,
+extensionManager:{isExtensionLoaded:id=>!!exFind(id),isBuiltinExtension:()=>false,refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()},
+loadExtensionURL:u=>Promise.reject(Error('別の拡張機能の自動読み込みには対応していません。先に手動で追加してください: '+u)),loadExtensionIdSync:id=>{if(!exFind(id))throw Error('拡張機能「'+id+'」を先に追加してください')}}});return rt}
 function exAPI(src){const rt=src.rt,
 BT={COMMAND:'command',REPORTER:'reporter',BOOLEAN:'Boolean',HAT:'hat',EVENT:'event',LOOP:'loop',CONDITIONAL:'conditional',BUTTON:'button',LABEL:'label',XML:'xml'},
 AT={ANGLE:'angle',BOOLEAN:'Boolean',COLOR:'color',NUMBER:'number',STRING:'string',MATRIX:'matrix',NOTE:'note',IMAGE:'image',COSTUME:'costume',SOUND:'sound'};
 return{BlockType:BT,ArgumentType:AT,TargetType:{SPRITE:'sprite',STAGE:'stage'},Cast:CAST,
-extensions:{register:inst=>exRegister(src,inst),unsandboxed:true,isPenguinMod:false},
+extensions:{register:inst=>exRegister(src,inst),unsandboxed:true,isPenguinMod:!!src.pm},
+...(src.pm?exPMAPI():{}),
 renderer:src.canvas.renderer,
-vm:{on:(n,f)=>rt.on(n,f),off:(n,f)=>rt.off(n,f),removeListener:(n,f)=>rt.off(n,f),runtime:rt,renderer:src.canvas.renderer,exports:{RenderedTarget:src.canvas.RenderedTarget},extensionManager:{refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()}}},runtime:rt,
+vm:{on:(n,f)=>rt.on(n,f),off:(n,f)=>rt.off(n,f),removeListener:(n,f)=>rt.off(n,f),runtime:rt,renderer:src.canvas.renderer,exports:{RenderedTarget:src.canvas.RenderedTarget},extensionManager:{...(rt.extensionManager||{}),refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()}}},runtime:rt,
 translate:Object.assign((s,p)=>{const o=s&&typeof s=='object',d=typeof s=='string'?s:(o&&s.default)||'',id=o&&s.id?s.id:'_'+d;let x=Object.prototype.hasOwnProperty.call(src.tr,id)?String(src.tr[id]):d;if(x!==d&&d)src.rev.set(x,d);if(p)for(const k in p)x=x.split('{'+k+'}').join(String(p[k]));return x},{setup(m){if(m&&m.ja)Object.assign(src.tr,m.ja)},language:'ja'}),
 canEmbed:u=>Promise.resolve(exUrlOk(u)),
 canFetch:u=>Promise.resolve(exUrlOk(u)),fetch:async(u,o)=>{if(!exUrlOk(u))throw Error('許可されていないURLです: '+u);return fetch(u,o)},
@@ -1672,20 +1694,24 @@ if(bt=='label'){ext.items.push({t:'label',text:String(bi.text||'')});continue}
 if(bt=='button'){ext.items.push({t:'btn',text:String(bi.text||'ボタン'),func:String(bi.func||bi.opcode||'')});continue}
 if(!(bt in KINDS)){warn.push('未対応のブロックタイプ「'+bt+'」を読み飛ばしました');continue}
 const opc=String(bi.opcode==null?'':bi.opcode);if(!/^[A-Za-z0-9_]+$/.test(opc)){warn.push('opcode「'+opc+'」は使えないため読み飛ばしました');continue}
-let kind=KINDS[bt];if(bt=='command'&&bi.isTerminal)kind='cap';const bc=Math.floor(nz(bi.branchCount,1));if(bt=='conditional'&&bc>=2)kind='ce';if(bc>2)warn.push('「'+opc+'」の分岐は2つまで対応です');
+let kind=KINDS[bt];const isC=kind=='c';let bc=Math.floor(nz(bi.branchCount,Array.isArray(bi.branches)?bi.branches.length:isC?1:0));
+bc=clamp(bc,0,20);const term=!!bi.isTerminal;if(kind=='stack'&&bc>0&&ext.src.pm)kind='c';else if(kind=='stack'&&term)kind='cap';if(kind=='c'&&bc>=2)kind='ce';
 const texts=Array.isArray(bi.text)?bi.text.map(String):[String(bi.text==null?opc:bi.text)],args=bi.arguments&&typeof bi.arguments=='object'?bi.arguments:{},inp={},keys=[],idx={};
 for(const n of Object.keys(args)){const a=args[n]||{},ty=a.type||'string',dv=a.defaultValue;if(ty=='image'){idx[n]=null;continue}const k='A'+keys.length;idx[n]=k;let sp;
 if(a.menu!=null&&menus[a.menu]!==undefined)sp=['m',mk(a.menu),dv!==undefined?String(dv):undefined];else if(ty=='costume')sp=['m','costume'];
 else if(ty=='number'||ty=='angle'||ty=='note')sp=['n',dv!==undefined?dv:(ty=='note'?60:'')];else if(ty=='Boolean')sp=['b'];
 else if(ty=='color')sp=['c',/^#[0-9a-f]{6}$/i.test(String(dv))?String(dv):'#ff0000'];
 else{sp=['s',dv!==undefined?dv:''];if(ty=='sound'||ty=='matrix')warn.push('引数の型「'+ty+'」は文字入力として扱います')}inp[k]=sp;keys.push([k,n,ty])}
-const conv=s=>s.replace(/\[([^\[\]]+)\]/g,(m,n)=>n in idx?(idx[n]?'['+idx[n]+']':''):'［'+n+'］'),o2={pal:false};if(kind=='ce'){const e=texts[1]!=null?String(texts[1]).replace(/\[[^\]]*\]/g,'').trim():'';if(e)o2.els=e}
+const conv=s=>s.replace(/\[([^\[\]]+)\]/g,(m,n)=>n in idx?(idx[n]?'['+idx[n]+']':''):'［'+n+'］'),o2={pal:false,nonext:term&&(kind=='c'||kind=='ce')};
 let d;const fn=kind=='r'||kind=='b'?(T,A,th,b)=>exRep(d,T,A,th,b):kind=='hat'?null:()=>{};
 d=def(id+'.'+opc,ext.cat,kind,conv(texts[0]).trim()||opc,inp,fn,o2);
+/* 枝の間(と下)の文字。引数の入力欄も置ける */
+if(kind=='c'||kind=='ce'){d.subs=Array.from({length:Math.max(1,bc)},(_,i)=>i?'SUB'+(i+1):'SUB');d.legs=texts.slice(1).map(t=>exParts(conv(t).trim()));if(kind=='ce'&&!texts[1])d.legs=[]}
 d.ex={ext,opc,full:id+'_'+opc,func:typeof bi.func=='string'&&bi.func?bi.func:opc,keys,edge:bi.isEdgeActivated!==false,ev:bt=='event'};ext.ops.push(id+'.'+opc);ext.items.push({t:'b',op:id+'.'+opc,hide:!!bi.hideFromPalette})}}
+const exParts=t=>t.split(/(\[[A-Z0-9_]+\])/).filter(x=>x!=='').map(x=>/^\[[A-Z0-9_]+\]$/.test(x)?{i:x.slice(1,-1)}:{t:x});
 /* ---------- 実行: 引数→メソッド呼び出し(util互換) ---------- */
 function exCall(d,A,util){const X=d.ex,a={};for(const[k,n,ty]of X.keys){let v=A[k];if(ty=='Boolean')v=toBool(v);a[n]=v}const f=X.ext.inst[X.func];if(typeof f!='function')throw Error('メソッド「'+X.func+'」が見つかりません');return f.call(X.ext.inst,a,util)}
-function exUtil(T,th,b,src){return{stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){this._br=Math.floor(n)==2?2:1;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery(){},getParam(){return undefined}}}
+function exUtil(T,th,b,src){return{stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery(){},getParam(){return undefined}}}
 function exRep(d,T,A,th,b){const pc=th&&th.pc;if(pc&&pc.has(b))return pc.get(b);let r;
 try{r=exCall(d,A,exUtil(T,th||{},b,d.ex.ext.src))}catch(e){exErr(e);return d.kind=='b'?false:''}
 if(r&&typeof r.then=='function'){if(!th||th.poll||!th.gen){r.then(()=>{},()=>{});return d.kind=='b'?false:''}th.pw={b,p:r};throw PEND}return exVal(d,r)}
@@ -1695,7 +1721,7 @@ for(;;){util._y=false;util._br=0;util._lp=false;let r;try{r=exCall(d,A,util)}cat
 if(r&&typeof r.then=='function'){let st=0,er;r.then(()=>{st=1},e=>{st=2;er=e});while(!st){yield;if(th.stop||T.dead)return}if(st==2){exErr(er);return}}
 if(T.pen&&T.pen.down)penTrack(T);
 if(util._y){yield;if(th.stop||T.dead)return;continue}
-if(util._br){yield* runList(sub(b,util._br==2?'SUB2':'SUB'),T,th);if(th.stop||T.dead)return;if(util._lp){yield;if(th.stop||T.dead)return;continue}}
+if(util._br){yield* runList(sub(b,d.subs[util._br-1]),T,th);if(th.stop||T.dead)return;if(util._lp){yield;if(th.stop||T.dead)return;continue}}
 return}}
 /* HAT(判定の関数)は毎フレーム実行。EVENT は util.startHats / runtime.startHats で起動 */
 function exStartHats(op,f){if(!RT)return[];op=String(op);const out=[];for(const T of RT.list.slice())for(const s of T.hats.xe||[]){const h=s.b[0],d=BK[h.op];if(!d||!d.ex||(d.ex.full!==op&&d.ex.opc!==op))continue;let ok=true;
@@ -1733,7 +1759,8 @@ const atrTpl=d=>{let n=0;const ids=[];const s=d.parts0.map(p=>p.i?(ids.push(p.i)
 function atrParts(t,ids){const a=t.split(/[{｛]\s*(\d+)\s*[}｝]/),out=[],seen=new Set();for(let i=0;i<a.length;i++){if(i%2){const n=+a[i];if(n>=ids.length||seen.has(n))return null;seen.add(n);out.push({i:ids[n]})}else if(a[i])out.push({t:a[i]})}return seen.size==ids.length?out:null}
 /* 今の表示状態に合わせて差し替える。まだ訳がない文字列を返す */
 function atrApply(){const miss=new Set(),get=s=>{if(!ATR.on||!atrNeed(s))return null;if(ATR.map[s]!=null)return ATR.map[s];miss.add(s);return null};
-for(const op in BK){const d=BK[op];if(!d.parts0){d.parts0=d.parts;d.els0=d.els}const{s,ids}=atrTpl(d),t=get(s),p=t!=null?atrParts(t,ids):null;d.parts=p||(t!=null?d.parts0.map(x=>x.i?x:{t:get(x.t.trim())||x.t}):d.parts0);d.trs=d.parts===d.parts0?'':d.parts.map(x=>x.t||'').join('');d.els=get(d.els0)||d.els0}
+for(const op in BK){const d=BK[op];if(!d.parts0){d.parts0=d.parts;d.els0=d.els}const{s,ids}=atrTpl(d),t=get(s),p=t!=null?atrParts(t,ids):null;d.parts=p||(t!=null?d.parts0.map(x=>x.i?x:{t:get(x.t.trim())||x.t}):d.parts0);d.trs=d.parts===d.parts0?'':d.parts.map(x=>x.t||'').join('');d.els=get(d.els0)||d.els0;
+if(d.legs){if(!d.legs0)d.legs0=d.legs;d.legs=d.legs0.map(l=>l.map(x=>{if(x.i)return x;const v=get(x.t.trim());return v?{t:v}:x}))}}
 for(const k of CATS){if(k.n0==null)k.n0=k.n;k.n=get(k.n0)||k.n0}
 for(const src of EX.src)for(const e of src.exts){for(const it of e.items)if(it.text!=null){if(it.text0==null)it.text0=it.text;it.text=get(it.text0)||it.text0}
 for(const key of e.menus){const f=menuDefs[key];if(!f)continue;if(!f.tr){const w=()=>f().map(([v,t])=>[v,(ATR.on&&ATR.map[t])||t]);w.tr=f;menuDefs[key]=w}if(ATR.on)try{f().forEach(x=>get(x[1]))}catch(err){}}}
@@ -1758,7 +1785,7 @@ if(!ok){if(!await uiConfirm('ブロックの文字を日本語に翻訳します
 ATR.on=!ATR.on;atrFailed.clear();try{localStorage.setItem('ced_tr_on',ATR.on?'1':'0')}catch(e){}if(H.refresh)H.refresh()}
 {const _rc=renderCats;renderCats=function(){atrApply();_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add');b.type='button';b.textContent=ATR.on?'原文に戻す':'日本語に翻訳';b.onclick=atrToggle;const x=c.querySelector('.ex-add');if(x)x.after(b);else c.prepend(b);if(ATR.on)setTimeout(atrRun,0)}}
 /* ---------- 読み込み・削除・保存 ---------- */
-function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);EX.src.push(src);
+function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};src.pm=exIsPM(code,src.url);try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);if(src.pm)exPMRuntime(src.rt);EX.src.push(src);
 const host=exBox(),had=host?new Set(host.children):null,track=()=>{if(host)for(const n of host.children)if(!had.has(n)&&!n.classList.contains('ex-ov')&&!EX.src.some(x=>x.dom.includes(n)))src.dom.push(n)};
 try{new Function('Scratch',code)(exAPI(src));track()}catch(e){track();exUnload(src,false);throw e}exSync();(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
 function exPurge(ops){const isX=b=>b&&typeof b=='object'&&ops.has(b.op),fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isX(v))b.in[k]=dflIn(b,k);else fix(v)}}},
@@ -1829,7 +1856,7 @@ const EXGAL=[
 ['端末・ブラウザ',[['navigator','ブラウザ・OS情報'],['battery','バッテリー'],['PwLDev/vibration','振動'],['SamuelLouf/Geolocation','現在地'],['mdwalters/notifications','通知'],['DNin/wake-lock','スリープ防止'],['Alestore/nfcwarp','NFC'],['NishiOwO/dectalk','読み上げ(英語)'],['veggiecan/browserfullscreen','全画面表示'],['CubesterYT/WindowControls','ウィンドウ操作'],['shreder95ua/resolution','画面解像度'],['XmerOriginals/closecontrol','閉じる前に確認'],['ZXMushroom63/searchApi','URLパラメータ'],['-SIPC-/consoles','コンソール']]]];
 function exDialog(){if(document.querySelector('.ex-dl'))return;exCss();const ov=el('div','sc-ov'),dl=el('div','sc-dl ex-dl'),body=el('div','ex-body');let busy=0;
 const close=()=>ov.remove();ov.addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Escape'&&!e.isComposing){e.preventDefault();close()}});ov.onpointerdown=e=>{if(e.target===ov)close()};
-const h=el('h3');h.textContent='拡張機能';const note=el('div','ex-note');note.textContent='TurboWarpなどで使われているJavaScriptの拡張機能(.js)を読み込んで、新しいブロックを追加できます。拡張機能のコードは、このページの中で制限なしに実行されます(サンドボックスなし)。信頼できるものだけを読み込んでください。';
+const h=el('h3');h.textContent='拡張機能';const note=el('div','ex-note');note.textContent='TurboWarp・PenguinModなどで使われているJavaScriptの拡張機能(.js)を読み込んで、新しいブロックを追加できます。拡張機能のコードは、このページの中で制限なしに実行されます(サンドボックスなし)。信頼できるものだけを読み込んでください。';
 const tabs=el('div','ex-tabs'),panels={},tb={};const msg=el('div','ex-msg');const say=(t,err)=>{msg.textContent=t;msg.className='ex-msg'+(err?' err':'')};
 const show=k=>{for(const x in panels){panels[x].hidden=x!=k;tb[x].classList.toggle('on',x==k)}};
 [['file','ファイル'],['text','テキスト'],['url','URL']].forEach(([k,t])=>{const b=el('button','sc-b');b.type='button';b.textContent=t;b.onclick=()=>show(k);tb[k]=b;tabs.append(b);panels[k]=el('div','ex-row');panels[k].style.flexDirection='column';panels[k].style.alignItems='stretch'});
@@ -1854,13 +1881,14 @@ panels.file.append(fb,file);
 const r1=el('div','ex-row');r1.append(btn('サンプルを入れる',()=>{ta.value=EX_SAMPLE;ta.scrollTop=0}),btn('この内容を読み込む',()=>add(ta.value,{name:'テキスト'}),1));panels.text.append(ta,r1);
 /* URLの整形: 「stretch」「lab/text」のような名前だけ → 公式ギャラリー / ?extension=URL / GitHubのページURL / http→https */
 const exNorm=raw=>{let u=String(raw||'').trim().replace(/^[<"']+|[>"']+$/g,'');if(!u)return'';let m;
-if((m=/[?&]extension=([^&#]+)/.exec(u))&&/^https?:\/\/[^/]*turbowarp\.org\//i.test(u)){try{u=decodeURIComponent(m[1])}catch(e){u=m[1]}}
+if(m=/^pm:\s*([\w .\/-]+?)(?:\.js)?$/i.exec(u))u=PMGAL+encodeURI(m[1])+'.js';
+if((m=/[?&]extension=([^&#]+)/.exec(u))&&/^https?:\/\/[^/]*(?:turbowarp\.org|penguinmod\.(?:com|site))\//i.test(u)){try{u=decodeURIComponent(m[1])}catch(e){u=m[1]}}
 if(!/^[a-z][a-z0-9+.-]*:/i.test(u)){if(/^[\w-]+(\/[\w-]+)*(\.js)?$/i.test(u))u='https://extensions.turbowarp.org/'+u.replace(/\.js$/i,'')+'.js';else if(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(u))u='https://'+u}
 if(/^http:\/\//i.test(u)&&location.protocol=='https:'&&!/^http:\/\/(localhost|127\.|\[::1\])/i.test(u))u=u.replace(/^http:/i,'https:');
 if(m=/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/?#]+)\/([^?#]+)/i.exec(u))u='https://raw.githubusercontent.com/'+m[1]+'/'+m[2]+'/'+m[3]+'/'+m[4];
 if((m=/^https?:\/\/extensions\.turbowarp\.org\/([^?#]*?)\/?(?:[?#].*)?$/i.exec(u))&&m[1]&&!/\.js$/i.test(m[1]))u='https://extensions.turbowarp.org/'+m[1]+'.js';
 return u};
-const exAlt=u=>{const g=/^https:\/\/extensions\.turbowarp\.org\/([^?#]+\.js)(?:[?#].*)?$/i.exec(u);
+const exAlt=u=>{const pm=/^https:\/\/extensions\.penguinmod\.com\/extensions\/([^?#]+\.js)(?:[?#].*)?$/i.exec(u);if(pm)return PMREPO.map(r=>r+'static/extensions/'+pm[1]);const g=/^https:\/\/extensions\.turbowarp\.org\/([^?#]+\.js)(?:[?#].*)?$/i.exec(u);
 /* 公式ギャラリーは、同じ拡張機能を公式のGitHubリポジトリ(raw → jsDelivr)からも取得できる */
 if(g)return['https://raw.githubusercontent.com/TurboWarp/extensions/master/extensions/'+g[1],'https://cdn.jsdelivr.net/gh/TurboWarp/extensions@master/extensions/'+g[1]];
 const m=/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(u);return m?['https://cdn.jsdelivr.net/gh/'+m[1]+'/'+m[2]+'@'+m[3]+'/'+m[4]]:[]};
@@ -1878,10 +1906,18 @@ add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL'
 const galUrl=n=>'https://extensions.turbowarp.org/'+n+'.js',galBtns=[],gal=el('div','ex-gal'),gq=el('input');gq.type='text';gq.placeholder='ボタンを絞り込む(名前)';gq.setAttribute('aria-label','拡張機能ボタンの絞り込み');
 const gl=el('div','ex-gh');gl.textContent='公式ギャラリーから追加(押すと読み込みます)。このエディターで対応している機能の範囲で動くと判断したものです。1つずつの動作確認はしていません。描画の内部や音声エンジンなどを使う拡張機能は載せていません(伸縮は「見た目」に最初からあります)。';
 const gr=el('div','ex-row');gr.append(gq);gal.append(gl,gr);
-const galSecs=EXGAL.map(([title,items])=>{const h=el('h4');h.textContent=title;const g=el('div','ex-grid');for(const[n,t]of items){const b=btn(t,()=>{ui.value=n;ub.click()});b.title=n;g.append(b);galBtns.push({b,n,t,g})}gal.append(h,g);return{h,g}});
+const galSecs=EXGAL.map(([title,items])=>{const h=el('h4');h.textContent=title;const g=el('div','ex-grid');for(const[n,t]of items){const b=btn(t,()=>{ui.value=n;ub.click()});b.title=n;g.append(b);galBtns.push({b,n,t,g,u:galUrl(n)})}gal.append(h,g);return{h,g}});
 gq.oninput=()=>{const q=gq.value.trim().toLowerCase();for(const x of galBtns)x.b.hidden=!!q&&!(x.t+' '+x.n).toLowerCase().includes(q);for(const{h,g}of galSecs)h.hidden=g.hidden=[...g.children].every(c=>c.hidden)};
-const galSync=()=>{const have=new Set(EX.src.map(s=>s.url));for(const x of galBtns){const on=have.has(galUrl(x.n));x.b.disabled=on;x.b.textContent=(on?'✓ ':'')+x.t}};
+const galSync=()=>{const have=new Set(EX.src.map(s=>s.url));for(const x of galBtns){const on=have.has(x.u);x.b.disabled=on;x.b.textContent=(on?'✓ ':'')+x.t}};
 panels.url.append(gal);
+/* PenguinMod ギャラリー: 一覧は押したときに取得する */
+const pmBox=el('div','ex-gal'),pmH=el('h4');pmH.textContent='PenguinMod';const pmNote=el('div','ex-gh');pmNote.textContent='PenguinModの拡張機能は、一覧を取得して追加できます。「pm:作者/ファイル名」やURLを上の欄に入れても読み込めます。ブロック画面や実行エンジンの内部を使うものは、動かない・一部だけ動くことがあります。';
+const pmG=el('div','ex-grid');
+const pmShow=list=>{for(const{name,url}of list){const b=btn(name,()=>{ui.value=url;ub.click()});b.title=url;pmG.append(b);galBtns.push({b,n:url,t:name,g:pmG,u:url})}pmBtn.hidden=true;galSync();gq.oninput()};
+const pmBtn=btn('PenguinModの一覧を表示',async()=>{pmBtn.disabled=true;say('PenguinModの一覧を取得中…');let list=[];const why=[];
+for(const r of PMREPO){try{list=exPMParse(await exFetch1(r+'src/lib/extensions.js'));if(list.length)break;why.push('一覧を読み取れませんでした')}catch(e){why.push(e&&e.message||String(e))}}
+pmBtn.disabled=false;if(!list.length){say('PenguinModの一覧を取得できませんでした: '+why.join(' / ')+'。URLかファイルからの読み込みは使えます',1);return}say('PenguinModの拡張機能: '+list.length+'件');pmShow(list)},1);
+pmBox.append(pmH,pmNote,pmBtn,pmG);panels.url.insertBefore(pmBox,gal);
 const lh=el('h4');lh.textContent='読み込み済み';body.append(note,tabs,panels.file,panels.text,panels.url,msg,lh,list);
 const acts=el('div','acts');acts.append(btn('閉じる',close,1));dl.append(h,body,acts);ov.append(dl);document.body.append(ov);show('file');renderList()}
 H.exDialog=exDialog;
@@ -2071,7 +2107,7 @@ const gVar=(name,val)=>{name=String(name);if(gvIds.has(name))return gvIds.get(na
 const gList=(name,val)=>{name=String(name);if(glIds.has(name))return glIds.get(name);const id='pegl'+glIds.size;glIds.set(name,id);plan.globalLists[id]=[name,Array.isArray(val)?val:[]];return id};
 const bcast=name=>{name=String(name);if(bcIds.has(name))return bcIds.get(name);const id='pebc'+bcIds.size;bcIds.set(name,id);plan.broadcasts[id]=name;return id};
 const exts=new Set(),b64=s=>btoa(unescape(encodeURIComponent(s)));
-const extInfo=ext=>{const s=ext.src;let url=s.url&&/^https:\/\/extensions\.turbowarp\.org\//.test(s.url)?s.url:'data:application/javascript;base64,'+b64(s.code);plan.extensionURLs[ext.id]=url;return{id:ext.id,url}};
+const extInfo=ext=>{const s=ext.src;let url=s.url&&/^https:\/\/extensions\.(?:turbowarp\.org|penguinmod\.com)\//.test(s.url)?s.url:'data:application/javascript;base64,'+b64(s.code);plan.extensionURLs[ext.id]=url;return{id:ext.id,url}};
 const spNames=new Set(SPS.map(s=>s.n));let seq=0;
 const uniqName=base=>{const sep=/\d$/.test(base)?' ':'';let n=2,nm=base+sep+n;while(spNames.has(nm)){n++;nm=base+sep+n}spNames.add(nm);return nm};
 const stageScripts=[];let stageEntry=null;

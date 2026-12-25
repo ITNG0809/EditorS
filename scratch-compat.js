@@ -1218,7 +1218,7 @@
             if (rr) B.inputs[source] = rr;
           }
         }
-        if (d && d.subs && d.subs.length) d.subs.forEach((k, i) => { const f = chain((b.c && b.c[k]) || [], id); if (f) B.inputs[SUBS[i]] = [2, f] });
+        if (d && d.subs && d.subs.length) d.subs.forEach((k, i) => { const f = chain((b.c && b.c[k]) || [], id); if (f) B.inputs[SUBS[i] || "SUBSTACK" + (i + 1)] = [2, f] });
         return [id];
       }
       function callBlock(b, parent, top) {

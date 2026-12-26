@@ -952,3 +952,17 @@ Blenderにあって足りなかった機能を洗い出し、5つの段階に分
 `util` のスタックタイマー、スレッド・スプライト・runtime・入力まわりの関数を追加しています。Scratch本体の内部構造や描画エンジンを直接使う拡張機能は、一部または全部が動きません。
 
 Skins・Clones Plus・Looks Plus・Assets に対応しています(Assetsの「プロジェクトを開く」「プロジェクトJSON」「拡張機能の読み込み」は未対応)。拡張機能がコスチューム・音・スプライトを削除するときは確認を表示します。
+
+## クリッピングと混色(Clipping & Blending)の互換版
+
+- 「拡張機能」→「URL」→「描画系」の「クリッピングと混色」、またはURL欄に `https://extensions.turbowarp.org/Xeltalliv/clippingblending.js` を入れて追加します(通信はしません)。
+- 公式版はTurboWarpの描画内部を書き換えるため、同じID・opcodeの互換版を `animation.js`(`EXCLIPCODE`)に内蔵しています。
+- 範囲指定・解除・範囲の値、混色(通常・加算・減算・乗算・反転)に対応。見た目だけが変わり、当たり判定は変わりません。緑の旗・停止で元に戻ります。
+- 混色はCanvasの合成で再現しているため、半透明の部分などはTurboWarpと色が少し違うことがあります。
+
+## ペンギン+
+
+- 「拡張機能」→「URL」→「ペンギン+」で追加します(URLではなく内蔵)。
+- PenguinModにあってScratch/TurboWarpの標準にないブロックの一部を、独自に作り直した拡張機能です(PenguinModのコードは使っていません)。PenguinModのプロジェクトのブロックとはIDが違うため、そのままの互換性はありません。
+- TurboWarpでは `penguin-plus.js` を「カスタム拡張機能」→「ファイル」で、**サンドボックスなし**を選んで読み込みます。このエディターから書き出したsb3には、コードがdata: URLで入ります。
+- `penguin-plus.js` を直したときは、`animation.js` の `EXPENCODE` も同じ内容にしてください。

@@ -869,6 +869,7 @@ if(sp[0]=='c'){const ci=el('input');ci.type='color';ci.value=/^#[0-9a-f]{6}$/i.t
 const i=el('input');i.type='text';i.value=v==null?'':String(v);i.autocomplete='off';i.spellcheck=false;i.inputMode=sp[0]=='n'?'decimal':'text';i.setAttribute('aria-label',name);i.style.width=Math.max(2.2,Math.min(14,String(i.value).length*.95+1.4))+'em';
 i.oninput=()=>{b.in[name]=i.value;i.style.width=Math.max(2.2,Math.min(14,i.value.length*.95+1.4))+'em';touch()};i.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter'){e.preventDefault();i.blur()}};i.onfocus=()=>i.select();w.append(i);return w}
 function renderBlock(b,pal){const d=BK[b.op],e=el('div','sb cat-'+(b.op.startsWith('list_')?'list':d.cat));e._b=b;if(!pal&&b===WS.selB)e.classList.add('sel');
+if(d&&d.color){const n=parseInt(d.color.slice(1),16),lum=.299*(n>>16)+.587*(n>>8&255)+.114*(n&255);e.style.cssText+=';'+skinVars(d.color,skShade(d.color,.87),skShade(d.color,.75))+(lum>175?';color:#222':';color:#fff')}
 if(b.op=='proc_arg'||b.op=='proc_argb'){e.classList.add(b.op=='proc_arg'?'sb-r':'sb-b');const dd=(SC().defs||[]).find(z=>z.id===b.in.D),it=dd&&dd.items.find(z=>z.id===b.in.P),t=el('span');t.textContent=it?it.n:'?';e.append(t);return e}
 if(b.op.startsWith('pd:')){e.classList.add('sb-hat');const dd=d.pdef,row=el('div','sb-row'),lb=el('span');lb.textContent='定義';row.append(lb);
 /* 色を指定した定義は、本家と同じく「定義」の帽子はそのまま、中のブロックだけに色を付ける */
@@ -1127,7 +1128,7 @@ const cpVars=o=>{const r={...o};for(const k in r)if(r[k]!==null&&typeof r[k]=='o
 const cpLists=o=>{const r={...o};for(const k in r){const l=r[k];if(Array.isArray(l)){const n=l.slice();for(let i=0;i<n.length;i++)if(n[i]!==null&&typeof n[i]=='object')n[i]=cpV(n[i]);r[k]=n}else r[k]=cpV(l)}return r};
 function createClone(T,target){if(!RT)return null;let S0=T;if(target!=='_myself_'){S0=RT.list.find(t=>!t.isClone&&t.name===target);if(!S0)return null}
 if(RT.clones>=MAXC){if(!RT.warnMax){RT.warnMax=1;toast('クローンの数が上限('+MAXC+'個)に達したため、新しいクローンは作りません')}return null}
-const n={id:uid(),name:S0.name,src:S0.src,isClone:true,volume:S0.volume,x:S0.x,y:S0.y,size:S0.size,dir:S0.dir,rot:S0.rot,vis:S0.vis,ghost:S0.ghost,stx:S0.stx,sty:S0.sty,c:S0.c,vars:cpVars(S0.vars),lists:cpLists(S0.lists||{}),fx:S0.fx?{...S0.fx}:null,pen:S0.pen?{...S0.pen}:null,_px:S0.x,_py:S0.y,sc:S0.sc,hats:S0.hats,dead:false};
+const n={id:uid(),name:S0.name,src:S0.src,isClone:true,volume:S0.volume,x:S0.x,y:S0.y,size:S0.size,dir:S0.dir,rot:S0.rot,vis:S0.vis,ghost:S0.ghost,stx:S0.stx,sty:S0.sty,c:S0.c,vars:cpVars(S0.vars),lists:cpLists(S0.lists||{}),fx:S0.fx?{...S0.fx}:null,clipbox:S0.clipbox?{...S0.clipbox}:null,blend:S0.blend||null,pen:S0.pen?{...S0.pen}:null,_px:S0.x,_py:S0.y,sc:S0.sc,hats:S0.hats,dead:false};
 const i=RT.list.indexOf(S0);RT.list.splice(i<0?0:i,0,n);RT.clones++;for(const s of n.hats.clone)startScript(n,s);return n}
 function deleteClone(T,th){if(!RT||!T.isClone||T.dead)return;T.dead=true;th.stop=true;const i=RT.list.indexOf(T);if(i>=0)RT.list.splice(i,1);RT.clones=Math.max(0,RT.clones-1)}
 menuDefs.clone=o=>[['_myself_','自分自身']].concat(SC().objs.map(x=>[x.name,x.name+(x===o?'(自分と同じ名前のオブジェクト)':'')]));
@@ -1735,11 +1736,11 @@ let d;const fn=kind=='r'||kind=='b'?(T,A,th,b)=>exRep(d,T,A,th,b):kind=='hat'?nu
 d=def(id+'.'+opc,ext.cat,kind,conv(texts[0]).trim()||opc,inp,fn,o2);
 /* 枝の間(と下)の文字。引数の入力欄も置ける */
 if(kind=='c'||kind=='ce'){d.subs=Array.from({length:Math.max(1,bc)},(_,i)=>i?'SUB'+(i+1):'SUB');d.legs=texts.slice(1).map(t=>exParts(conv(t).trim()));if(kind=='ce'&&!texts[1])d.legs=[]}
-d.ex={ext,opc,full:id+'_'+opc,func:typeof bi.func=='string'&&bi.func?bi.func:opc,keys,edge:bi.isEdgeActivated!==false,ev:bt=='event'};ext.ops.push(id+'.'+opc);ext.items.push({t:'b',op:id+'.'+opc,hide:!!bi.hideFromPalette})}}
+if(/^#[0-9a-f]{6}$/i.test(String(bi.color1)))d.color=String(bi.color1);d.ex={ext,opc,full:id+'_'+opc,func:typeof bi.func=='string'&&bi.func?bi.func:opc,keys,edge:bi.isEdgeActivated!==false,ev:bt=='event'};ext.ops.push(id+'.'+opc);ext.items.push({t:'b',op:id+'.'+opc,hide:!!bi.hideFromPalette})}}
 const exParts=t=>t.split(/(\[[A-Z0-9_]+\])/).filter(x=>x!=='').map(x=>/^\[[A-Z0-9_]+\]$/.test(x)?{i:x.slice(1,-1)}:{t:x});
 /* ---------- 実行: 引数→メソッド呼び出し(util互換) ---------- */
 function exCall(d,A,util){const X=d.ex,a={};for(const[k,n,ty]of X.keys){let v=A[k];if(ty=='Boolean')v=toBool(v);a[n]=v}const f=X.ext.inst[X.func];if(typeof f!='function')throw Error('メソッド「'+X.func+'」が見つかりません');return f.call(X.ext.inst,a,util)}
-function exUtil(T,th,b,src){return{stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery:(dev,fn,args)=>exIoQuery(dev,fn,args),getParam(){return undefined},
+function exUtil(T,th,b,src){return{peT:T,stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery:(dev,fn,args)=>exIoQuery(dev,fn,args),getParam(){return undefined},
 yieldTick(){this._y=true},
 /* 「〇秒で」系の待ち(TurboWarpのスタックタイマー) */
 stackTimerNeedsInit(){return!this.stackFrame.timer},startStackTimer(ms){const t={startTime:0,start(){this.startTime=now()},timeElapsed(){return now()-this.startTime}};t.start();this.stackFrame.timer=t;this.stackFrame.duration=toNum(ms)},stackTimerFinished(){return this.stackFrame.timer.timeElapsed()>=this.stackFrame.duration}}}
@@ -1902,7 +1903,7 @@ if(!ok){if(!await uiConfirm('ブロックの文字を日本語に翻訳します
 ATR.on=!ATR.on;atrFailed.clear();try{localStorage.setItem('ced_tr_on',ATR.on?'1':'0')}catch(e){}if(H.refresh)H.refresh()}
 {const _rc=renderCats;renderCats=function(){atrApply();_rc();const c=WS.cats;if(!c)return;const b=el('button','ex-add');b.type='button';b.textContent=ATR.on?'原文に戻す':'日本語に翻訳';b.onclick=atrToggle;const x=c.querySelector('.ex-add');if(x)x.after(b);else c.prepend(b);if(ATR.on)setTimeout(atrRun,0)}}
 /* ---------- 読み込み・削除・保存 ---------- */
-function exLoad(code,meta){const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};src.pm=exIsPM(code,src.url);try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);if(src.pm)exPMRuntime(src.rt);EX.src.push(src);
+function exLoad(code,meta){try{if(code.includes("color1: '#00A8D6', blocks };")&&!code.includes('const COLORS'))code=EXPENCODE}catch(e){}const src={code,name:String(meta&&meta.name||'拡張機能').slice(0,60),url:meta&&meta.url?String(meta.url).slice(0,500):'',exts:[],ev:{},targets:new WeakMap(),storage:{},loading:true,tr:{},rev:new Map(),dom:[],ov:new Map()};src.pm=exIsPM(code,src.url);try{if(meta&&meta.storage)Object.assign(src.storage,JSON.parse(JSON.stringify(meta.storage)))}catch(e){}src.canvas=EXR.forSource(src);exHost(src);src.rt=exRuntime(src);if(src.pm)exPMRuntime(src.rt);EX.src.push(src);
 const host=exBox(),had=host?new Set(host.children):null,track=()=>{if(host)for(const n of host.children)if(!had.has(n)&&!n.classList.contains('ex-ov')&&!EX.src.some(x=>x.dom.includes(n)))src.dom.push(n)};
 try{new Function('Scratch',code)(exAssetApi(exApiExtra(exAPI(src),src),src));track()}catch(e){track();exUnload(src,false);throw e}exSync();(src.ev.PROJECT_LOADED||[]).forEach(f=>{try{f()}catch(e){exErr(e)}});src.loading=false;if(src.exts.length)src.name=src.exts.map(e=>e.name).join(' / ');return src}
 function exPurge(ops){const isX=b=>b&&typeof b=='object'&&ops.has(b.op),fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isX(v))b.in[k]=dflIn(b,k);else fix(v)}}},
@@ -1963,8 +1964,76 @@ const EX_SAMPLE=`// サンプル拡張機能(TurboWarp形式)。このまま「�
   Scratch.extensions.register(new SampleExt());
 })(Scratch);
 `;
+/* ---------- 内蔵の互換版: Clipping & Blending(Xeltalliv/clippingblending) ----------
+   公式版はTurboWarpのWebGL描画の内部を書き換えるため、このエディターでは動きません。
+   同じID・opcode・メニュー値の互換版を内蔵し、描画は下の drawObj の上書きで行います(sb3書き出しには公式のURLが入ります) */
+const EXCLIPURL='https://extensions.turbowarp.org/Xeltalliv/clippingblending.js';
+const EXCLIPCODE=`(function (Scratch) {
+  'use strict';
+  const N = Scratch.Cast.toNumber, used = new Set(), runtime = Scratch.vm.runtime;
+  const sprite = u => u.peT && !u.peT.stage ? u.peT : null;
+  const reset = () => { for (const t of used) { t.clipbox = null; t.blend = null; } used.clear(); runtime.requestRedraw(); };
+  runtime.on('PROJECT_START', reset); runtime.on('PROJECT_STOP_ALL', reset); runtime.on('RUNTIME_DISPOSED', reset);
+  const num = v => ({ type: Scratch.ArgumentType.NUMBER, defaultValue: v });
+  class ClippingBlending {
+    getInfo() {
+      return { id: 'xeltallivclipblend', name: 'クリッピングと混色', color1: '#9966FF', blocks: [
+        { opcode: 'setClipbox', blockType: Scratch.BlockType.COMMAND, text: 'クリッピング範囲を x1:[X1] y1:[Y1] x2:[X2] y2:[Y2] にする',
+          arguments: { X1: num(-100), Y1: num(-100), X2: num(100), Y2: num(100) } },
+        { opcode: 'clearClipbox', blockType: Scratch.BlockType.COMMAND, text: 'クリッピング範囲を解除する' },
+        { opcode: 'getClipbox', blockType: Scratch.BlockType.REPORTER, text: 'クリッピング範囲の[PROP]',
+          arguments: { PROP: { type: Scratch.ArgumentType.STRING, menu: 'props', defaultValue: 'width' } } },
+        '---',
+        { opcode: 'setBlend', blockType: Scratch.BlockType.COMMAND, text: '混色を[BLENDMODE]にする',
+          arguments: { BLENDMODE: { type: Scratch.ArgumentType.STRING, menu: 'modes', defaultValue: 'default' } } },
+        { opcode: 'getBlend', blockType: Scratch.BlockType.REPORTER, text: '混色の種類' }
+      ], menus: {
+        props: { acceptReporters: false, items: [{ text: '幅', value: 'width' }, { text: '高さ', value: 'height' },
+          { text: '最小x', value: 'min x' }, { text: '最小y', value: 'min y' }, { text: '最大x', value: 'max x' }, { text: '最大y', value: 'max y' }] },
+        modes: { acceptReporters: true, items: [{ text: '通常', value: 'default' }, { text: '加算', value: 'additive' },
+          { text: '減算', value: 'subtract' }, { text: '乗算', value: 'multiply' }, { text: '反転', value: 'invert' }] }
+      } };
+    }
+    setClipbox(a, u) {
+      const t = sprite(u); if (!t) return;
+      const x1 = N(a.X1), y1 = N(a.Y1), x2 = N(a.X2), y2 = N(a.Y2);
+      t.clipbox = { x1: Math.min(x1, x2), y1: Math.min(y1, y2), x2: Math.max(x1, x2), y2: Math.max(y1, y2) };
+      used.add(t); runtime.requestRedraw();
+    }
+    clearClipbox(a, u) { const t = sprite(u); if (t) { t.clipbox = null; runtime.requestRedraw(); } }
+    getClipbox(a, u) {
+      const c = u.peT && u.peT.clipbox; if (!c) return '';
+      return ({ 'width': c.x2 - c.x1, 'height': c.y2 - c.y1, 'min x': c.x1, 'min y': c.y1, 'max x': c.x2, 'max y': c.y2 })[a.PROP] ?? '';
+    }
+    setBlend(a, u) {
+      const t = sprite(u), m = String(a.BLENDMODE); if (!t || !['default', 'additive', 'subtract', 'multiply', 'invert'].includes(m)) return;
+      t.blend = m === 'default' ? null : m; used.add(t); runtime.requestRedraw();
+    }
+    getBlend(a, u) { return (u.peT && u.peT.blend) || 'default'; }
+  }
+  Scratch.extensions.register(new ClippingBlending());
+})(Scratch);
+`;
+const EXBUNDLE={[EXCLIPURL]:EXCLIPCODE};
+/* クリッピングと混色の描画。clipbox はステージ座標(中心原点・上が+y)。混色は Canvas の合成方法に置き換える */
+{const _d=drawObj,OP={additive:'lighter',multiply:'multiply',invert:'exclusion'};
+drawObj=function(x,o,k){const c=o.clipbox,m=o.blend;if(!c&&!m){_d(x,o,k);return}if(!o.vis)return;x.save();
+if(c){x.beginPath();x.rect(240+c.x1,180-c.y2,c.x2-c.x1,c.y2-c.y1);x.clip()}
+if(m=='subtract')drawSubtract(x,o,k,_d);else{if(OP[m])x.globalCompositeOperation=OP[m];_d(x,o,k)}x.restore()};
+SCN.drawObj=drawObj}
+/* 減算: Canvasには合成方法がないので、不透明な画面では「下地を反転→加算→反転」。
+   透明部分があるペンのレイヤー(スタンプ)では使えないので、画素ごとに引き算する */
+function drawSubtract(x,o,k,draw){const inv=()=>{x.save();x.globalCompositeOperation='difference';x.globalAlpha=1;x.fillStyle='#fff';x.fillRect(0,0,480,360);x.restore()};
+if(!(RT&&RT.pc&&x.canvas===RT.pc)){inv();x.globalCompositeOperation='lighter';draw(x,o,k);x.globalCompositeOperation='source-over';inv();return}
+const W=x.canvas.width,Hh=x.canvas.height,M=x.getTransform(),bb=aabb(corners(o)),x0=clamp(Math.floor(bb[0]*M.a)-2,0,W),y0=clamp(Math.floor(bb[1]*M.d)-2,0,Hh),w=clamp(Math.ceil(bb[2]*M.a)+2,0,W)-x0,h=clamp(Math.ceil(bb[3]*M.d)+2,0,Hh)-y0;if(w<=0||h<=0)return;
+const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;const t=tmp.getContext('2d',{willReadFrequently:true});t.setTransform(M.a,0,0,M.d,-x0,-y0);
+const c=o.clipbox;if(c){t.beginPath();t.rect(240+c.x1,180-c.y2,c.x2-c.x1,c.y2-c.y1);t.clip()}draw(t,o,k);
+const S0=t.getImageData(0,0,w,h).data,D=x.getImageData(x0,y0,w,h),d=D.data;for(let i=0;i<d.length;i+=4){const a=S0[i+3]/255;if(!a)continue;for(let j=0;j<3;j++)d[i+j]-=S0[i+j]*a}x.putImageData(D,x0,y0)}
+/* ペンギン+(penguin-plus.js と同じ内容)。URLを持たないので、sb3には data: URL でコードごと入る */
+const EXPENCODE="// ペンギン+ : PenguinModにあってScratch/TurboWarpの標準にないブロックを再現した拡張機能\n// TurboWarpで使うときは「サンドボックスなしで実行」を選んで読み込んでください\n(function (Scratch) {\n  'use strict';\n  if (!Scratch.extensions.unsandboxed) throw new Error('ペンギン+は「サンドボックスなし」で読み込んでください');\n  const C = Scratch.Cast, B = Scratch.BlockType, A = Scratch.ArgumentType;\n  const n = v => C.toNumber(v), s = v => C.toString(v), t = v => C.toBoolean(v);\n  const S = d => ({ type: A.STRING, defaultValue: d }), N = d => ({ type: A.NUMBER, defaultValue: d }), Q = { type: A.BOOLEAN };\n  const blocks = [], impl = {};\n  // 色は [本体, 影, ふち]。1つのブロックだけ変えたいときは add / rep / bool の後ろで color1 などを指定\n  const COLORS = {\n    '制御': ['#FFAB19', '#EC9C13', '#CF8B17'],\n    'カウンター': ['#FF8C1A', '#FF8000', '#DB6E00'],\n    '演算': ['#59C059', '#46B946', '#389438'],\n    '文字': ['#CF63CF', '#C94FC9', '#BD42BD'],\n    '調べる': ['#5CB1D6', '#47A8D1', '#2E8EB8']\n  };\n  let color = COLORS['制御'];\n  const paint = () => ({ color1: color[0], color2: color[1], color3: color[2] });\n  const add = (opcode, blockType, text, args, fn, extra) => {\n    blocks.push(Object.assign({ opcode, blockType, text, arguments: args }, paint(), extra)); impl[opcode] = fn;\n  };\n  const label = text => { color = COLORS[text]; blocks.push({ blockType: B.LABEL, text }); };\n  const rep = (o, text, args, fn) => add(o, B.REPORTER, text, args, fn, { disableMonitor: true });\n  const bool = (o, text, args, fn) => add(o, B.BOOLEAN, text, args, fn, { disableMonitor: true });\n  let counter = 0;\n  const switches = new WeakMap();\n  const stackOf = u => { let a = switches.get(u.thread); if (!a) switches.set(u.thread, a = []); return a; };\n\n  label('制御');\n  add('waitOrUntil', B.COMMAND, '[S]秒か[COND]まで待つ', { S: N(1), COND: Q }, (a, u) => {\n    const f = u.stackFrame, first = f.end === undefined;\n    if (first) f.end = Date.now() + Math.max(0, n(a.S)) * 1000;\n    if (first || (!t(a.COND) && Date.now() < f.end)) u.yield();\n  });\n  add('repeatSeconds', B.LOOP, '[S]秒間くり返す', { S: N(1) }, (a, u) => {\n    const f = u.stackFrame;\n    if (f.end === undefined) f.end = Date.now() + Math.max(0, n(a.S)) * 1000;\n    if (Date.now() < f.end) u.startBranch(1, true);\n  });\n  add('whileLoop', B.LOOP, '[COND]の間くり返す', { COND: Q }, (a, u) => { if (t(a.COND)) u.startBranch(1, true); });\n  add('ifElseIf', B.CONDITIONAL, ['もし[A]なら', 'でなくもし[B2]なら'], { A: Q, B2: Q },\n    (a, u) => { if (t(a.A)) u.startBranch(1, false); else if (t(a.B2)) u.startBranch(2, false); }, { branchCount: 2 });\n  add('ifElseIfElse', B.CONDITIONAL, ['もし[A]なら', 'でなくもし[B2]なら', 'でなければ'], { A: Q, B2: Q },\n    (a, u) => { u.startBranch(t(a.A) ? 1 : t(a.B2) ? 2 : 3, false); }, { branchCount: 3 });\n  add('switchBlock', B.LOOP, '[V]で分岐する', { V: S('1') }, (a, u) => {\n    const f = u.stackFrame, st = stackOf(u);\n    if (f.sw) { st.splice(st.indexOf(f.sw), 1); f.sw = null; return; }\n    f.sw = { value: a.V, done: false }; st.push(f.sw); u.startBranch(1, true);\n  });\n  add('caseBlock', B.CONDITIONAL, '[V]の場合', { V: S('1') }, (a, u) => {\n    const st = stackOf(u), sw = st[st.length - 1];\n    if (sw && !sw.done && C.compare(sw.value, a.V) === 0) { sw.done = true; u.startBranch(1, false); }\n  });\n  add('defaultBlock', B.CONDITIONAL, 'どれでもない場合', {}, (a, u) => {\n    const st = stackOf(u), sw = st[st.length - 1];\n    if (sw && !sw.done) { sw.done = true; u.startBranch(1, false); }\n  });\n  color = COLORS['カウンター'];\n  rep('counter', 'カウンター', {}, () => counter);\n  add('incrCounter', B.COMMAND, 'カウンターを1増やす', {}, () => { counter++; });\n  add('decrCounter', B.COMMAND, 'カウンターを1減らす', {}, () => { counter--; });\n  add('setCounter', B.COMMAND, 'カウンターを[V]にする', { V: N(0) }, a => { counter = n(a.V); });\n  add('clearCounter', B.COMMAND, 'カウンターを0にする', {}, () => { counter = 0; });\n\n  label('演算');\n  rep('power', '[A] ^ [B2]', { A: N(2), B2: N(3) }, a => Math.pow(n(a.A), n(a.B2)));\n  bool('gte', '[A] ≥ [B2]', { A: S(''), B2: S('50') }, a => C.compare(a.A, a.B2) >= 0);\n  bool('lte', '[A] ≤ [B2]', { A: S(''), B2: S('50') }, a => C.compare(a.A, a.B2) <= 0);\n  bool('neq', '[A] ≠ [B2]', { A: S(''), B2: S('50') }, a => C.compare(a.A, a.B2) !== 0);\n  bool('exactly', '[A]と[B2]が完全に同じ', { A: S('a'), B2: S('A') }, a => a.A === a.B2);\n  bool('yes', 'true', {}, () => true);\n  bool('no', 'false', {}, () => false);\n  rep('ternary', 'もし[COND]なら[A]でなければ[B2]', { COND: Q, A: S('はい'), B2: S('いいえ') }, a => t(a.COND) ? a.A : a.B2);\n  rep('orFalsey', '[A]、空や偽なら[B2]', { A: S(''), B2: S('なし') }, a => t(a.A) ? a.A : a.B2);\n  rep('clamp', '[V]を[MIN]以上[MAX]以下にする', { V: N(150), MIN: N(0), MAX: N(100) }, a => Math.min(Math.max(n(a.V), n(a.MIN)), n(a.MAX)));\n  rep('lerp', '[A]から[B2]へ[T]の割合で補間', { A: N(0), B2: N(100), T: N(0.5) }, a => n(a.A) + (n(a.B2) - n(a.A)) * n(a.T));\n  rep('trunc', '[V]の小数部分を切り捨てる', { V: N(-3.7) }, a => Math.trunc(n(a.V)));\n  bool('multiple', '[A]は[B2]の倍数', { A: N(10), B2: N(5) }, a => n(a.A) % n(a.B2) === 0);\n  bool('even', '[V]は偶数', { V: N(4) }, a => n(a.V) % 2 === 0);\n  bool('integer', '[V]は整数', { V: N(4) }, a => Number.isInteger(n(a.V)));\n  bool('prime', '[V]は素数', { V: N(7) }, a => {\n    const v = n(a.V); if (!Number.isSafeInteger(v) || v < 2 || v > 1e12) return false;\n    for (let i = 2; i * i <= v; i++) if (v % i === 0) return false; return true;\n  });\n  rep('pi', 'π', {}, () => Math.PI);\n  rep('e', 'e', {}, () => Math.E);\n  rep('infinity', '∞', {}, () => Infinity);\n\n  label('文字');\n  rep('newLine', '改行', {}, () => '\\n');\n  rep('tab', 'タブ文字', {}, () => '\\t');\n  rep('join3', '[A]と[B2]と[C3]', { A: S('りんご '), B2: S('と '), C3: S('バナナ') }, a => s(a.A) + s(a.B2) + s(a.C3));\n  rep('indexOf', '[A]が[B2]で最初に出る位置', { A: S('o'), B2: S('hello world') }, a => s(a.B2).indexOf(s(a.A)) + 1);\n  rep('lastIndexOf', '[A]が[B2]で最後に出る位置', { A: S('o'), B2: S('hello world') }, a => s(a.B2).lastIndexOf(s(a.A)) + 1);\n  rep('letters', '[V]の[A]文字目から[B2]文字目まで', { V: S('hello'), A: N(2), B2: N(4) }, a => s(a.V).slice(Math.max(0, n(a.A) - 1), Math.max(0, n(a.B2))));\n  rep('replaceAll', '[V]の[A]をすべて[B2]に置き換える', { V: S('banana'), A: S('a'), B2: S('o') }, a => s(a.A) ? s(a.V).split(s(a.A)).join(s(a.B2)) : s(a.V));\n  rep('replaceFirst', '[V]の最初の[A]を[B2]に置き換える', { V: S('banana'), A: S('a'), B2: S('o') }, a => s(a.A) ? s(a.V).replace(s(a.A), () => s(a.B2)) : s(a.V));\n  rep('regex', '[V]を正規表現[R]で検索した結果', { V: S('a1b22'), R: S('[0-9]+') }, a => {\n    try { return JSON.stringify(s(a.V).match(new RegExp(s(a.R), 'g')) || []); } catch (e) { return '[]'; }\n  });\n  rep('reverse', '[V]を逆さにする', { V: S('hello') }, a => Array.from(s(a.V)).reverse().join(''));\n  rep('shuffle', '[V]の文字をまぜる', { V: S('hello') }, a => {\n    const x = Array.from(s(a.V));\n    for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; }\n    return x.join('');\n  });\n  rep('toCode', '[V]の文字コード', { V: S('a') }, a => s(a.V) ? s(a.V).codePointAt(0) : '');\n  rep('fromCode', '文字コード[V]の文字', { V: N(97) }, a => { const v = Math.floor(n(a.V)); return v >= 0 && v <= 0x10ffff ? String.fromCodePoint(v) : ''; });\n\n  label('調べる');\n  bool('mobile', 'モバイル端末?', {}, () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));\n\n  class PenguinPlus {\n    constructor () {\n      Scratch.vm.runtime.on('PROJECT_START', () => { counter = 0; });\n    }\n    getInfo () { return { id: 'penguinplus', name: 'ペンギン+', color1: '#00A8D6', blocks }; }\n  }\n  Object.assign(PenguinPlus.prototype, impl);\n  Scratch.extensions.register(new PenguinPlus());\n})(Scratch);\n";
 /* URL追加画面のボタン: 公式ギャラリーのうち、このエディターが対応している機能の範囲で動くと判断したもの [名前(URL), 表示名] */
 const EXGAL=[
+['描画系',[['Xeltalliv/clippingblending','クリッピングと混色']]],
 ['動き・プラス系',[['NexusKitten/moremotion','動きプラス(More Motion)'],['stretch','伸び縮み'],['box2d','物理演算(Box2D)'],['JeremyGamer13/tween','トゥイーン'],['Lily/ClonesPlus','クローンプラス'],['Lily/LooksPlus','見た目プラス'],['obviousAlexC/SensingPlus','調べるプラス'],['Lily/MoreEvents','イベント追加'],['SharkPool/Messages-Plus','メッセージプラス'],['obviousAlexC/penPlus','ペンプラス V7'],['SharkPool/Camera','カメラ V2']]],
 ['文字・データ',[['lab/text','アニメーションテキスト'],['text','テキスト'],['Skyhigh173/json','JSON'],['mbw/xml','XML'],['vercte/dictionaries','辞書'],['encoding','エンコード'],['Clay/htmlEncode','HTMLエスケープ'],['numerical-encoding-2','数値エンコードV2'],['cs2627883/numericalencoding','数値エンコードV1'],['TheShovel/LZ-String','LZ圧縮'],['CST1229/zip','Zip'],['files','ファイル'],['clipboard','クリップボード'],['local-storage','ローカルストレージ']]],
 ['計算・変換',[['true-fantom/math','数学'],['bitwise','ビット演算'],['true-fantom/base','進数変換'],['Skyhigh173/bigint','巨大な整数'],['true-fantom/regexp','正規表現'],['true-fantom/couplers','型の橋渡し'],['Lily/Cast','型変換'],['DogeisCut/FormatNumbers','数値の書式'],['qxsck/data-analysis','データ分析'],['NOname-awa/graphics2d','2D図形の計算'],['NOname-awa/more-comparisons','比較ブロック追加'],['LukeAnimationss/MoreRandomness','乱数(シード)']]],
@@ -2012,7 +2081,7 @@ const m=/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)
 /* 1つのURLを取得。ヘッダーは付けない(Cache-Control等を付けるとCORSの事前確認が必要になり、公開元によっては失敗する) */
 async function exFetch1(x){const c=new AbortController(),tm=setTimeout(()=>c.abort(),20000);try{const r=await fetch(x,{signal:c.signal,credentials:'omit',redirect:'follow'});if(!r.ok){const e=Error('HTTP '+r.status);e.http=r.status;throw e}return await r.text()}finally{clearTimeout(tm)}}
 const exIsHtml=s=>/^\s*<(?:!doctype|html|head|body|\?xml)/i.test(s);
-const ub=btn('読み込む',async()=>{if(busy)return;const u=exNorm(ui.value);if(!/^https?:\/\//i.test(u)){say('URL か、公式ギャラリーの名前(例: lab/text)を入れてください',1);return}ui.value=u;say('ダウンロード中…');let code=null,fail=null;const log=[],note=(x,e)=>log.push(x.split('/')[2]+' → '+(e.http?'HTTP '+e.http:e.name+': '+e.message));
+const ub=btn('読み込む',async()=>{if(busy)return;const u=exNorm(ui.value);if(!/^https?:\/\//i.test(u)){say('URL か、公式ギャラリーの名前(例: lab/text)を入れてください',1);return}ui.value=u;if(EXBUNDLE[u]){await add(EXBUNDLE[u],{name:'clippingblending',url:u});return}say('ダウンロード中…');let code=null,fail=null;const log=[],note=(x,e)=>log.push(x.split('/')[2]+' → '+(e.http?'HTTP '+e.http:e.name+': '+e.message));
 for(const x of[u,...exAlt(u)]){try{code=await exFetch1(x);fail=null;break}catch(e){fail=fail||e;note(x,e)}}
 if(code==null&&!(fail&&fail.http)){/* 通信自体が失敗(CORS等): 確認のうえ中継サービス経由で再挑戦 */
 if(await uiConfirm('このURLを直接取得できませんでした(公開元がCORSを許可していない、など)。\n\n中継サービス(allorigins.win)を経由して取得しますか?\n\n注意: 中継サービスはコードを書き換えられる可能性があります。信頼できる取得元のときだけ許可してください。\n\n取得元: '+u,'経由して取得')){try{code=await exFetch1('https://api.allorigins.win/raw?url='+encodeURIComponent(u));fail=null}catch(e){note('https://api.allorigins.win/',e);say('直接の取得も、中継サービス経由の取得もできませんでした。詳細: '+log.join(' / ')+'。「ファイル」からの読み込みも使えます',1);return}}}
@@ -2021,11 +2090,12 @@ if(exIsHtml(code)){say('取得した内容がウェブページ(HTML)でした�
 add(code,{name:u.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]*$/,'')||'URL',url:u})},1);ui.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();ub.click()}};const r2=el('div','ex-row');r2.append(ui,ub);panels.url.append(r2);
 /* 公式ギャラリーの追加ボタン(分類・絞り込みつき) */
 const galUrl=n=>'https://extensions.turbowarp.org/'+n+'.js',galBtns=[],gal=el('div','ex-gal'),gq=el('input');gq.type='text';gq.placeholder='ボタンを絞り込む(名前)';gq.setAttribute('aria-label','拡張機能ボタンの絞り込み');
-const gl=el('div','ex-gh');gl.textContent='公式ギャラリーから追加(押すと読み込みます)。このエディターで対応している機能の範囲で動くと判断したものです。1つずつの動作確認はしていません。描画の内部や音声エンジンなどを使う拡張機能は載せていません(伸縮は「見た目」に最初からあります)。';
+const gl=el('div','ex-gh');gl.textContent='公式ギャラリーから追加(押すと読み込みます)。このエディターで対応している機能の範囲で動くと判断したものです。1つずつの動作確認はしていません。描画の内部や音声エンジンなどを使う拡張機能は載せていません(伸縮は「見た目」に最初からあります。クリッピングと混色は内蔵の互換版です)。';
 const gr=el('div','ex-row');gr.append(gq);gal.append(gl,gr);
 const galSecs=EXGAL.map(([title,items])=>{const h=el('h4');h.textContent=title;const g=el('div','ex-grid');for(const[n,t]of items){const b=btn(t,()=>{ui.value=n;ub.click()});b.title=n;g.append(b);galBtns.push({b,n,t,g,u:galUrl(n)})}gal.append(h,g);return{h,g}});
 gq.oninput=()=>{const q=gq.value.trim().toLowerCase();for(const x of galBtns)x.b.hidden=!!q&&!(x.t+' '+x.n).toLowerCase().includes(q);for(const{h,g}of galSecs)h.hidden=g.hidden=[...g.children].every(c=>c.hidden)};
-const galSync=()=>{const have=new Set(EX.src.map(s=>s.url));for(const x of galBtns){const on=have.has(x.u);x.b.disabled=on;x.b.textContent=(on?'✓ ':'')+x.t}};
+{const h=el('h4');h.textContent='ペンギン+';const g=el('div','ex-grid'),b=btn('ペンギン+',async()=>{await add(EXPENCODE,{name:'ペンギン+'})});b.title='PenguinModの標準ブロックを再現(URL不要)';g.append(b);gr.after(h,g);galBtns.push({b,n:'penguinplus',t:'ペンギン+',g,u:'',code:EXPENCODE});galSecs.unshift({h,g})}
+const galSync=()=>{const have=new Set(EX.src.map(s=>s.url));for(const x of galBtns){const on=x.code?EX.src.some(s=>s.code===x.code):have.has(x.u);x.b.disabled=on;x.b.textContent=(on?'✓ ':'')+x.t}};
 panels.url.append(gal);
 /* PenguinMod ギャラリー: 一覧は押したときに取得する */
 const pmBox=el('div','ex-gal'),pmH=el('h4');pmH.textContent='PenguinMod';const pmNote=el('div','ex-gh');pmNote.textContent='PenguinModの拡張機能は、一覧を取得して追加できます。「pm:作者/ファイル名」やURLを上の欄に入れても読み込めます。ブロック画面や実行エンジンの内部を使うものは、動かない・一部だけ動くことがあります。';

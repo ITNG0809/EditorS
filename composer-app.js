@@ -5,7 +5,7 @@
    ここから composer-script.js（統合前のファイル名）
    ================================================================ */
 let BW=48,RH=16;const LO=0,HI=128,ROWS=HI-LO,SNAP=0.25,LEN=16;
-let S,sel=0,selNote=null,undo=[],redo=[],lastDur=1,playing=false,playBeat=0,loop=true,blockPlayback=null;
+let S,sel=0,selNote=null,undo=[],redo=[],lastDur=1,playing=false,playBeat=0,loop=true;
 let PA=null;
 let MCH=null;
 let ctx=null,master=null,nextBeat=0,nextTime=0,startT=0,timer=null;
@@ -180,27 +180,27 @@ const spb=()=>60/S.bpm;
 function schedule(){
   const ahead=ctx.currentTime+.15;
   while(nextTime<ahead){
-    const b0=nextBeat, end=blockPlayback?blockPlayback.end:S.len;
-    for(const e of songNotes())if(e.s>=b0-1e-6&&e.s<b0+SNAP-1e-6&&(!blockPlayback||(e.s>=blockPlayback.start-1e-6&&e.s<blockPlayback.end-1e-6&&e.ti===blockPlayback.ti))&&audible(e.t)){
+    const b0=nextBeat, end=S.len;
+    for(const e of songNotes())if(e.s>=b0-1e-6&&e.s<b0+SNAP-1e-6&&audible(e.t)){
       VN=e;VB=e.s;PA={p:e.pat,b:e.localS};voice(e.t,e.p,e.v,nextTime+(e.s-b0)*spb(),Math.min(e.d,Math.max(0,end-e.s))*spb());VB=null;PA=null;VN=null
     }
-    if(!blockPlayback)for(const tr of AT())for(const c of tr.clips)if(c.s>=b0-1e-6&&c.s<b0+SNAP-1e-6)startClip(c,tr,nextTime+(c.s-b0)*spb(),c.o,Math.min(c.d,(S.len-c.s)*spb()),true);
+    for(const tr of AT())for(const c of tr.clips)if(c.s>=b0-1e-6&&c.s<b0+SNAP-1e-6)startClip(c,tr,nextTime+(c.s-b0)*spb(),c.o,Math.min(c.d,(S.len-c.s)*spb()),true);
     try{schedAuto(b0,nextTime,spb());schedFxAuto(b0,nextTime,spb())}catch(err){console.warn('automation',err)}
     nextTime+=SNAP*spb();nextBeat+=SNAP;
     if(nextBeat>=end-1e-6){
-      if(loop){nextBeat=blockPlayback?blockPlayback.start:0}
+      if(loop){nextBeat=0}
       else{const stopAt=end;setTimeout(()=>{if(playing&&playBeat>=stopAt-.1)stop(false,true)},Math.max(0,(nextTime-ctx.currentTime)*1000));nextBeat=1e9;}
     }
   }
 }
 function play(){
-  if(playing)return;if(sfWaitStart(play))return;try{libSyncProject().catch(()=>{})}catch(_){}blockPlayback=null;const bb=$('blockPlay');if(bb){bb.classList.remove('on');bb.innerHTML=ico('play')}initAudio();playing=true;
+  if(playing)return;if(sfWaitStart(play))return;try{libSyncProject().catch(()=>{})}catch(_){}initAudio();playing=true;
   nextBeat=Math.floor(playBeat/SNAP)*SNAP;nextTime=ctx.currentTime+.06;startT=nextTime-nextBeat*spb();
   startRef={t:nextTime,b:nextBeat};startPartial();
   timer=setInterval(schedule,25);schedule();setPlayUI(true);requestAnimationFrame(frame);
 }
 let startRef={t:0,b:0};
-function pause(hard,soft){if(SFPW){clearInterval(SFPW);SFPW=null}playing=false;blockPlayback=null;const bb=$('blockPlay');if(bb){bb.classList.remove('on');bb.innerHTML=ico('play');bb.setAttribute('aria-label','ブロック内を再生');bb.dataset.tip='選択中のソングブロックだけ再生'}clearInterval(timer);ASRC.forEach(x=>{try{x.stop()}catch(e){}});ASRC.clear();resetAuto();setPlayUI(false);if(!soft){if(hard)cutAll();else cutVoices()}}
+function pause(hard,soft){if(SFPW){clearInterval(SFPW);SFPW=null}playing=false;clearInterval(timer);ASRC.forEach(x=>{try{x.stop()}catch(e){}});ASRC.clear();resetAuto();setPlayUI(false);if(!soft){if(hard)cutAll();else cutVoices()}}
 /* ---------- 即時停止: 鳴っている音・予約済みの音・エフェクトの余韻をすべて止める ----------
    発音ノードは liveVoice() で登録しておき、停止時に約8msのフェードで確実に止める(クリック音防止)。
    cutAll() はさらにマスターを一瞬ミュートし、リバーブ/ディレイ等の余韻(エフェクトの内部バッファ)も作り直して捨てる。 */
@@ -272,7 +272,7 @@ function stop(rewind,soft){pause(!soft,soft);if(rewind){playBeat=0;roll.scrollLe
 function frame(){
   if(!playing)return;
   let b=startRef.b+(ctx.currentTime-startRef.t)/spb();
-  const lo=blockPlayback?blockPlayback.start:0,hi=blockPlayback?blockPlayback.end:S.len;
+  const lo=0,hi=S.len;
   if(loop&&nextBeat<1e8){if(b>=hi)b=lo+((b-lo)%(hi-lo));}
   else if(b>=hi)b=hi;
   playBeat=Math.max(lo,b);followPlayhead();draw();upPos();requestAnimationFrame(frame);
@@ -414,7 +414,7 @@ function autoExtend(e,x){if(x>S.len*BW-BW&&S.len<MAXBARS*4)S.len=Math.min(MAXBAR
 function hit(x,y){const t=S.tracks[sel];const p=HI-1-Math.floor(y/RH);
   for(let i=t.notes.length-1;i>=0;i--){const n=t.notes[i];if(n.p===p&&x>=n.s*BW&&x<=(n.s+n.d)*BW)return n}return null}
 const selList=()=>S.tracks[sel].notes.filter(n=>selSet.has(n));
-function seekTo(beat){const b=Math.max(0,Math.min(S.len,Math.round(beat/SNAP)*SNAP)),w=playing,bp=blockPlayback;if(w)pause();playBeat=b;if(w&&bp&&b>=bp.start&&b<bp.end)$('blockPlay').onclick();else if(w)play();else{draw();upPos()}}
+function seekTo(beat){const b=Math.max(0,Math.min(S.len,Math.round(beat/SNAP)*SNAP)),w=playing;if(w)pause();playBeat=b;if(w)play();else{draw();upPos()}}
 function boxSelect(){const d=drag,xa=Math.min(d.x0,d.x1),xb=Math.max(d.x0,d.x1),ya=Math.min(d.y0,d.y1),yb=Math.max(d.y0,d.y1);
   selSet.clear();d.base.forEach(n=>selSet.add(n));
   for(const n of S.tracks[sel].notes){const nx0=n.s*BW,nx1=(n.s+n.d)*BW,ny0=(HI-1-n.p)*RH,ny1=ny0+RH;if(nx1>=xa&&nx0<=xb&&ny1>=ya&&ny0<=yb)selSet.add(n)}}
@@ -568,16 +568,6 @@ function updateHS(){const hs=$('hs'),T=$('hsT'),tw=hs.clientWidth,W=S.len*BW,vw=
 
 /* ---------- controls ---------- */
 $('play').onclick=()=>playing?pause(true):play();
-$('blockPlay').onclick=()=>{
-  if(blockPlayback&&playing){stop(false);return}
-  if(playing)return;
-  if(sfWaitStart(()=>$('blockPlay').onclick()))return;
-  const q=sSel&&S.place.includes(sSel)?sSel:null;
-  if(!q){$('st').textContent='ソング画面で再生したいブロックを選択してから開いてください';return}
-  const start=Math.max(0,q.s),end=Math.min(S.len,q.s+q.l);if(end-start<=0)return;
-  blockPlayback={start,end,ti:q.ti,pid:q.pid};const from=playBeat>start&&playBeat<end-SNAP/2?playBeat:start;playBeat=from;initAudio();playing=true;nextBeat=from;nextTime=ctx.currentTime+.06;startT=nextTime-from*spb();startRef={t:nextTime,b:from};
-  timer=setInterval(schedule,25);schedule();setPlayUI(true);$('blockPlay').classList.add('on');$('blockPlay').innerHTML=ico('pause');$('blockPlay').setAttribute('aria-label','ブロック再生を停止');$('blockPlay').dataset.tip='ブロック再生を停止';requestAnimationFrame(frame);
-};
 $('stop').onclick=()=>stop(true);
 if($('rPlay')){$('rPlay').onclick=()=>{if(RP.playing){rollHalt(true)}else rollPlay()};$('rStop').onclick=rollStop;$('rLoop').onclick=()=>{RP.loop=!RP.loop;rollUI()}}
 $('rew').onclick=()=>{const w=playing;if(w)pause();playBeat=0;if(w)play();else{draw();upPos()}};
@@ -591,12 +581,6 @@ $('redo').onclick=()=>{if(!redo.length)return;undo.push(snap());restore(redo.pop
 // Piano-roll-local undo/redo controls share the same project history as the main toolbar.
 $('rollUndo').onclick=()=>$('undo').click();
 $('rollRedo').onclick=()=>$('redo').click();
-$('exp').onclick=()=>dl((currentProjectName().replace(/[\\/:*?"<>|]/g,'_')||'BGM')+'.json',(window.__SC?window.__SC.saveText():snap()),'application/json');
-$('imp').onclick=()=>$('file').click();
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
-  try{const o=JSON.parse(await f.text());
-    if(!o||o.v!==1||!Array.isArray(o.tracks)||!o.tracks.length)throw new Error('対応していない形式です');
-    pushUndo();bgmProjectHandle=null;restore(window.__SC?window.__SC.fromFile(o):JSON.stringify(o));loadAudioFiles();libEnsureForProject()}catch(err){alert('読み込み失敗: '+err.message)}e.target.value=''};
 // LMMS風のプロジェクトファイル入出力。拡張子はBGM-notpc専用の .bgmnp (中身はJSON)。
 function bgmProjectFilename(name){return (String(name||'BGM').trim().replace(/[\\/:*?"<>|]/g,'_').slice(0,100)||'BGM')+'.bgmnp'}
 /* ---------- デバイスへの直接保存 (File System Access API) ----------
@@ -1113,7 +1097,7 @@ function importMidi(buf){
   S.tracks=tr.slice(0,16).map((ns,i)=>Object.assign(newTrack(i),{name:'MIDI '+(i+1),notes:ns.filter(n=>n.s<len)},ns.drum?{wave:'drum',name:'ドラム'}:null));
   sel=0;selNote=null;playBeat=0;$('bpm').value=S.bpm;S.patterns=null;normS();renderTracks();draw();dirty();
   return 'トラック'+S.tracks.length+' / 音符'+(NC=null,songNotes().length)+(tr.length>16?' (17トラック目以降は省略)':'')}
-$('wav').onclick=openExport;$('mexp').onclick=exportMidi;$('mimp').onclick=()=>$('midf').click();
+$('mexp').onclick=exportMidi;$('mimp').onclick=()=>$('midf').click();
 $('midf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{if(playing)stop(true);const m=importMidi(await f.arrayBuffer());$('st').textContent='MIDI読込完了: '+m+' (拍子は4/4固定)'}
   catch(err){$('st').textContent='MIDI読込失敗: '+err.message;alert('MIDIを読み込めませんでした: '+err.message)}};

@@ -1614,7 +1614,7 @@ const PMGAL='https://extensions.penguinmod.com/extensions/',PMREPO=['https://raw
 function exPMParse(text){const out=[],re=/(?<![\w$])["']?(name|code)["']?\s*:\s*(["'`])((?:\\.|(?!\2)[^\\\n])*)\2/g;let name='',m;
 const body=String(text).replace(/^\s*\/\/.*$/gm,'').replace(/^\s*\/\*[\s\S]*?\*\//gm,'');
 while(m=re.exec(body)){const v=m[3].replace(/\\(.)/g,'$1');if(m[1]=='name')name=v;else if(/^[^?#\\:]+\.js$/i.test(v)&&!v.includes('..')){out.push({name:name||v.replace(/^.*\/|\.js$/g,''),url:PMGAL+encodeURI(v.replace(/^\//,''))});name=''}}return out}
-let _exT=0;const exErr=e=>{console.error('[拡張機能]',e);const n=Date.now();if(n-_exT>1500){_exT=n;toast('拡張機能のエラー: '+((e&&e.message)||e))}};
+let _exT=0;const exErr=e=>{console.error('[拡張機能]',e);};
 /* PenguinMod の拡張かどうか(取得元かコードで判定) */
 const exIsPM=(code,url)=>/penguinmod|sharkpool/i.test(url||'')||/isPenguinMod|Scratch\s*\.\s*(?:BlockShape|NotchShape)|registerCompiledExtensionBlocks|registerSerializer/.test(code);
 const exVal=(d,v)=>{if(d.kind=='b')return toBool(v);if(v==null)return'';
@@ -2058,7 +2058,7 @@ try{src=exLoad(code,meta);for(let i=0;i<20&&!src.exts.length;i++)await new Promi
 if(!src.exts.length){exUnload(src,false);throw Error('Scratch.extensions.register() が呼ばれませんでした(TurboWarp形式の拡張機能ではないかもしれません)')}
 touch();const e=src.exts[0];WS.cat=e.cat;if(H.refresh)H.refresh();const n=src.exts.reduce((a,x)=>a+x.ops.length,0),w=src.exts.reduce((a,x)=>a.concat(x.warn),[]);
 say('読み込みました: '+src.name+'('+n+'個のブロック)。ブロックの一覧の「'+e.name+'」にあります。'+(w.length?'\n注意: '+w.join(' / '):''))}
-catch(e){say('読み込みに失敗しました: '+((e&&e.message)||e),1)}finally{busy=0;renderList()}}
+catch(e){try{if(!window.TWMode)throw e;const n=await window.TWMode.add(code,meta.name);say('読み込みました(TurboWarpで実行): '+n)}catch(x){say('読み込みに失敗しました: '+((x&&x.message)||x),1)}}finally{busy=0;renderList()}}
 function renderList(){galSync();list.innerHTML='';if(!EX.src.length){const e=el('div');e.style.cssText='font-size:12px;opacity:.7';e.textContent='読み込み済みの拡張機能はありません';list.append(e);return}
 for(const s of EX.src){const r=el('div','ex-item'),c=el('i'),nm=el('div','nm'),b=btn('削除',async()=>{if(!await uiConfirm('拡張機能「'+s.name+'」を削除しますか?\n(この拡張機能のブロックを使っている部分も、すべてのシーンから消えます)'))return;stopRun();exUnload(s,true);touch();say('削除しました');renderList();if(H.refresh)H.refresh()});
 c.style.background=(s.exts[0]&&s.exts[0].color)||'#999';const n1=el('div');n1.textContent=s.name;const sm=el('div');sm.style.cssText='font-size:11px;opacity:.7;overflow:hidden;text-overflow:ellipsis';sm.textContent='ID: '+s.exts.map(e=>e.id+'('+e.ops.length+'個)').join(' / ')+(s.url?'  '+s.url:'');nm.append(n1,sm);b.style.minHeight='36px';r.append(c,nm,b);list.append(r)}}
@@ -2304,7 +2304,7 @@ const defs=new Map((scene.defs||[]).map(d=>[d.id,d])),defScripts=new Map();
 scene.objs.forEach(o=>(o.sc||[]).forEach(s=>{const f=s.b&&s.b[0];if(f&&typeof f.op=='string'&&f.op.startsWith('pd:')&&!defScripts.has(f.op.slice(3)))defScripts.set(f.op.slice(3),s)}));
 /* 1) オブジェクト → 書き出す名前 */
 const jobs=[],names=new Map();
-for(const o of scene.objs){const m=o.c&&CI.get(o.c);if(!m){plan.warnings.push('「'+o.name+'」はコスチュームがないため、プログラムを書き出しません');continue}
+for(const o of scene.objs){const m=(o.c&&CI.get(o.c))||(o.stage&&!o.c?{s:{stage:true,n:'Stage'},i:0}:null);if(!m){plan.warnings.push('「'+o.name+'」はコスチュームがないため、プログラムを書き出しません');continue}
 const sp=m.s;if(opt.only&&sp.n!==opt.only)continue;
 let name;if(sp.stage)name='Stage';else{const c=used.get(sp.n)||0;used.set(sp.n,c+1);name=c==0?sp.n:uniqName(sp.n)}
 names.set(o.name,name);jobs.push({o,sp,m,name})}
@@ -2314,7 +2314,7 @@ const ctx={registry:BK,defs,defScripts,names,gVar:n=>gVar(n,scene.gvars&&scene.g
 const res=E.build({key:'pe'+(++seq),isStage:!!j.sp.stage,name:o.name,scripts:JSON.parse(JSON.stringify(o.sc||[])),vars:o.vars||{},lists:o.lists||{}},ctx);
 res.warnings.forEach(w=>plan.warnings.push(o.name+': '+w));res.exts.forEach(x=>exts.add(x));
 (o.sc||[]).forEach(()=>0);
-const e={spName:j.sp.n,stage:!!j.sp.stage,exportName:j.name,blocks:res.blocks,variables:res.variables,lists:res.lists,ci:j.m.i,costume:o.c.n,x:o.x,y:o.y,size:o.size,direction:o.dir,visible:!!o.vis,rotationStyle:o.rot=='lr'?'left-right':o.rot=='none'?"don't rotate":'all around'};
+const e={spName:j.sp.n,stage:!!j.sp.stage,exportName:j.name,blocks:res.blocks,variables:res.variables,lists:res.lists,ci:j.m.i,costume:o.c?o.c.n:'',x:o.x,y:o.y,size:o.size,direction:o.dir,visible:!!o.vis,rotationStyle:o.rot=='lr'?'left-right':o.rot=='none'?"don't rotate":'all around'};
 if(j.sp.stage){if(!stageEntry){stageEntry=e;plan.stage=e}else{Object.assign(stageEntry.blocks,e.blocks);Object.assign(stageEntry.variables,e.variables);Object.assign(stageEntry.lists,e.lists)}}
 else plan.entries.push(e)}}
 for(const x of exts){if(x=='stretch')plan.extensionURLs.stretch='https://extensions.turbowarp.org/stretch.js'}

@@ -207,10 +207,7 @@ aside{min-width:0;overflow-x:hidden}
 :root[data-lmms="1"] main>aside.lmms-window>#tl{flex:1 1 auto;min-height:0;overflow:auto}
 :root[data-lmms="1"] main>aside.lmms-window>#atl{flex:0 1 auto;max-height:34%;overflow:auto;border-top:1px solid #171a1d}
 /* LMMS風: ファイル操作は上部の「ファイル」メニューに集約 */
-:root[data-lmms="1"] header #exp,
-:root[data-lmms="1"] header #imp,
-:root[data-lmms="1"] header #reset,
-:root[data-lmms="1"] header #wav{display:none!important}
+:root[data-lmms="1"] header #reset{display:none!important}
 .lmms-menu-separator{height:1px;margin:4px 3px;background:#171a1d;border-top:1px solid #4a5360}
 
 /* LMMS Song Editor refinements: horizontal arrangement lanes + recognizable pink SF2 tiles */
@@ -799,7 +796,7 @@ body.piano-embed #pianoTools>*{flex:0 0 auto}
 #lmmsTaskbar{overflow-x:auto;scrollbar-width:none}
 #lmmsTaskbar button{white-space:nowrap;flex:0 0 auto}
 /* ===== 後から足した機能のUIを、BGM-notpc(otamesi)の形にそろえる ===== */
-#blockPlay{display:none!important}
+
 /* ボタン・選択・入力: 角2px、上明るめのグラデーション、高さ27px */
 :root[data-lmms="1"] #scbar button,
 :root[data-lmms="1"] #lmms-vocal-window #vocalEd button,

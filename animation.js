@@ -98,7 +98,7 @@ function paintSrc(c,r){if(c.k=='b'){if(r.empty)return null;const R=r.R,b=r.box,t
 if(t){cv=t.cv;ox=t.ox;oy=t.oy;sx=Math.max(sx,ox);sy=Math.max(sy,oy);ex=Math.min(ex,ox+cv.width);ey=Math.min(ey,oy+cv.height)}else cv=c.bc;
 const sw=ex-sx,sh=ey-sy;if(!(sw>0&&sh>0))return null;return{cv,sx:sx-ox,sy:sy-oy,sw,sh,dx:sx/R,dy:sy/R,dw:sw/R,dh:sh/R}}
 if(r.cv)return{cv:r.cv,sx:0,sy:0,sw:r.cv.width,sh:r.cv.height,dx:r.bx,dy:r.by,dw:r.cv.width/r.S,dh:r.cv.height/r.S};return null}
-function drawObj(x,o,k){if(!o.vis||(o.stage&&!o.c))return;if(H.drawExtension&&H.drawExtension(x,o,k))return;const c=o.c;x.save();x.globalAlpha=clamp(1-o.ghost/100,0,1);x.translate(240+o.x,180-o.y);x.rotate(rotF(o)[0]);const s=Math.max(o.size,0)/100;x.scale(s*rotF(o)[1]*stX(o),s*stY(o));
+function drawObj(x,o,k){if(!o.vis||(o.stage&&!o.c))return;if(H.drawExtension&&H.drawExtension(x,o,k))return;const c=o.c;x.save();if(o.vfx&&'filter' in x)x.filter=vfxFilter(o.vfx,x.getTransform().a)||'none';x.globalAlpha=clamp(1-o.ghost/100,0,1);x.translate(240+o.x,180-o.y);x.rotate(rotF(o)[0]);const s=Math.max(o.size,0)/100;x.scale(s*rotF(o)[1]*stX(o),s*stY(o));
 if(!alive(o)){x.strokeStyle='#e03a5a';x.fillStyle='#e03a5a';x.lineWidth=2;x.setLineDash([5,4]);x.strokeRect(-24,-24,48,48);x.setLineDash([]);x.font='bold 28px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('?',0,2);x.restore();return}
 const r=info(c);x.translate(-c.cx/r.R,-c.cy/r.R);
 const st=k*s*Math.max(Math.abs(stX(o)),Math.abs(stY(o)));
@@ -512,6 +512,9 @@ case'control_repeat':{const n=Math.floor(toNum((EXA?(yield* evg(b.in.TIMES,T,th)
 case'control_forever':{const L=sub(b,'SUB');for(;;){yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}}
 case'control_if':{if(toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th))))yield* runList(sub(b,'SUB'),T,th);return}
 case'control_ifelse':{yield* runList(sub(b,toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))?'SUB':'SUB2'),T,th);return}
+case'control_elif2':case'control_elif3':case'control_elif4':case'control_elif5':case'control_elif6':case'control_elif7':case'control_elif8':case'control_elif9':case'control_elif10':case'control_elif11':case'control_elif12':case'control_elif13':case'control_elif14':case'control_elif15':case'control_elif16':case'control_elif17':case'control_elif18':case'control_elif19':case'control_elif20':case'control_elif21':case'control_elif22':case'control_elif23':case'control_elif24':case'control_elif25':case'control_elif26':case'control_elif27':case'control_elif28':case'control_elif29':case'control_elif30':{const d=BK[b.op];let k=d.subs[d.subs.length-1];for(let i=0;i<d.conds.length;i++){const c=b.in[d.conds[i]];if(toBool((EXA?(yield* evg(c,T,th)):ev(c,T,th)))){k=d.subs[i];break}}yield* runList(sub(b,k),T,th);return}
+case'control_while':{const L=sub(b,'SUB');while(toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))){yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}return}
+case'control_foreach':{const L=sub(b,'SUB');let i=0;while(i<Number(EXA?(yield* evg(b.in.V,T,th)):ev(b.in.V,T,th))){const n=String(EXA?(yield* evg(b.in.VAR,T,th)):ev(b.in.VAR,T,th));setVar(T,n,++i);yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}return}
 case'control_repeatuntil':{const L=sub(b,'SUB');while(!toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))){yield* runList(L,T,th);if(th.stop||T.dead)return;if(YL(th))yield 1}return}
 case'control_waituntil':{while(!toBool((EXA?(yield* evg(b.in.COND,T,th)):ev(b.in.COND,T,th)))){yield;if(th.stop||T.dead)return}return}
 case'control_wait':{const end=now()+Math.max(0,toNum((EXA?(yield* evg(b.in.SECS,T,th)):ev(b.in.SECS,T,th))))*1000;E.rd=1;do{yield;if(th.stop||T.dead)return}while(now()<end);return}
@@ -587,12 +590,15 @@ const f=CJX[x.op];if(f&&BK[x.op].cjok!==false){const r=f(a);if(r!==null)return r
 const body=(b,k)=>{let o='',pv=null;const a=(b.c&&b.c[k])||[];for(const y of a){o+=st(y,!(pv&&CJSAFE.test(pv.op)&&BK[pv.op]&&!BK[pv.op].gen&&!BK[pv.op].ex));pv=y}return o};
 const rdc=d=>d.cat=='pen'||d.op=='looks_hide'?'E.rd=1;':(d.cat=='motion'||d.cat=='looks')?'if(T.vis||(T.pen&&T.pen.down))E.rd=1;':'';
 const st=(b,chk)=>{const d=BK[b.op];let o=chk===false?'':'if(th.stop||T.dead)return;\n';if(!d)return o;const id=++uq,tail='if(th.stop||T.dead)return;if(th.warp?(++wc&255)===0&&WY256(th):YL(th))yield 1;';
-if(sync&&/^control_(repeat|forever|repeatuntil|waituntil|wait)$/.test(b.op)){ok=false;return o}
+if(sync&&/^control_(repeat|forever|repeatuntil|while|foreach|waituntil|wait)$/.test(b.op)){ok=false;return o}
 switch(b.op){
 case'control_repeat':return o+'{const n'+id+'=Math.floor(toNum('+ex(b.in.TIMES)+')+.5);for(let i'+id+'=0;i'+id+'<n'+id+';i'+id+'++){\n'+body(b,'SUB')+tail+'}}\n';
 case'control_forever':return o+'for(;;){\n'+body(b,'SUB')+tail+'}\n';
 case'control_if':return o+'if(toBool('+ex(b.in.COND)+')){\n'+body(b,'SUB')+'}\n';
+case'control_elif2':case'control_elif3':case'control_elif4':case'control_elif5':case'control_elif6':case'control_elif7':case'control_elif8':case'control_elif9':case'control_elif10':case'control_elif11':case'control_elif12':case'control_elif13':case'control_elif14':case'control_elif15':case'control_elif16':case'control_elif17':case'control_elif18':case'control_elif19':case'control_elif20':case'control_elif21':case'control_elif22':case'control_elif23':case'control_elif24':case'control_elif25':case'control_elif26':case'control_elif27':case'control_elif28':case'control_elif29':case'control_elif30':{const d=BK[b.op];return o+d.conds.map((c,i)=>'if(toBool('+ex(b.in[c])+')){\n'+body(b,d.subs[i])+'}else ').join('')+'{\n'+body(b,d.subs[d.subs.length-1])+'}\n'}
 case'control_ifelse':return o+'if(toBool('+ex(b.in.COND)+')){\n'+body(b,'SUB')+'}else{\n'+body(b,'SUB2')+'}\n';
+case'control_while':return o+'while(toBool('+ex(b.in.COND)+')){\n'+body(b,'SUB')+tail+'}\n';
+case'control_foreach':return o+'for(let i'+id+'=0;i'+id+'<Number('+ex(b.in.V)+');){setVar(T,String('+ex(b.in.VAR)+'),++i'+id+');\n'+body(b,'SUB')+tail+'}\n';
 case'control_repeatuntil':return o+'while(!toBool('+ex(b.in.COND)+')){\n'+body(b,'SUB')+tail+'}\n';
 case'control_waituntil':return o+'while(!toBool('+ex(b.in.COND)+')){yield;if(th.stop||T.dead)return}\n';
 case'control_wait':return o+'{const e'+id+'=now()+Math.max(0,toNum('+ex(b.in.SECS)+'))*1000;E.rd=1;do{yield;if(th.stop||T.dead)return}while(now()<e'+id+')}\n'}
@@ -762,8 +768,30 @@ def('control_repeat','control','c','[TIMES]回繰り返す',{TIMES:['n',10]});
 def('control_forever','control','c','ずっと繰り返す',{},null,{nonext:true});
 def('control_if','control','c','もし[COND]なら',{COND:['b']});
 def('control_ifelse','control','ce','もし[COND]なら',{COND:['b']});
+/* ----- ◀▶で「でなくもし」が増減する分岐(1段の時は control_ifelse そのもの) ----- */
+const IF_MAX=30,ifOp=n=>n<2?'control_ifelse':'control_elif'+n,ifSub=i=>i?'SUB'+(i+1):'SUB';
+for(let n=2;n<=IF_MAX;n++){const conds=Array.from({length:n},(_,i)=>i?'C'+(i+1):'COND'),inp={};conds.forEach(c=>inp[c]=['b']);
+const d=def(ifOp(n),'control','ce','もし[COND]なら',inp,null,{pal:false});d.conds=conds;d.subs=Array.from({length:n+1},(_,i)=>ifSub(i));
+d.legs=conds.slice(1).map(c=>[{t:'でなくもし'},{i:c},{t:'なら'}]).concat([[{t:'でなければ'}]])}
+function ifResize(b,step){const n=BK[b.op].conds?BK[b.op].conds.length:1,m=n+step;if(m<1||m>IF_MAX)return false;const c=b.c||(b.c={}),other=c[ifSub(n)]||[];
+if(step>0){c[ifSub(n)]=[];c[ifSub(n+1)]=other;b.in['C'+m]=null}
+else{if((c[ifSub(n-1)]||[]).length||typeof b.in['C'+n]=='object'&&b.in['C'+n])return false;c[ifSub(n-1)]=other;delete c[ifSub(n)];delete b.in['C'+n]}
+b.op=ifOp(m);return true}
+/* ----- 画像の効果(ぼかし・色ずれ・影・ふちどり)。値は0〜100 ----- */
+const VFX=[['blur','ぼかし'],['split','色ずれ'],['shadow','影'],['outline','ふちどり']];
+function vfxFilter(v,u){const p=k=>(v[k]||0)/100,o=[],ds=(x,y,col)=>'drop-shadow('+(x*u).toFixed(2)+'px '+(y*u).toFixed(2)+'px 0 '+col+')';
+if(v.outline){const w=p('outline')*8;o.push(ds(w,0,'#fff'),ds(-w,0,'#fff'),ds(0,w,'#fff'),ds(0,-w,'#fff'))}
+if(v.split){const w=p('split')*12;o.push(ds(w,0,'rgba(255,0,60,.8)'),ds(-w,0,'rgba(0,220,255,.8)'))}
+if(v.shadow){const w=p('shadow')*20;o.push(ds(w,w,'rgba(0,0,0,.55)'))}
+if(v.blur)o.push('blur('+(p('blur')*10*u).toFixed(2)+'px)');return o.join(' ')}
+def('looks_setvfx','looks','stack','[E]の効果を[V]にする',{E:['m','vfx','blur'],V:['n',50]},(T,A)=>{T.vfx=Object.assign({},T.vfx,{[String(A.E)]:clamp(toNum(A.V),0,100)})});
+def('looks_clearvfx','looks','stack','追加した効果をなくす',{},T=>{T.vfx=null});
 def('control_waituntil','control','stack','[COND]まで待つ',{COND:['b']});
 def('control_repeatuntil','control','c','[COND]まで繰り返す',{COND:['b']});
+def('control_while','control','c','[COND]の間繰り返す',{COND:['b']});
+def('control_foreach','control','c','[VAR]を1から[V]まで変えて繰り返す',{VAR:['m','var'],V:['n',10]});
+/* 定義がない定義ブロックの呼び出し(Scratchでは何もしない)。元の形を保って書き戻す */
+def('proc_missing','control','stack','定義がないブロック[P]',{P:['s','']},()=>{},{pal:false});
 def('control_stopthis','control','cap','このスクリプトを止める',{},(T,A,th)=>{th.stop=true});
 def('control_stopall','control','cap','すべてを止める',{},(T,A,th)=>{th.stop=true;stopAll()});
 def('sense_touching','sense','b','[T]に触れた',{T:['m','touch','_mouse_']},(T,A)=>{if(!RT)return false;const n=String(A.T);if(n=='_mouse_')return T.vis&&hitPix(T,MS.x+240,180-MS.y);for(const o of RT.list)if(o!==T&&o.name===n&&overlap(T,o))return true;return false});
@@ -785,6 +813,21 @@ def('op_or','op','b','[A]または[B]',{A:['b'],B:['b']},(T,A)=>toBool(A.A)||toB
 def('op_not','op','b','[A]ではない',{A:['b']},(T,A)=>!toBool(A.A));
 def('op_random','op','r','[A]から[B]までの乱数',{A:['n',1],B:['n',10]},(T,A)=>{let a=toNum(A.A),b=toNum(A.B);if(a>b)[a,b]=[b,a];if(Number.isInteger(a)&&Number.isInteger(b))return a+Math.floor(Math.random()*(b-a+1));return a+Math.random()*(b-a)});
 def('op_join','op','r','[A]と[B]',{A:['s','りんご'],B:['s','バナナ']},(T,A)=>toStr(A.A)+toStr(A.B));
+/* ----- ◀▶で入力欄が増減する演算(2個の時は元のブロックそのもの) ----- */
+const VAR_MAX=20,varKey=i=>i<2?'AB'[i]:'C'+(i+1),OP_GROW={};
+[['op_add','+','n',v=>v.reduce((x,y)=>x+toNum(y),0)],
+['op_sub','-','n',v=>v.slice(1).reduce((x,y)=>x-toNum(y),toNum(v[0]))],
+['op_mul','×','n',v=>v.reduce((x,y)=>x*toNum(y),1)],
+['op_div','÷','n',v=>v.slice(1).reduce((x,y)=>x/toNum(y),toNum(v[0]))],
+['op_and','かつ','b',v=>v.every(x=>toBool(x))],
+['op_or','または','b',v=>v.some(x=>toBool(x))],
+['op_join','と','s',v=>v.map(x=>toStr(x)).join('')]].forEach(([base,sym,ty,calc])=>{OP_GROW[base]={base,n:2};
+for(let n=3;n<=VAR_MAX;n++){const keys=Array.from({length:n},(_,i)=>varKey(i)),inp={};keys.forEach(k=>inp[k]=ty=='b'?['b']:[ty,'']);
+const op=base+n;def(op,'op',ty=='b'?'b':'r',keys.map(k=>'['+k+']').join(sym),inp,(T,A)=>calc(keys.map(k=>A[k])),{pal:false});OP_GROW[op]={base,n}}});
+function opResize(b,step){const v=OP_GROW[b.op],m=v.n+step;if(m<2||m>VAR_MAX)return false;
+if(step<0){const last=b.in[varKey(v.n-1)];if(last&&typeof last=='object')return false;delete b.in[varKey(v.n-1)]}
+else b.in[varKey(m-1)]=BK[v.base].inp.A[0]=='b'?null:'';
+b.op=m<3?v.base:v.base+m;return true}
 def('op_letter','op','r','[B]の[A]文字目',{A:['n',1],B:['s','りんご']},(T,A)=>{const s=Array.from(toStr(A.B)),i=Math.floor(toNum(A.A));return i>=1&&i<=s.length?s[i-1]:''});
 def('op_length','op','r','[A]の長さ',{A:['s','りんご']},(T,A)=>Array.from(toStr(A.A)).length);
 def('op_mod','op','r','[A]を[B]で割った余り',{A:['n',''],B:['n','']},(T,A)=>{const a=toNum(A.A),b=toNum(A.B);let n=a%b;if(n/b<0)n+=b;return Number.isNaN(n)?0:n});
@@ -801,7 +844,7 @@ const dflIn=(bl,k)=>{const sp=BK[bl.op].inp[k];if(sp[0]=='m'){if(sp[2]!==undefin
 const dfl=sp=>sp[0]=='b'?null:(sp[1]!==undefined&&sp[0]!='m'?sp[1]:(sp[2]!==undefined?sp[2]:''));
 function vBlock(b,W,dep,cnt){if(!b||typeof b!='object'||typeof b.op!='string'||!BK[b.op]||dep>30||++cnt.n>6000){W.drop++;return null}const d=BK[b.op],o={op:b.op,in:{}};
 for(const k in d.inp){const sp=d.inp[k],x=b.in&&typeof b.in=='object'?b.in[k]:undefined;
-if(x&&typeof x=='object'){const kd=BK[x.op]&&BK[x.op].kind;if((sp[0]=='b'&&kd=='b')||((sp[0]=='n'||sp[0]=='s'||sp[0]=='c')&&(kd=='r'||kd=='b'))||(sp[0]=='m'&&d.kind!='hat'&&(kd=='r'||kd=='b'))){const y=vBlock(x,W,dep+1,cnt);o.in[k]=y||dfl(sp)}else{W.drop++;o.in[k]=dfl(sp)}}
+if(x&&typeof x=='object'){const kd=BK[x.op]&&BK[x.op].kind;if((sp[0]=='b'&&(kd=='b'||kd=='r'))||((sp[0]=='n'||sp[0]=='s'||sp[0]=='c')&&(kd=='r'||kd=='b'))||(sp[0]=='m'&&d.kind!='hat'&&(kd=='r'||kd=='b'))){const y=vBlock(x,W,dep+1,cnt);o.in[k]=y||dfl(sp)}else{W.drop++;o.in[k]=dfl(sp)}}
 else if(sp[0]=='b')o.in[k]=null;else if(typeof x=='number'&&Number.isFinite(x)||typeof x=='boolean')o.in[k]=x;else if(typeof x=='string')o.in[k]=x.slice(0,200);else o.in[k]=dfl(sp)}
 if(d.subs.length){o.c={};d.subs.forEach(s=>o.c[s]=vBlocks(b.c&&b.c[s],W,dep+1,cnt))}return o}
 function vBlocks(a,W,dep,cnt){const out=[];if(!Array.isArray(a))return out;dep=dep||0;cnt=cnt||{n:0};for(const b of a.slice(0,2000)){const v=vBlock(b,W,dep,cnt);if(v)out.push(v)}return out}
@@ -811,7 +854,7 @@ const WS={cat:'motion',pal:null,ws:null,wsc:null,cats:null,wsw:null,zs:null,zl:n
 const ZMIN=.4,ZMAX=2.5,LIFT=22;/* ズーム範囲 / タッチ時にブロックを指より上へ持ち上げる量(px) */
 const mkBlock=(op,pre)=>{const d=BK[op],b={op,in:{}};for(const k in d.inp)b.in[k]=dfl(d.inp[k]);if(d.subs.length){b.c={};d.subs.forEach(k=>b.c[k]=[])}if(d.ex)for(const k in d.inp){const sp=d.inp[k];if(sp[0]=='m'&&sp[2]===undefined)b.in[k]=dflIn(b,k)}if(pre)Object.assign(b.in,pre);return b};
 H.mkBlock=mkBlock;
-const menuDefs={};/* 種類 -> (obj)=>[[value,label],...] */
+const menuDefs={vfx:()=>VFX};/* 種類 -> (obj)=>[[value,label],...] */
 menuDefs.costume=o=>{const m=o&&alive(o)?ownerOf(o.c):null;return m?m.s.cs.map(c=>[c.n,c.n]):[]};
 menuDefs.msg=()=>SC().msgs.map(m=>[m,m]).concat([['__newmsg__','新しいメッセージ…']]);
 menuDefs.target=o=>SC().objs.filter(x=>x!==o).map(x=>[x.name,x.name]);
@@ -876,13 +919,18 @@ if(b.op.startsWith('pd:')){e.classList.add('sb-hat');const dd=d.pdef,row=el('div
 const key=dd?pcKey(dd.items):'',host=key?el('div','sb-proto '+pcClass(key)):row;if(key)row.append(host);
 (dd?dd.items:[]).forEach((it,n)=>{if(it.k=='l'){const tx=!n&&key&&pcHide()?it.t.slice(key.length+1).trim():it.t;if(tx){const s=el('span');s.textContent=tx;host.append(s)}}else{const ch=renderBlock({op:it.k=='b'?'proc_argb':'proc_arg',in:{D:dd.id,P:it.id}},pal);ch._tpl=true;host.append(ch)}});e.append(row);return e}
 if(b.op=='var_get'||b.op=='list_get'){e.classList.add('sb-r');const t=el('span');t.textContent=b.op=='var_get'?b.in.VAR:b.in.L;e.append(t);return e}
-if(isRep(d)){e.classList.add(d.kind=='r'?'sb-r':'sb-b');d.parts.forEach(p=>{if(p.t){const t=el('span');t.textContent=p.t;e.append(t)}else e.append(slotEl(b,p.i,d.inp[p.i],pal))});return e}
+if(isRep(d)){e.classList.add(d.kind=='r'?'sb-r':'sb-b');d.parts.forEach(p=>{if(p.t){const t=el('span');t.textContent=p.t;e.append(t)}else e.append(slotEl(b,p.i,d.inp[p.i],pal))});
+const va=!pal&&OP_GROW[b.op];if(va){[['◀',-1,'入力欄を減らす'],['▶',1,'入力欄を増やす']].forEach(([t,step,label])=>{if(step<0&&va.n<3)return;const btn=el('button');btn.style.cssText='width:14px;height:16px;min-width:0;min-height:0;padding:0;margin-left:2px;line-height:16px;font-size:8px;border:0;border-radius:3px;background:rgba(255,255,255,.35);color:inherit;cursor:pointer';btn.textContent=t;btn.type='button';btn.title=label;btn.setAttribute('aria-label',label);
+btn.onpointerdown=ev=>ev.stopPropagation();btn.onclick=ev=>{ev.stopPropagation();if(opResize(b,step)){touch();renderWS()}else if(step<0)toast('最後の欄にブロックが入っているので減らせません')};e.append(btn)})}
+return e}
 e.classList.add(d.kind=='hat'?'sb-hat':d.kind=='cap'?'sb-cap':d.kind=='stack'?'sb-stack':'sb-c');if(d.nonext)e.classList.add('nonext');
 const key=d.pdef&&b.op.startsWith('pc:')?pcKey(d.pdef.items):'';if(key)e.classList.add(pcClass(key));
 const row=el('div','sb-row');d.parts.forEach((p,n)=>{if(p.t){let tx=p.t;if(!n&&key&&pcHide()){tx=tx.replace(/^\s+/,'').slice(key.length+1).trim();if(!tx)return}const t=el('span');t.textContent=tx;row.append(t)}else row.append(slotEl(b,p.i,d.inp[p.i],pal))});e.append(row);
 if(d.subs.length){const leg=parts=>{const r2=el('div','sb-row');parts.forEach(p=>{if(p.t){const t=el('span');t.textContent=p.t;r2.append(t)}else r2.append(slotEl(b,p.i,d.inp[p.i],pal))});e.append(r2)};if(!b.c)b.c={};
 d.subs.forEach((k,n)=>{if(n){const l=d.legs&&d.legs[n-1];if(l)leg(l);else{const r2=el('div','sb-row');r2.textContent=d.legs&&n>1?'':d.els;e.append(r2)}}const arr=b.c[k]||(b.c[k]=[]),s=el('div','sb-sub');s._arr=arr;s._owner=b;s._key=k;fillStack(s,arr,pal);e.append(s)});
-const last=d.legs&&d.legs[d.subs.length-1];if(last)leg(last);e.append(el('div','sb-foot'))}
+const last=d.legs&&d.legs[d.subs.length-1];if(last)leg(last);if(!pal&&(b.op=='control_ifelse'||d.conds)){const subs=[...e.children].filter(x=>x.classList.contains('sb-sub')),bar=subs[subs.length-1].previousElementSibling; /* 「でなければ」の行の中に置く */[['◀',-1,'「でなくもし」を減らす'],['▶',1,'「でなくもし」を増やす']].forEach(([t,step,label])=>{const btn=el('button');btn.style.cssText='width:22px;height:18px;min-width:0;min-height:0;padding:0;margin-left:'+(step<0?8:3)+'px;line-height:18px;font-size:10px;border:0;border-radius:4px;background:rgba(255,255,255,.35);color:inherit;cursor:pointer';btn.textContent=t;btn.type='button';btn.title=label;btn.setAttribute('aria-label',label);
+btn.onpointerdown=ev=>ev.stopPropagation();btn.onclick=ev=>{ev.stopPropagation();if(ifResize(b,step)){touch();renderWS()}else if(step<0&&BK[b.op].conds)toast('最後の「でなくもし」にブロックや条件が入っているので減らせません')};bar.append(btn)})}
+e.append(el('div','sb-foot'))}
 return e}
 function fillStack(host,arr,pal){arr.forEach((b,i)=>{const e=renderBlock(b,pal);e._arr=arr;e._i=i;host.append(e)})}
 function renderScript(s,pal){const e=el('div','sb-script');e._s=s;fillStack(e,s.b,pal);return e}
@@ -1032,14 +1080,15 @@ bwalk(all,b=>{const i=b.in||{};if(b.op.startsWith('var_')&&typeof i.VAR=='string
 pk.vars=[...new Set(pk.vars)];pk.lists=[...new Set(pk.lists)];pk.lv=o?pk.vars.filter(n=>hasOwn(o.vars,n)):[];pk.ll=o?pk.lists.filter(n=>hasOwn(o.lists,n)):[];return pk}
 /* 貼り付け先(オブジェクト)に合わせて整える: 定義ブロックの複製・足りない定義/変数の補充・使えないブロックの除去 */
 function prepBlocks(pk,o,blocks){const sc=SC();sc.defs=sc.defs||[];const extra=[],remap=new Map();let blk=bclone(blocks||pk.blocks);
-const hasDef=id=>sc.defs.some(d=>d.id===id),hasBody=id=>sc.objs.some(ob=>(ob.sc||[]).some(s=>s.b[0]&&s.b[0].op==='pd:'+id))||extra.some(s=>s.b[0]&&s.b[0].op==='pd:'+id);
+const hasDef=id=>sc.defs.some(d=>d.id===id),hasBody=id=>[o,{sc:extra},{sc:[{b:[blk[0]]}]}].some(ob=>(ob.sc||[]).some(s=>s.b[0]&&s.b[0].op==='pd:'+id));
 const findDef=id=>(pk.defs||[]).find(d=>d.id===id)||sc.defs.find(d=>d.id===id);
 /* 定義ハット(pd:)そのものを貼るときは、同じIDの定義が2つできないよう新しい定義として複製 */
 bwalk(blk,b=>{if(b.op.startsWith('pd:')){const id=b.op.slice(3);if(!remap.has(id)){const d0=findDef(id);if(d0){const nd=bclone(d0);nd.id=uid();sc.defs.push(nd);regProc(nd);remap.set(id,nd.id)}}}});
 if(remap.size)bwalk(blk,b=>{if(b.op.startsWith('pd:')||b.op.startsWith('pc:')){const id=b.op.slice(3);if(remap.has(id))b.op=b.op.slice(0,3)+remap.get(id)}if((b.op=='proc_arg'||b.op=='proc_argb')&&b.in&&remap.has(b.in.D))b.in.D=remap.get(b.in.D)});
 /* 呼び出している定義がこのシーンになければ、定義と本体を補う */
-const ensure=(id,depth)=>{if(hasDef(id)||depth>50)return;const d0=(pk.defs||[]).find(d=>d.id===id);if(!d0)return;const nd=bclone(d0);sc.defs.push(nd);regProc(nd);const body=(pk.scripts||[]).find(s=>s.id===id);if(body&&!hasBody(id)){const s={id:uid(),x:20,y:20+extra.length*160,b:bclone(body.b)};extra.push(s);bwalk(s.b,b=>{if(b.op.startsWith('pc:'))ensure(b.op.slice(3),depth+1)})}};
-bwalk(blk,b=>{if(b.op.startsWith('pc:'))ensure(b.op.slice(3),0)});
+const ensure=id=>{if(hasBody(id))return;const d0=findDef(id);if(!d0)return;if(!hasDef(id)){const nd=bclone(d0);sc.defs.push(nd);regProc(nd)}
+extra.push({id:uid(),x:20,y:20+extra.length*160,b:[mkBlock('pd:'+id)]})};
+bwalk(blk,b=>{if(b.op.startsWith('pc:'))ensure(b.op.slice(3))});
 /* 変数・リスト: なければ、元がこのオブジェクトだけの変数ならローカル、それ以外は全体で作る */
 (pk.vars||[]).forEach(n=>{if(BADN.has(n)||hasOwn(o.vars,n)||hasOwn(sc.gvars,n))return;if((pk.lv||[]).includes(n))o.vars[n]=0;else sc.gvars[n]=0});
 (pk.lists||[]).forEach(n=>{if(BADN.has(n)||hasOwn(o.lists,n)||hasOwn(sc.glists,n))return;if((pk.ll||[]).includes(n)){o.lists=o.lists||{};o.lists[n]=[]}else{sc.glists=sc.glists||{};sc.glists[n]=[]}});
@@ -1091,6 +1140,7 @@ function selFind(){if(!WS.selB||!WS.wsc)return null;return[...WS.wsc.querySelect
 document.addEventListener('keydown',e=>{if(!S.open)return;if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;const k=e.key.toLowerCase();if(k!='c'&&k!='v')return;const t=e.target;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.isContentEditable||document.querySelector('.sc-ov,#uidlg'))return;if(!WS.ws||!WS.ws.offsetParent)return;
 if(k=='c'){const be=selFind();if(!be)return;e.preventDefault();const d=BK[be._b.op];copyBlocks(be._arr&&!isRep(d)?be._arr.slice(be._i):[be._b])}else{e.preventDefault();pasteClip()}});
 function blockMenu(be,x,y){const o=OBJ();if(!o)return;const b=be._b,d=BK[b.op];const items=[];
+const edit=H.defEditor&&H.defEditor(b);if(edit)items.push(['定義を編集',edit]);
 items.push(['複製'+(be._arr&&!isRep(d)?'(このブロックと下のブロック)':''),()=>{const src=be._arr&&!isRep(d)?be._arr.slice(be._i):[b],cp=JSON.parse(JSON.stringify(src)),r=be.getBoundingClientRect(),wr=WS.ws.getBoundingClientRect();o.sc.push({id:uid(),x:Math.max(0,Math.round((r.left-wr.left+WS.ws.scrollLeft)/WS.z+24)),y:Math.max(0,Math.round((r.top-wr.top+WS.ws.scrollTop)/WS.z+24)),b:cp});touch();renderWS()}]);
 const cs=be._arr&&!isRep(d)?be._arr.slice(be._i):[b],many=cs.length>1;
 items.push(['コピー'+(many?'(このブロックと下のブロック)':''),()=>copyBlocks(cs)]);if(many)items.push(['コピー(このブロックだけ)',()=>copyBlocks([b])]);
@@ -1438,6 +1488,9 @@ def('sense_timer','sense','r','タイマー',{},()=>RT?(now()-RT.t0)/1000:0);
 def('sense_resettimer','sense','stack','タイマーをリセット',{},()=>{if(RT)RT.t0=now()});
 def('sense_of','sense','r','[P]([T])',{P:['m','prop','x'],T:['m','target']},(T,A)=>{const o=RT&&RT.list.find(t=>t.name===String(A.T));if(!o)return 0;const p=String(A.P);return p=='x'?o.x:p=='y'?o.y:p=='dir'?o.dir:p=='size'?o.size:p=='cn'?costList(o).indexOf(o.c)+1:(o.c&&o.c.n)||''});
 def('sense_current','sense','r','現在の[U]',{U:['m','cur','year']},(T,A)=>{const d=new Date();return{year:d.getFullYear(),month:d.getMonth()+1,date:d.getDate(),wday:d.getDay()+1,hour:d.getHours(),min:d.getMinutes(),sec:d.getSeconds()}[String(A.U)]||0});
+/* TurboWarpの「is TurboWarp?」。答え(true/false)はブロックのメニューで選ぶ */
+menuDefs.isturbo=()=>[['true','true'],['false','false']];
+def('sense_isturbo','sense','b','is TurboWarp?[V]',{V:['m','isturbo','true']},(T,A)=>String(A.V)!=='false');
 def('sense_days2000','sense','r','2000年からの日数',{},()=>(Date.now()-new Date(2000,0,1).getTime())/864e5);
 def('sense_username','sense','r','ユーザー名',{},()=>'');
 /* 演算 */
@@ -1519,11 +1572,11 @@ const WY=th=>{if(!th.warp)return true;if((th.wn=(th.wn+1)|0)&255)return false;co
 const WY256=th=>{const n=now();if(!th.wt){th.wt=n;return false}if(n-th.wt>500){th.wt=n;return true}return false};
 const YC=()=>{const n=now(),dt=n-E.lc;E.lc=n;E.ic=0;if(dt<.4){if(E.lim<4096)E.lim*=2}else if(dt>1.5){E.lim=Math.max(1,E.lim>>1)}return n-E.t0>=ENG.workMs};
 const YL=th=>{if(th.warp)return WY(th);if(E.rd||RT.threads.length!==1)return true;if(++E.ic<E.lim)return false;return YC()};
-/* ----- 定義ブロック: 定義はシーン内で共有(scene.defs)。呼び出し=pc:ID / 定義ハット=pd:ID ----- */
+/* ----- 定義ブロック: 定義はスプライトごと(形は scene.defs に保存)。呼び出し=pc:ID / 定義ハット=pd:ID ----- */
 def('proc_arg','proc','r','',{D:['s',''],P:['s','']},(T,A,th,b)=>{const m=th.as&&th.as[th.as.length-1];return m&&b.in.P in m?m[b.in.P]:0},{pal:false});
 def('proc_argb','proc','b','',{D:['s',''],P:['s','']},(T,A,th,b)=>{const m=th.as&&th.as[th.as.length-1];return m&&b.in.P in m?toBool(m[b.in.P]):false},{pal:false});
 const PSC=new WeakMap();/* T.sc(クローンと共有) → {定義ID: 定義スクリプト} */
-function procScript(T,id){let m=PSC.get(T.sc);if(!m)PSC.set(T.sc,m=new Map());let s=m.get(id);if(s)return s;const h='pd:'+id,f=z=>z.b[0]&&z.b[0].op===h;s=T.sc.find(f);if(!s&&RT)for(const o of RT.list){s=o.sc.find(f);if(s)break}if(s)m.set(id,s);return s||null}
+function procScript(T,id){let m=PSC.get(T.sc);if(!m)PSC.set(T.sc,m=new Map());let s=m.get(id);if(s)return s;const h='pd:'+id,f=z=>z.b[0]&&z.b[0].op===h;s=T.sc.find(f);if(s)m.set(id,s);return s||null}
 function procBody(T,id){const s=procScript(T,id);return s?s.b.slice(1):null}
 function regProc(d){const inp={};let tpl='';d.items.forEach(it=>{if(it.k=='l')tpl+=String(it.t).replace(/[\[\]]/g,'')+' ';else{tpl+='['+it.id+'] ';inp[it.id]=it.k=='b'?['b']:['s','']}});tpl=tpl.trim()||'(名前なし)';
 def('pc:'+d.id,'proc','stack',tpl,inp,function*(T,A,th,b){const dd=BK[b.op].pdef;if(!dd)return;const ps=procScript(T,dd.id);if(!ps||(th.depth||0)>=300)return;const m={},its=dd.items;for(let i=0;i<its.length;i++){const it=its[i];if(it.k!='l')m[it.id]=A[it.id]}
@@ -1556,15 +1609,25 @@ const acts=el('div','acts'),b0=el('button','sc-b'),b1=el('button','sc-b pri');b0
 b1.onclick=()=>{const it=items.map(i=>i.k=='l'?{k:'l',t:i.t.trim()}:{...i,n:(i.n||'').trim()||'x'}).filter(i=>i.k!='l'||i.t);if(!it.length){toast('ラベルか入力を1つ以上入れてください');return}let np=d0?d0.np||0:0;it.forEach(i=>{if(i.k!='l'&&!i.id)i.id='P'+(++np)});fin({items:it,warp,np})};acts.append(b0,b1);
 const h=el('h3');h.textContent=d0?'ブロックを編集':'ブロックを作る';dl.style.overflow='auto';dl.append(h,prev,list,add,cols,hl,wl,acts);
 let picking=false;ov.addEventListener('pointerdown',e=>{if(e.target===ov&&!picking)fin(null);picking=false});const mark=()=>{picking=!!(window.CedColor&&CedColor.isOpen())};window.addEventListener('pointerdown',mark,true);const rm=ov.remove.bind(ov);ov.remove=()=>{window.removeEventListener('pointerdown',mark,true);if(window.CedColor&&CedColor.isOpen())CedColor.close();rm()};ov.append(dl);document.body.append(ov)})}
+/* 定義ブロックはScratchと同じでスプライトごと: 定義ハット(pd:)を持つスプライトのもの */
+const ownsDef=(o,id)=>!!o&&(o.sc||[]).some(z=>z.b[0]&&z.b[0].op==='pd:'+id);
+function defUsed(id){let used=false;SC().objs.forEach(o=>(o.sc||[]).forEach(z=>bwalk(z.b,b=>{if(b.op==='pc:'+id||b.op==='pd:'+id)used=true})));return used}
+/* 複製したスプライトと同じ定義を持っている時は、編集する前に自分用に分ける */
+function forkDef(d,o){if(!SC().objs.some(x=>x!==o&&ownsDef(x,d.id)))return d;const nd=bclone(d),old=d.id;nd.id=uid();SC().defs.push(nd);regProc(nd);
+(o.sc||[]).forEach(z=>bwalk(z.b,b=>{if(b.op==='pc:'+old||b.op==='pd:'+old)b.op=b.op.slice(0,3)+nd.id;if((b.op=='proc_arg'||b.op=='proc_argb')&&b.in&&b.in.D===old)b.in.D=nd.id}));return nd}
 function purgeDef(id){const isC=b=>b&&(b.op=='pc:'+id||b.op=='pd:'+id),isA=v=>v&&(v.op=='proc_arg'||v.op=='proc_argb')&&v.in&&v.in.D===id;
 const fix=b=>{if(b.in)for(const k in b.in){const v=b.in[k];if(v&&typeof v=='object'){if(isA(v)||isC(v))b.in[k]=0;else fix(v)}}},rm=arr=>{for(let i=arr.length-1;i>=0;i--){const b=arr[i];if(isC(b)||isA(b)){arr.splice(i,1);continue}fix(b);if(b.c)for(const k in b.c)rm(b.c[k])}};
-SC().objs.forEach(x=>{x.sc=x.sc.filter(z=>!(z.b[0]&&z.b[0].op=='pd:'+id));x.sc.forEach(z=>rm(z.b));x.sc=x.sc.filter(z=>z.b.length)});delete BK['pc:'+id];delete BK['pd:'+id]}
+[OBJ()].forEach(x=>{if(!x)return;x.sc=x.sc.filter(z=>!(z.b[0]&&z.b[0].op=='pd:'+id));x.sc.forEach(z=>rm(z.b));x.sc=x.sc.filter(z=>z.b.length)});
+if(!defUsed(id)){SC().defs=(SC().defs||[]).filter(z=>z.id!==id);delete BK['pc:'+id];delete BK['pd:'+id]}}
 H.purgeDef=purgeDef;
+async function editDef(d){const x=await askDef(d);if(!x)return;d=forkDef(d,OBJ());d.items=x.items;d.warp=x.warp;d.np=x.np;regProc(d);touch();renderPal();renderWS()}
+/* ブロックのメニュー用: そのブロックが選んでいるスプライトの定義に関係するなら、編集する関数を返す */
+H.defEditor=b=>{const id=b.op.startsWith('pc:')||b.op.startsWith('pd:')?b.op.slice(3):(b.op=='proc_arg'||b.op=='proc_argb')&&b.in?b.in.D:null,d=id&&(SC().defs||[]).find(z=>z.id===id);return d&&ownsDef(OBJ(),id)?()=>editDef(d):null};
 PALX.proc=(p,o)=>{regAll();const b=el('button','sc-b','ブロックを作る');b.type='button';b.onclick=async()=>{const r=await askDef();if(!r)return;const ob=OBJ();if(!ob){toast('オブジェクトを選んでください');return}const s=SC(),d={id:uid(),items:r.items,warp:r.warp,np:r.np};(s.defs||(s.defs=[])).push(d);regProc(d);
 ob.sc.push({id:uid(),x:20,y:ob.sc.reduce((m,z)=>Math.max(m,z.y+120),20),b:[mkBlock('pd:'+d.id)]});touch();renderPal();renderWS()};p.append(b);
-const L=SC().defs||[];if(!L.length){const e=el('div',null,'まだ定義ブロックがありません');e.style.cssText='font-size:12px;opacity:.7;margin:6px 0';p.append(e)}
+const L=(SC().defs||[]).filter(d=>ownsDef(OBJ(),d.id));if(!L.length){const e=el('div',null,'まだ定義ブロックがありません');e.style.cssText='font-size:12px;opacity:.7;margin:6px 0';p.append(e)}
 L.forEach(d=>{const row=el('div','vrow'),e=renderScript({b:[mkBlock('pc:'+d.id)]},true),m=el('button','sc-b','⋯');m.type='button';m.title='編集・削除';m.style.minWidth='34px';
-m.onclick=()=>{const r=m.getBoundingClientRect();menuAt(r.left,r.bottom,[['編集',async()=>{const x=await askDef(d);if(!x)return;d.items=x.items;d.warp=x.warp;d.np=x.np;regProc(d);touch();renderPal();renderWS()}],['削除',async()=>{if(!await uiConfirm('ブロック「'+(d.items.find(i=>i.k=='l')||{t:'?'}).t+'」を削除しますか?\n(定義と、これを使うブロックも消えます)'))return;stopRun();purgeDef(d.id);SC().defs=SC().defs.filter(z=>z!==d);touch();renderPal();renderWS()},'danger']])};row.append(e,m);p.append(row)});
+m.onclick=()=>{const r=m.getBoundingClientRect();menuAt(r.left,r.bottom,[['編集',()=>editDef(d)],['削除',async()=>{if(!await uiConfirm('ブロック「'+(d.items.find(i=>i.k=='l')||{t:'?'}).t+'」を削除しますか?\n(定義と、これを使うブロックも消えます)'))return;stopRun();purgeDef(d.id);touch();renderPal();renderWS()},'danger']])};row.append(e,m);p.append(row)});
 const h=el('div',null,'※「ブロックを作る」を押すと、定義ブロックが作業エリアに置かれます。定義の下に、このブロックの中身を組み立ててください。定義ブロック内の入力(丸い部品)はドラッグしてコピーして使えます');h.style.cssText='font-size:11px;opacity:.65;margin:6px 0 8px';p.append(h)};
 {const _bt=buildRT;buildRT=function(){regAll();_bt()};const _rw=renderWS;renderWS=function(){regAll();_rw()};H.renderWS=renderWS;SCN.renderWS=renderWS}
 /* ----- 拡張機能: ペン(専用のレイヤーに描く。ステージの背景とオブジェクトの間に表示) ----- */
@@ -1724,7 +1787,7 @@ if(bt=='button'){ext.items.push({t:'btn',text:String(bi.text||'ボタン'),func:
 if(!(bt in KINDS)){warn.push('未対応のブロックタイプ「'+bt+'」を読み飛ばしました');continue}
 const opc=String(bi.opcode==null?'':bi.opcode);if(!/^[A-Za-z0-9_]+$/.test(opc)){warn.push('opcode「'+opc+'」は使えないため読み飛ばしました');continue}
 let kind=KINDS[bt];const isC=kind=='c';let bc=Math.floor(nz(bi.branchCount,Array.isArray(bi.branches)?bi.branches.length:isC?1:0));
-bc=clamp(bc,0,20);const term=!!bi.isTerminal;if(kind=='stack'&&bc>0&&ext.src.pm)kind='c';else if(kind=='stack'&&term)kind='cap';if(kind=='c'&&bc>=2)kind='ce';
+bc=clamp(bc,0,30);const term=!!bi.isTerminal;if(kind=='stack'&&bc>0&&ext.src.pm)kind='c';else if(kind=='stack'&&term)kind='cap';if(kind=='c'&&bc>=2)kind='ce';
 const texts=Array.isArray(bi.text)?bi.text.map(String):[String(bi.text==null?opc:bi.text)],args=bi.arguments&&typeof bi.arguments=='object'?bi.arguments:{},inp={},keys=[],idx={};
 for(const n of Object.keys(args)){const a=args[n]||{},ty=a.type||'string',dv=a.defaultValue;if(ty=='image'){idx[n]=null;continue}const k='A'+keys.length;idx[n]=k;let sp;
 if(a.menu!=null&&menus[a.menu]!==undefined)sp=['m',mk(a.menu),dv!==undefined?String(dv):undefined];else if(ty=='costume')sp=['m','costume'];
@@ -2259,6 +2322,8 @@ H.importScratch=(sprites,opt={})=>{
 stopRun();reindex();const stage=sprites.find(sp=>sp.stage);
 let scene=opt.replace||!SC()?newScene(String(opt.name||'Scratch').replace(/\.(sb3|sprite3|zip)$/i,'').slice(0,60)):SC();
 const context=scratchContext(scene,stage),warnings=[];let scripts=0,objects=0;
+/* TurboWarpの設定コメントにFPSがあれば、シーンのFPSにする */
+if(opt.replace){const c=Object.values((stage&&stage.ex&&stage.ex.comments)||{}).find(c=>c&&/_twconfig_\s*$/.test(c.text||'')),m=c&&/"framerate":\s*([\d.]+)/.exec(c.text);if(m)scene.fps=vFps(+m[1])}
 const ordered=sprites.slice().sort((a,b)=>a.stage?-1:b.stage?1:nz(a.ex&&a.ex.layerOrder)-nz(b.ex&&b.ex.layerOrder));
 const names=new Set(scene.objs.map(o=>o.name));
 for(const sp of ordered){let name=sp.stage?'Stage':sp.n,base=name,n=2;while(names.has(name))name=base+' ('+(n++)+')';names.add(name);context.targetNames.set(sp.scratchName||sp.n,name)}

@@ -86,7 +86,7 @@ b.onpointerdown=e=>{b._lp=0;clearTimeout(b._t);if(e.pointerType=='mouse')return;
 b.onpointermove=m=>{if(b._t&&m.pointerType!='mouse'&&Math.abs(m.movementX)+Math.abs(m.movementY)>3)clearTimeout(b._t)};b.onpointerup=b.onpointercancel=()=>clearTimeout(b._t)}
 async function spAdd(){let stage=false;if(!SPS.some(s=>s.stage)){const m=await uiDlg('何を追加しますか?',[{t:'キャンセル',v:null},{t:'ステージ(背景)',v:'s'},{t:'スプライト',v:'p'}],{esc:null,focus:2});if(!m)return;stage=m=='s'}
 spLeave();spSave();const c=mk('v',stage?'背景1':'コスチューム1'),s={n:stage?'Stage':spUnique('スプライト'+(SPS.filter(x=>!x.stage).length+1)),cs:[c],ci:0,ex:stage?STD():SPD(),snd:{},stage};if(stage){SPS.unshift(s);SPI++}else SPS.push(s);spSwitch(SPS.indexOf(s))}
-function spDup(){const s=SPS[SPI];if(!s||s.stage)return;spLeave();spSave();const n=s.cs.map(c=>{const d=mk(c.k,c.n);rs(d,st(c));return d});SPS.splice(SPI+1,0,{n:spUnique(s.n),cs:n,ci:s.ci,ex:JSON.parse(JSON.stringify(s.ex||SPD())),snd:Object.assign({},s.snd),stage:false});spSwitch(SPI+1)}
+function spDup(){const s=SPS[SPI];if(!s||s.stage)return;spLeave();spSave();const n=s.cs.map(c=>{const d=mk(c.k,c.n);rs(d,st(c));if(c.org)d.org=c.org;return d});SPS.splice(SPI+1,0,{n:spUnique(s.n),cs:n,ci:s.ci,ex:JSON.parse(JSON.stringify(s.ex||SPD())),snd:Object.assign({},s.snd),stage:false});spSwitch(SPI+1)}
 async function spDel(){const s=SPS[SPI];if(!s)return;if(s.stage||SPS.filter(x=>!x.stage).length<2){await uiAlert(s.stage?'ステージは削除できません':'最後のスプライトは削除できません');return}
 if(!await uiConfirm('スプライト「'+s.n+'」を削除しますか?\n(コスチュームもすべて削除されます。元に戻せません)'))return;const k=SPS.indexOf(s);if(k<0)return;spLeave();spSave();SPS.splice(k,1);PRJ.monitors=(PRJ.monitors||[]).filter(m=>m.spriteName!==s.n);SPI=Math.min(k,SPS.length-1);if(SPS[SPI].stage&&SPS.length>1)SPI=Math.min(SPI+1,SPS.length-1);cs=SPS[SPI].cs;ci=Math.min(SPS[SPI].ci,cs.length-1);list.force=1;go(ci);spUI()}
 function spInit(){$('#spadd').onclick=spAdd;$('#spdup').onclick=spDup;$('#spdel').onclick=spDel;const n=$('#spname');
@@ -861,7 +861,7 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!e.__s&&(
 if(c.k=='b')c.bc.getContext('2d').drawImage(im,Math.round((c.w-im.naturalWidth)/2),Math.round((c.h-im.naturalHeight)/2));
 else{const s={t:'img',x:c.w/2,y:c.h/2,r:0,w:im.naturalWidth,h:im.naturalHeight,src:r.result};ld(s);c.sh.push(s);sel=[s]}fin()};im.src=r.result};r.readAsDataURL(f);e.target.value=''};
 // ===== 保存・出力 =====
-const serC=c=>({n:c.n,k:c.k,w:c.w,h:c.h,cx:c.cx,cy:c.cy,res:RS(c),sh:c.sh,ly:c.k=='b'&&c.ly&&window.BL?BL.ser(c):undefined,bm:c.k=='b'?(c===C()?flatURL(c):(c._fu||(c._fu=flatURL(c)))):0});
+const serC=c=>({n:c.n,k:c.k,w:c.w,h:c.h,cx:c.cx,cy:c.cy,res:RS(c),sh:c.sh,org:c.org,ly:c.k=='b'&&c.ly&&window.BL?BL.ser(c):undefined,bm:c.k=='b'?(c===C()?flatURL(c):(c._fu||(c._fu=flatURL(c)))):0});
 /* v4: 複数スプライト(sp)。noSnd=1 のときはサウンドファイルを含めない(自動バックアップ用。読み込み時にファイルが無いサウンドは外す) */
 function ser(noSnd){spSave();return JSON.stringify({v:4,ci,fonts,pal,cur:curState(),spi:SPI,prj:PRJ,sp:SPS.map(s=>({n:s.n,st:s.stage?1:0,ci:s.ci,ex:s.ex,snd:noSnd?{}:Object.fromEntries(Object.entries(s.snd||{}).map(([k,v])=>[k,u2b(v)])),cs:s.cs.map(serC)}))},rep)}
 /* ===== 読み込み進捗オーバーレイ / 時間分割 ===== */
@@ -880,7 +880,7 @@ try{await yieldUI();const o=JSON.parse(t);const src=Array.isArray(o.sp)&&o.sp.le
 FL=baseFL();fonts=o.fonts||[];fillFonts();if(o.pal){pal=o.pal;savePal()}
 const N=src.reduce((a,s)=>a+s.cs.length,0),outS=[];let K=0;
 for(const sq of src){const out=[];for(const q of sq.cs){progSet(K/N,'コスチュームを読み込み中 '+(K+1)+' / '+N);K++;await slice();
-const c=mk(q.k,q.n);Object.assign(c,{w:q.w,h:q.h,cx:q.cx,cy:q.cy,sh:q.sh||[],res:+q.res>0?+q.res:1});c.sh.forEach(s=>s.src&&ld(s));
+const c=mk(q.k,q.n);Object.assign(c,{w:q.w,h:q.h,cx:q.cx,cy:q.cy,sh:q.sh||[],res:+q.res>0?+q.res:1});if(q.org)c.org=q.org;c.sh.forEach(s=>s.src&&ld(s));
 if(q.k=='b'){if(q.ly&&window.BL&&await BL.load(c,q)){c._fu=q.bm}else if(q.bm){await new Promise(r=>{const im=new Image;im.onload=()=>{try{cpFromFull(c,im,q.w,q.h)}catch(e){c.bc.width=q.w;c.bc.height=q.h;try{c.bc.getContext('2d').drawImage(im,0,0)}catch(e2){}}r()};im.onerror=()=>{c.bc.width=q.w;c.bc.height=q.h;r()};im.src=q.bm});c._fu=q.bm}else{c.bc.width=q.w;c.bc.height=q.h}}
 out.push(c)}
 const snd={};if(sq.snd)for(const k in sq.snd){try{snd[k]=b2u(sq.snd[k])}catch(e){}}
@@ -1182,9 +1182,20 @@ if(m==0)R[key]=raw;else if(m==8){if(typeof DecompressionStream=='undefined')thro
 
 // ===== 書き出し(.sprite3 = 現在のスプライト / .sb3 = プロジェクト全体) =====
 // 1コスチューム分の画像データ(ベクター=図形ぴったりのSVG、ビットマップ=描かれた範囲ぴったりのPNG)と、Scratch用の定義を作る
-async function costAsset(c){let d,ext,res=1,rcx=c.cx,rcy=c.cy,szw=c.w,szh=c.h;
-if(c.k=='v'){/* 縁を含む図形の範囲ぴったり(キャンバス外にはみ出した分も含む)に切り出し、回転中心は同じ位置を指すようずらす */const bb=vecBBox(c);if(bb){rcx=c.cx-bb[0];rcy=c.cy-bb[1];szw=bb[2]-bb[0];szh=bb[3]-bb[1]}d=te(svg(c,bb)+`<!--rotationCenter:${rcx}:${rcy}-->`);ext='svg'}
-else{const o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);
+const sigV=c=>md5(te(JSON.stringify([c.w,c.h,c.cx,c.cy,c.sh],rep)));
+/* 変換結果の使い回し: 中身が前回と同じコスチュームは、SVG化・PNG圧縮・MD5計算をやり直さない */
+const COST_CACHE=new WeakMap();
+const pxHash=o=>{const a=new Uint32Array(o.getContext('2d').getImageData(0,0,o.width,o.height).data.buffer);let h=2166136261,g=5381;for(let i=0;i<a.length;i++){h=Math.imul(h^a[i],16777619);g=(Math.imul(g,31)+a[i])|0}return h+','+g};
+async function costAsset(c){try{return await cachedAsset(c)}catch(e){console.warn('[cache]',e);let o=null;if(c.k!='v'){o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c)}return makeAsset(c,o)}}
+async function cachedAsset(c){let o=null,key;
+if(c.k=='v')key=JSON.stringify([document.fonts.size,c.w,c.h,c.cx,c.cy,c.org&&[c.org.sig,c.org.rx,c.org.ry,c.org.t],c.sh],rep);
+else{o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);key=[c.w,c.h,c.cx,c.cy,RS(c),pxHash(o)].join()}
+const hit=COST_CACHE.get(c);if(hit&&hit.key===key)return{...hit.a,meta:{...hit.a.meta,name:c.n}};
+const a=await makeAsset(c,o);COST_CACHE.set(c,{key,a});return{...a,meta:{...a.meta}}}
+async function makeAsset(c,o){let d,ext,res=1,rcx=c.cx,rcy=c.cy,szw=c.w,szh=c.h;
+if(c.k=='v'&&c.org&&c.org.sig===sigV(c)){rcx=c.org.rx;rcy=c.org.ry;d=te(c.org.t);ext='svg'}
+else if(c.k=='v'){/* 縁を含む図形の範囲ぴったり(キャンバス外にはみ出した分も含む)に切り出し、回転中心は同じ位置を指すようずらす */const bb=vecBBox(c);if(bb){rcx=c.cx-bb[0];rcy=c.cy-bb[1];szw=bb[2]-bb[0];szh=bb[3]-bb[1]}d=te(svg(c,bb)+`<!--rotationCenter:${rcx}:${rcy}-->`);ext='svg'}
+else{
 /* 透明度1以上のピクセルがある範囲ぴったりに切り出す(何も描かれていない場合は元のサイズのまま)。回転中心は同じ位置を指すよう切り出し分だけずらす */
 const bb=bmBBox(o);let oo=o,ew=c.w,eh=c.h;if(bb){ew=bb[2]-bb[0];eh=bb[3]-bb[1];oo=document.createElement('canvas');oo.width=ew;oo.height=eh;oo.getContext('2d').drawImage(o,-bb[0],-bb[1]);rcx=c.cx-bb[0];rcy=c.cy-bb[1]}
 const b=await new Promise(r=>oo.toBlob(r,'image/png'));if(!b)throw Error('PNG変換に失敗しました');d=new Uint8Array(await b.arrayBuffer());ext='png';res=RS(c);szw=ew;szh=eh;if(oo.width!=ew||oo.height!=eh)throw Error(c.n+': 画像サイズの不整合')}
@@ -1207,10 +1218,12 @@ function peApply(targets,ord,plan){if(!plan)return targets;const out=[];
 targets.forEach((t,i)=>{const sp=ord[i];out.push(t);
 if(sp.stage){const gn=new Set(Object.values(plan.globalVars).map(v=>v[0])),gl=new Set(Object.values(plan.globalLists).map(v=>v[0])),vs={},ls={};
 Object.entries(t.variables||{}).forEach(([k,v])=>{if(!gn.has(v[0]))vs[k]=v});Object.entries(t.lists||{}).forEach(([k,v])=>{if(!gl.has(v[0]))ls[k]=v});
-if(plan.stage){t.blocks=plan.stage.blocks;t.comments={};Object.assign(vs,plan.stage.variables);Object.assign(ls,plan.stage.lists)}
+if(plan.stage){t.blocks=plan.stage.blocks;t.comments=Object.fromEntries(Object.entries(t.comments||{}).filter(([k,c])=>c&&/_twconfig_\s*$/.test(c.text||'')));Object.assign(vs,plan.stage.variables);Object.assign(ls,plan.stage.lists)}
 t.variables=Object.assign(vs,plan.globalVars);t.lists=Object.assign(ls,plan.globalLists);t.broadcasts=Object.assign({},t.broadcasts,plan.broadcasts)}
 else{plan.entries.filter(e=>e.spName===sp.n).forEach((e,k)=>{let tt=t;if(k>0){tt=JSON.parse(JSON.stringify(t));tt.name=e.exportName;out.push(tt)}peFill(tt,e)})}});
-if(plan.fps&&plan.fps!=30){const st=out.find(t=>t.isStage);if(st){st.comments=Object.fromEntries(Object.entries(st.comments||{}).filter(([k,c])=>!(c&&/_twconfig_\s*$/.test(c.text||''))));st.comments['pefps']={blockId:null,x:0,y:0,width:350,height:170,minimized:true,text:'Configuration for https://turbowarp.org/\nYou can move, resize, and minimize this comment, but don\'t edit it by hand. This comment can be deleted to remove the stored settings.\n'+JSON.stringify({framerate:plan.fps})+' // _twconfig_'}}}
+const tw=out.find(t=>t.isStage),twc=tw&&Object.values(tw.comments||{}).find(c=>c&&/_twconfig_\s*$/.test(c.text||''));
+if(plan.fps&&twc&&/"framerate":\s*[\d.]+/.test(twc.text))twc.text=twc.text.replace(/("framerate":\s*)[\d.]+/,'$1'+plan.fps); // 元の設定は残し、FPSだけ今の値にする
+else if(plan.fps&&plan.fps!=30){const st=out.find(t=>t.isStage);if(st){st.comments=Object.fromEntries(Object.entries(st.comments||{}).filter(([k,c])=>!(c&&/_twconfig_\s*$/.test(c.text||''))));st.comments['pefps']={blockId:null,x:0,y:0,width:350,height:170,minimized:true,text:'Configuration for https://turbowarp.org/\nYou can move, resize, and minimize this comment, but don\'t edit it by hand. This comment can be deleted to remove the stored settings.\n'+JSON.stringify({framerate:plan.fps})+' // _twconfig_'}}}
 out.forEach((t,i)=>{t.layerOrder=i});return out}
 const safeName=n=>String(n).replace(/[\\\/:*?"<>|]/g,'_')||'sprite';
 async function s3out(sp0){try{spSave();const sp=sp0&&SPS.includes(sp0)?sp0:SPS[SPI];if(sp.stage){await uiAlert('ステージは.sprite3では書き出せません。\n全体を.sb3で書き出してください。');return}
@@ -1230,7 +1243,8 @@ try{let kk=0;for(const q of list){if(onp)onp(kk,list.length);kk++;await slice();
 if(q.dataFormat=='svg'){const t=td(d),R=new DOMParser().parseFromString(t,'image/svg+xml').documentElement;if(R.nodeName!='svg'){W.push(q.name+': SVGを解析できません');continue}
 const vb=(R.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number),ok=vb.length==4&&vb.every(isFinite)&&vb[2]>0&&vb[3]>0,vw=ok?vb[2]:parseFloat(R.getAttribute('width'))||480,vh=ok?vb[3]:parseFloat(R.getAttribute('height'))||360,k=Math.min(1,4096/Math.max(vw,vh)),c=mk('v',q.name);
 c.w=Math.max(1,Math.round(vw*k));c.h=Math.max(1,Math.round(vh*k));c.cx=rx*k;c.cy=ry*k;cs.push(c);ci=cs.length-1;sel=[];const w0=W.length;svgImport(t);c.u=[];c.r=[];
-const lost=!!R.querySelector('text,image');if((!c.sh.length||lost)&&R.querySelector('path,rect,circle,ellipse,line,polygon,polyline,image,text')){if(lost){c.sh.length=0;for(let i=W.length-1;i>=w0;i--)if(/(テキスト|画像)要素は未対応/.test(W[i]))W.splice(i,1)}const s={t:'img',x:c.w/2,y:c.h/2,r:0,w:c.w,h:c.h,src:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(t)))};ld(s);c.sh.push(s);W.push(q.name+(lost?': 文字・画像を含むため全体を画像として配置(個別編集不可)':': 図形に変換できず画像として配置(個別編集不可)'))}{const dx=240-c.cx,dy=180-c.cy;c.sh.forEach(s=>{s.x+=dx;s.y+=dy});c.w=480;c.h=360;c.cx=240;c.cy=180}}
+const lost=!!R.querySelector('text,image');if((!c.sh.length||lost)&&R.querySelector('path,rect,circle,ellipse,line,polygon,polyline,image,text')){if(lost){c.sh.length=0;for(let i=W.length-1;i>=w0;i--)if(/(テキスト|画像)要素は未対応/.test(W[i]))W.splice(i,1)}const s={t:'img',x:c.w/2,y:c.h/2,r:0,w:c.w,h:c.h,src:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(t)))};ld(s);c.sh.push(s);W.push(q.name+(lost?': 文字・画像を含むため全体を画像として配置(個別編集不可)':': 図形に変換できず画像として配置(個別編集不可)'))}{const dx=240-c.cx,dy=180-c.cy;c.sh.forEach(s=>{s.x+=dx;s.y+=dy});c.w=480;c.h=360;c.cx=240;c.cy=180}c.org={t,rx,ry,sig:sigV(c)}} // 元のSVGを控える(編集していなければ、そのまま書き出す)
+
 else if(q.dataFormat=='png'||q.dataFormat=='jpg'||q.dataFormat=='jpeg'){const im=await new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=()=>ng(Error(q.name+': 画像を読み込めません'));i.src=URL.createObjectURL(new Blob([d],{type:'image/'+(q.dataFormat=='png'?'png':'jpeg')}))}),c=mk('b',q.name);
 const R=+q.bitmapResolution>0?+q.bitmapResolution:1;c.res=R;{const iw=im.naturalWidth,ih=im.naturalHeight,cX=isFinite(parseFloat(q.rotationCenterX))?+q.rotationCenterX:iw/2,cY=isFinite(parseFloat(q.rotationCenterY))?+q.rotationCenterY:ih/2,hx=Math.max(240*R,cX,iw-cX),hy=Math.max(180*R,cY,ih-cY),offX=Math.round(hx-cX),offY=Math.round(hy-cY);c.w=Math.max(Math.ceil(hx*2),offX+iw);c.h=Math.max(Math.ceil(hy*2),offY+ih);{const t=document.createElement('canvas');t.width=iw;t.height=ih;t.getContext('2d').drawImage(im,0,0);cpMake(c,t,offX,offY)}c.cx=cX+offX;c.cy=cY+offY;I.push(`${q.name}: ${iw}×${ih}px / 解像度${R} → 論理${+(iw/R).toFixed(2)}×${+(ih/R).toFixed(2)}`)}cs.push(c);URL.revokeObjectURL(im.src)}
 else W.push(q.name+': 未対応の形式('+q.dataFormat+')')}return out}finally{cs=k0;ci=k1}}
@@ -1252,7 +1266,8 @@ const e=exOf(t,Z);if((t.sounds||[]).length>e.ex.sounds.length)W.push((t.name||'?
 built.push({n:t.isStage?'Stage':String(t.name||'スプライト'),scratchName:String(t.name||'スプライト'),cs:out,ci:Math.min(Math.max(0,t.currentCostume|0),out.length-1),ex:e.ex,snd:e.snd,stage:!!t.isStage})}
 if(!built.length)throw Error('読み込めるコスチュームがありませんでした');
 progSet(1,'仕上げ中…');await yieldUI();spLeave();spSave();let msg;
-if(mode=='replace'){built.sort((a,b)=>(b.stage?1:0)-(a.stage?1:0));const seenN=new Set();built.forEach(s=>{if(s.stage)return;let n=s.n,b=n.replace(/\d+$/,'')||n,k=2;while(seenN.has(n)||n=='Stage')n=b+k++;seenN.add(n);s.n=n});
+if(mode=='replace'){built.sort((a,b)=>(b.stage?1:0)-(a.stage?1:0)||((+a.ex.layerOrder||0)-(+b.ex.layerOrder||0))); // 重なり順(layerOrder)の順に並べる
+const seenN=new Set();built.forEach(s=>{if(s.stage)return;let n=s.n,b=n.replace(/\d+$/,'')||n,k=2;while(seenN.has(n)||n=='Stage')n=b+k++;seenN.add(n);s.n=n});
 SPS=built;PRJ={monitors:Array.isArray(j.monitors)?j.monitors:[],extensions:Array.isArray(j.extensions)?j.extensions:[],extensionURLs:j.extensionURLs&&typeof j.extensionURLs=='object'?j.extensionURLs:{}};SPI=Math.max(0,SPS.findIndex(s=>!s.stage));cs=SPS[SPI].cs;list.force=1;go(Math.min(SPS[SPI].ci,cs.length-1));fit();spUI();
 msg='.sb3から'+SPS.filter(s=>!s.stage).length+'個のスプライト'+(SPS.some(s=>s.stage)?'とステージ':'')+'(コスチューム計'+SPS.reduce((a,s)=>a+s.cs.length,0)+'個)を読み込みました。'}
 else if(mode=='new'){const b=built[0];b.stage=false;b.n=spUnique(b.n);SPS.push(b);spSwitch(SPS.length-1);msg='.sprite3から新しいスプライト「'+b.n+'」(コスチューム'+b.cs.length+'個)を追加しました。'}

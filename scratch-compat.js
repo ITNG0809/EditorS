@@ -623,6 +623,8 @@
   rule("control_if_else", "control_ifelse", { COND: "CONDITION" });
   rule("control_wait_until", "control_waituntil", { COND: "CONDITION" });
   rule("control_repeat_until", "control_repeatuntil", { COND: "CONDITION" });
+  rule("control_while", "control_while", { COND: "CONDITION" });
+  rule("control_for_each", "control_foreach", { VAR: "@VARIABLE", V: "VALUE" });
   rule("control_start_as_clone", "control_startasclone");
   rule("control_create_clone_of", "control_clone", { T: "CLONE_OPTION" });
   rule("control_delete_this_clone", "control_deleteclone");
@@ -912,8 +914,8 @@
           !node ||
           typeof node.opcode !== "string" ||
           parents.has(id) ||
-          parents.size > 30 ||
-          ++count > 6000
+          parents.size > 400 ||
+          ++count > 500000
         ) {
           return placeholder(
             { opcode: "invalid/cyclic/oversized block graph" },
@@ -935,11 +937,16 @@
         }
         if (opcode === "procedures_call") {
           const p = procedures.get(node.mutation?.proccode);
-          if (!p) return placeholder(node, expected, path, proc);
+          if (!p) return { op: "proc_missing", in: { P: String(node.mutation?.proccode ?? "") } };
           const b = { op: "pc:" + p.d.id, in: {} };
           for (const [id, key, bool] of p.args)
             b.in[key] = input(node, id, bool ? "b" : "r", path, proc);
           return b;
+        }
+        if (opcode === "argument_reporter_boolean" && !proc?.byName.has(field(node, "VALUE"))) {
+          /* 定義の外の「is TurboWarp?」。「(false)」付きは、このエディターでfalseを選んで書き出した物 */
+          const m = /^is turbowarp\?( \(false\))?$/i.exec(field(node, "VALUE"));
+          if (m) return { op: "sense_isturbo", in: { V: m[1] ? "false" : "true" } };
         }
         if (
           opcode === "argument_reporter_string_number" ||
@@ -1030,7 +1037,7 @@
           path = new Set(parents);
         let id = first;
         while (typeof id === "string" && id) {
-          if (path.has(id) || count > 6000) {
+          if (path.has(id) || count > 500000) {
             out.push(placeholder({ opcode: "cyclic/oversized next chain" }, null, new Set(), proc));
             break;
           }
@@ -1092,6 +1099,7 @@
     event_broadcast: { BROADCAST_INPUT: "B" }, event_broadcastandwait: { BROADCAST_INPUT: "B" }, event_whengreaterthan: { VALUE: 4 },
     control_wait: { DURATION: 5 }, control_repeat: { TIMES: 6 }, control_if: { CONDITION: "b" }, control_if_else: { CONDITION: "b" },
     control_wait_until: { CONDITION: "b" }, control_repeat_until: { CONDITION: "b" },
+    control_while: { CONDITION: "b" }, control_for_each: { VALUE: 6 },
     control_create_clone_of: { CLONE_OPTION: M("control_create_clone_of_menu", "CLONE_OPTION") },
     sensing_touchingobject: { TOUCHINGOBJECTMENU: M("sensing_touchingobjectmenu", "TOUCHINGOBJECTMENU") },
     sensing_touchingcolor: { COLOR: 9 }, sensing_coloristouchingcolor: { COLOR: 9, COLOR2: 9 },
@@ -1244,6 +1252,15 @@
           blocks[id].fields.VALUE = [it ? str(it.n) : "入力", null]; return [id];
         }
         if (d && d.ex) return extBlock(b, d, parent, top);
+        if (op === "proc_missing") {
+          const id = mkBlock("procedures_call", parent, { topLevel: !!top });
+          blocks[id].mutation = { tagName: "mutation", children: [], proccode: str(inn.P), argumentids: "[]", warp: "false" }; return [id];
+        }
+        if (op === "sense_isturbo") {
+          /* TurboWarpは名前が完全一致の時だけtrue。別名にするとScratch/TurboWarpの両方でfalseになる */
+          const id = mkBlock("argument_reporter_boolean", parent, { topLevel: !!top });
+          blocks[id].fields.VALUE = [String(inn.V) === "false" ? "is TurboWarp? (false)" : "is TurboWarp?", null]; return [id];
+        }
         const simple = (opcode, fields, ins, extra) => {
           const id = mkBlock(opcode, parent, Object.assign({ topLevel: !!top }, extra || {}));
           Object.entries(fields || {}).forEach(([k, v]) => (blocks[id].fields[k] = v));

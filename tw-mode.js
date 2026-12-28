@@ -46,9 +46,17 @@ async function ensureVM(){
   S.vm.securityManager.getSandboxMode=()=>'unsandboxed';
 }
 function destroy(){try{if(S){S.stopAll();S.vm.quit&&S.vm.quit();const a=S.vm.runtime.audioEngine;a&&a.audioContext.close()}}catch(e){console.warn('[TW]',e)}S=null;if(fr)fr.remove();fr=null;loaded=new Set()}
+/* 読み込み中の表示: ステージの上に重ねる(進み具合が分かる時は % も出す) */
+let cover=null,coverText=null,coverTimer=0;
+function loading(msg){
+  if(msg===null){clearInterval(coverTimer);if(cover)cover.remove();cover=null;return}
+  if(!cover){cover=el('div','position:fixed;z-index:8999;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;background:rgba(22,26,34,.88);color:#fff;font:bold 18px sans-serif');cover.id='tw-loading';cover.setAttribute('role','status');coverText=el('div');cover.append(coverText);document.body.append(cover);
+    const fit=()=>{const c=canvas();if(!c||!c.clientWidth){cover.style.display='none';return}const r=c.getBoundingClientRect();Object.assign(cover.style,{display:'flex',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})};fit();coverTimer=setInterval(fit,200)}
+  coverText.textContent=msg}
+const painted=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
 async function run(){
   if(busy||!on)return;busy=true;
-  try{window.SCN.stopAll();show(false);state.textContent='読み込み中…';log.textContent='';
+  try{window.SCN.stopAll();show(false);state.textContent='読み込み中…';log.textContent='';loading('読み込み中…');await painted();
     const plan=window.SCN.H.scratchPlan({mode:'cur'})||{warnings:[],extensions:[]};
     const data=await makeSb3();if(!data){state.textContent='';return}
     if(plan.warnings.length)throw Error([...new Set(plan.warnings)].join(' / '));
@@ -56,9 +64,11 @@ async function run(){
     for(const id of plan.extensions.filter(x=>!BUILTIN.includes(x)&&!loaded.has(x))){
       const src=window.SCN.H.extensions.sources().find(x=>x.exts.some(e=>e.id===id));if(!src)throw Error('コードが見つからない拡張機能: '+id);
       await loadExt(S.vm,w,original(src.code));loaded.add(id)}
-    await S.loadProject(new w.Uint8Array(data));if(!on)return;
+    loading('読み込み中…\nもう少し待ってください');await painted();
+    const progress=(done,total)=>{if(total&&cover)loading('読み込み中… '+Math.floor(done/total*100)+'%')},vm=S.vm;vm.runtime.on('ASSET_PROGRESS',progress);
+    try{await S.loadProject(new w.Uint8Array(data))}finally{vm.runtime.off('ASSET_PROGRESS',progress)}if(!on)return;
     S.start();show(true);S.greenFlag();state.textContent='実行中';log.textContent='';panel.style.display=touch||extra.style.display!='none'?'flex':'none';
-  }catch(e){show(false);state.textContent='今までの方式で実行中';log.textContent='TurboWarpでは実行できないため、今までの方式で実行しました。理由: '+(e&&e.message||e);console.warn('[TW]',log.textContent);window.SCN.flag()}finally{busy=false}
+  }catch(e){show(false);state.textContent='今までの方式で実行中';log.textContent='TurboWarpでは実行できないため、今までの方式で実行しました。理由: '+(e&&e.message||e);console.warn('[TW]',log.textContent);window.SCN.flag()}finally{loading(null);busy=false}
 }
 function halt(){if(S)S.stopAll();show(false);state.textContent=''}
 const touch=matchMedia('(pointer:coarse)').matches;

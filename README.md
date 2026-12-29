@@ -966,3 +966,6 @@ Skins・Clones Plus・Looks Plus・Assets に対応しています(Assetsの「�
 - PenguinModにあってScratch/TurboWarpの標準にないブロックの一部を、独自に作り直した拡張機能です(PenguinModのコードは使っていません)。PenguinModのプロジェクトのブロックとはIDが違うため、そのままの互換性はありません。
 - TurboWarpでは `penguin-plus.js` を「カスタム拡張機能」→「ファイル」で、**サンドボックスなし**を選んで読み込みます。このエディターから書き出したsb3には、コードがdata: URLで入ります。
 - `penguin-plus.js` を直したときは、`animation.js` の `EXPENCODE` も同じ内容にしてください。
+
+## 拡張機能エディター(ext-editor.js)
+メニューの「拡張作成」。ブロックを作り、処理はブロック(タップで追加)かJavaScriptで組んで、「プログラミングに追加」または「.jsを保存」します。開き直せるのは、このエディターで保存した .js だけです。

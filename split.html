@@ -30,7 +30,7 @@ iframe{border:0;background:#fff;height:100%}
 <div id="wrap"><iframe id="f0" name="es-pane-0" title="左" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe><div id="div" hidden></div><div id="right"><iframe name="es-pane-1" title="右" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe></div></div>
 <button id="add">画面を追加</button>
 <script>
-const ED=[['costume','コスチューム'],['anim','プログラミング'],['ae','アニメーション'],['sound','音'],['composer','作曲'],['three','3D'],['sprite','シート'],['map','マップ'],['font','Font']]
+const ED=[['costume','コスチューム'],['anim','プログラミング'],['ae','アニメーション'],['sound','音'],['composer','作曲'],['three','3D'],['sprite','シート'],['map','マップ'],['font','Font'],['ext','拡張作成']]
 const $=id=>document.getElementById(id),F=[...document.querySelectorAll('iframe')],S=[$('s0'),$('s1')]
 let st={k:['costume','anim'],w:50}
 try{Object.assign(st,JSON.parse(localStorage.getItem('es_split')))}catch(e){}

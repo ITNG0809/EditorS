@@ -471,7 +471,7 @@ const RDC={motion:1,looks:1,pen:1};
 const rdMark=(T,d)=>{if(RDC[d.cat]&&(T.vis||d.cat=='pen'||d.op=='looks_hide'||(T.pen&&T.pen.down)))E.rd=1};
 /* 一時停止中は時計も止める(「〜秒待つ」・タイマー・動きの秒数が、止めている間に進まない) */
 const PAU={t:0,off:0,ac:null};
-const now=()=>(PAU.t||performance.now())-PAU.off;
+const now=()=>(PAU.t||performance.now())-PAU.off;H.now=now;H.tempo=()=>RT&&RT.tempo;
 const costList=T=>{const m=T.c&&ownerOf(T.c);return m?m.s.cs:[]};
 function hatIndex(sc){const h={flag:[],click:[],clone:[],msg:[],key:[],gt:[],bd:[],ex:[],xe:[]};sc.forEach(s=>{const f=s.b[0],d=f&&BK[f.op];if(!d||d.kind!='hat')return;if(f.op=='event_whenflag')h.flag.push(s);else if(f.op=='event_whenclicked')h.click.push(s);else if(f.op=='event_whenbroadcast')h.msg.push(s);else if(f.op=='event_whenkey')h.key.push(s);else if(f.op=='event_whengt')h.gt.push(s);else if(f.op=='event_whenbackdrop')h.bd.push(s);else if(f.op=='control_startasclone')h.clone.push(s);else if(d.ex)(d.ex.ev?h.xe:h.ex).push(s)});return h}
 function mkTarget(o){const sc=JSON.parse(JSON.stringify(o.sc));return{id:uid(),name:o.name,src:o,stage:!!o.stage,isClone:false,x:o.x,y:o.y,size:o.size,dir:o.dir,rot:o.rot,vis:o.vis,ghost:o.ghost,c:alive(o)?o.c:null,vars:JSON.parse(JSON.stringify(o.vars)),lists:JSON.parse(JSON.stringify(o.lists||{})),sc,hats:hatIndex(sc),dead:false}}
@@ -648,7 +648,7 @@ function cmpT(L){let k=0;for(let i=0;i<L.length;i++){const t=L[i];if(t.dead){if(
 function loop(){if(!RT)return;if(RT.pause){RT.raf=0;return}RT.raf=-1;/* 実行中は予約済み扱い(tick中にスレッドが始まっても二重に予約しない) */const t=now(),fi=1000/ENG.fps;
 if(t>=RT.next-1){tickAll();RT.next+=fi;if(RT.next<t-fi)RT.next=t;SCN.drawNow()}
 if(!RT)return;RT.raf=0;if(RT.threads.length||(!RT.halt&&RT.list.some(T=>(T.hats.gt&&T.hats.gt.length)||(T.hats.ex&&T.hats.ex.length))))RT.raf=requestAnimationFrame(loop);else updateRunUI()}
-function flag(){if(!S.open)return;unpause();if(H.stopSound)H.stopSound();if(!RT)buildRT();else killAll();RT.halt=0;RT.t0=now();RT.list.forEach(T=>{(T.hats.gt||[]).forEach(s=>{s._on=false});T.xon=null});for(const T of RT.list.slice())for(const s of T.hats.flag)startScript(T,s);ensureLoop();SCN.drawNow();updateRunUI()}
+function flag(){if(!S.open)return;unpause();if(H.stopSound)H.stopSound();if(!RT)buildRT();else killAll();RT.halt=0;RT.t0=now();RT.list.forEach(T=>{(T.hats.gt||[]).forEach(s=>{s._on=false});T.xon=null;T.xas=null});for(const T of RT.list.slice())for(const s of T.hats.flag)startScript(T,s);ensureLoop();SCN.drawNow();updateRunUI()}
 function killAll(){if(!RT)return;RT.threads.forEach(t=>{t.dead=true;t.stop=true});RT.threads=[];RT.tmap.clear();const L=RT.list.filter(t=>!t.isClone);RT.list.forEach(t=>{if(t.isClone)t.dead=true});RT.list=L;RT.clones=0}
 function stopAll(){unpause();if(H.stopSound)H.stopSound();if(!RT)return;RT.halt=1;killAll();SCN.drawNow();updateRunUI()}
 /* ---------- 一時停止 ----------
@@ -695,7 +695,7 @@ function silPack(o){const c=o.c,r=info(c);let cvs,ku,ox,oy;
 if(c.k=='b'){if(r.empty)return{empty:1};if(c._tp){cvs=c._tp.cv;ox=c.cx-c._tp.ox;oy=c.cy-c._tp.oy}else{cvs=c.bc;ox=c.cx;oy=c.cy}ku=r.R}else{if(!r.cv||r.empty)return{empty:1};cvs=r.cv;ku=r.S;ox=(c.cx/r.R-r.bx)*r.S;oy=(c.cy/r.R-r.by)*r.S}
 const sl=silOf(cvs);if(!sl)return null;const t=TR(o),k=t.k;
 const kx=k*t.sx,ky=k*t.sy;
-return{w:sl.w,h:sl.h,a:sl.a,ax:t.c/kx*ku,bx:t.s/kx*ku,cx:(-(240+o.x)*t.c+(o.y-180)*t.s)/kx*ku+ox,ay:-t.s/ky*ku,by:t.c/ky*ku,cy:((240+o.x)*t.s+(o.y-180)*t.c)/ky*ku+oy}}
+return{w:sl.w,h:sl.h,a:sl.a,cv:cvs,ax:t.c/kx*ku,bx:t.s/kx*ku,cx:(-(240+o.x)*t.c+(o.y-180)*t.s)/kx*ku+ox,ay:-t.s/ky*ku,by:t.c/ky*ku,cy:((240+o.x)*t.s+(o.y-180)*t.c)/ky*ku+oy}}
 const silOk=o=>!(H.extensionBox&&H.extensionBox(o));
 function overlapFast(a,b){if(!silOk(a)||!silOk(b))return null;if(a.size<=0||b.size<=0)return false;
 const A=bbFast(a),B=bbFast(b);let x0=Math.max(A[0],B[0],-100),y0=Math.max(A[1],B[1],-100),x1=Math.min(A[2],B[2],580),y1=Math.min(A[3],B[3],460);if(x1<=x0||y1<=y0)return false;
@@ -868,7 +868,7 @@ function palPre(op,o){const d=BK[op],pre={};for(const k in d.inp){const sp=d.inp
 /* ---------- Scratch風ブロックの見た目 ----------
    ブロックの形(上の切り欠き・下の出っ張り・C型の腕・枠線)は、カテゴリ色ごとに作るSVGの「9分割画像(border-image)」で描く。
    画像の左側(切り欠き/出っ張りがある部分)は引き伸ばされず、中央だけが幅・高さに合わせて伸びる。色は [塗り, 濃い塗り(ドロップダウン), 枠線] */
-const SKP={event:['#ffbf00','#e6ac00','#cc9900'],motion:['#4c97ff','#4280d7','#3373cc'],looks:['#9966ff','#855cd6','#774dcb'],sound:['#cf63cf','#c94fc9','#bd42bd'],control:['#ffab19','#ec9c13','#cf8b17'],sense:['#5cb1d6','#47a8d1','#2e8eb8'],op:['#59c059','#46b946','#389438'],var:['#ff8c1a','#ff8000','#db6e00'],list:['#ff661a','#ff5500','#e64d00'],msg:['#e0a000','#c88e00','#a87800'],proc:['#ff6680','#ff4d6a','#ff3355'],pen:['#0fbd8c','#0da57a','#0b8e69']};
+const SKP={event:['#ffbf00','#e6ac00','#cc9900'],motion:['#4c97ff','#4280d7','#3373cc'],looks:['#9966ff','#855cd6','#774dcb'],sound:['#cf63cf','#c94fc9','#bd42bd'],music:['#0fbd8c','#0da57a','#0b8e69'],control:['#ffab19','#ec9c13','#cf8b17'],sense:['#5cb1d6','#47a8d1','#2e8eb8'],op:['#59c059','#46b946','#389438'],var:['#ff8c1a','#ff8000','#db6e00'],list:['#ff661a','#ff5500','#e64d00'],msg:['#e0a000','#c88e00','#a87800'],proc:['#ff6680','#ff4d6a','#ff3355'],pen:['#0fbd8c','#0da57a','#0b8e69']};
 function skShade(h,f){const m=/^#(..)(..)(..)$/.exec(h);if(!m)return h;return'#'+[1,2,3].map(i=>Math.round(parseInt(m[i],16)*f).toString(16).padStart(2,'0')).join('')}
 function skinVars(c,s,d){
   const U=(w,h,b)=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+b+'</svg>')+'")';
@@ -1178,7 +1178,7 @@ const cpVars=o=>{const r={...o};for(const k in r)if(r[k]!==null&&typeof r[k]=='o
 const cpLists=o=>{const r={...o};for(const k in r){const l=r[k];if(Array.isArray(l)){const n=l.slice();for(let i=0;i<n.length;i++)if(n[i]!==null&&typeof n[i]=='object')n[i]=cpV(n[i]);r[k]=n}else r[k]=cpV(l)}return r};
 function createClone(T,target){if(!RT)return null;let S0=T;if(target!=='_myself_'){S0=RT.list.find(t=>!t.isClone&&t.name===target);if(!S0)return null}
 if(RT.clones>=MAXC){if(!RT.warnMax){RT.warnMax=1;toast('クローンの数が上限('+MAXC+'個)に達したため、新しいクローンは作りません')}return null}
-const n={id:uid(),name:S0.name,src:S0.src,isClone:true,volume:S0.volume,x:S0.x,y:S0.y,size:S0.size,dir:S0.dir,rot:S0.rot,vis:S0.vis,ghost:S0.ghost,stx:S0.stx,sty:S0.sty,c:S0.c,vars:cpVars(S0.vars),lists:cpLists(S0.lists||{}),fx:S0.fx?{...S0.fx}:null,clipbox:S0.clipbox?{...S0.clipbox}:null,blend:S0.blend||null,pen:S0.pen?{...S0.pen}:null,_px:S0.x,_py:S0.y,sc:S0.sc,hats:S0.hats,dead:false};
+const n={id:uid(),name:S0.name,src:S0.src,isClone:true,volume:S0.volume,instrument:S0.instrument,x:S0.x,y:S0.y,size:S0.size,dir:S0.dir,rot:S0.rot,vis:S0.vis,ghost:S0.ghost,stx:S0.stx,sty:S0.sty,c:S0.c,vars:cpVars(S0.vars),lists:cpLists(S0.lists||{}),fx:S0.fx?{...S0.fx}:null,clipbox:S0.clipbox?{...S0.clipbox}:null,cust:S0.cust?cpV(S0.cust):null,blend:S0.blend||null,pen:S0.pen?{...S0.pen}:null,_px:S0.x,_py:S0.y,sc:S0.sc,hats:S0.hats,dead:false};
 const i=RT.list.indexOf(S0);RT.list.splice(i<0?0:i,0,n);RT.clones++;for(const s of n.hats.clone)startScript(n,s);return n}
 function deleteClone(T,th){if(!RT||!T.isClone||T.dead)return;T.dead=true;th.stop=true;const i=RT.list.indexOf(T);if(i>=0)RT.list.splice(i,1);RT.clones=Math.max(0,RT.clones-1)}
 menuDefs.clone=o=>[['_myself_','自分自身']].concat(SC().objs.map(x=>[x.name,x.name+(x===o?'(自分と同じ名前のオブジェクト)':'')]));
@@ -1695,12 +1695,28 @@ function exTarget(T,src){const cache=src?src.targets:EXW;let w=cache.get(T);if(w
 w=src?new src.canvas.RenderedTarget(T):{};Object.defineProperties(w,Object.getOwnPropertyDescriptors({get x(){return T.x},set x(v){T.x=cl(toNum(v))},get y(){return T.y},set y(v){T.y=cl(toNum(v))},get direction(){return T.dir},set direction(v){T.dir=normDir(toNum(v))},get size(){return T.size},set size(v){T.size=clamp(toNum(v),0,1e4)},get visible(){return!!T.vis},set visible(v){T.vis=!!v},
 get currentCostume(){return costList(T).indexOf(T.c)},id:T.isClone?T.id:(T.src||T).id,isStage:!!T.stage,sprite:{name:T.name},get isOriginal(){return!T.isClone},get variables(){return exVars(T)},getName:()=>T.stage?'Stage':T.name,getBounds(){const b=aabb(corners(T));return{left:b[0]-240,right:b[2]-240,top:180-b[1],bottom:180-b[3]}},lookupVariableByNameAndType(n,t){return exLookup(this,n,t)},
 setXY(x,y){T.x=cl(toNum(x));T.y=cl(toNum(y))},setDirection(d){T.dir=normDir(toNum(d))},setSize(s){T.size=clamp(toNum(s),0,1e4)},setVisible(v){T.vis=!!v},
-setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));exTargetExtra(w,T,src);exAssetTarget(w,T,src);cache.set(T,w);EXR.drawableFor(T);return w}
+setCostume(i){const L=costList(T);if(L.length)T.c=L[((Math.round(toNum(i))%L.length)+L.length)%L.length];EXR.clearCostume(T)}}));exTargetExtra(w,T,src);Object.assign(w,exVarApi(()=>T));exAssetTarget(w,T,src);cache.set(T,w);EXR.drawableFor(T);return w}
 const exStage={isStage:true,get variables(){return exVars(null)},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType(n,t){return exLookup(this,n,t)}};
 /* 変数を Scratch 形式 {id:{name,value}} で見せる。T=null はステージ(全オブジェクト共通の変数) */
-function exVars(T){const out={},add=(m,p)=>{if(m)for(const n of Object.keys(m))out[p+n]={id:p+n,name:n,type:'',get value(){return m[n]},set value(v){m[n]=v}}};
-if(!T||T.stage)add(RT?RT.g:(SC()&&SC().gvars),'g:');if(T)add(T.vars,(T.id||'')+':');return out}
-const exLookup=(w,n,t)=>t?null:Object.values(w.variables).find(v=>v.name===n)||null;
+/* 型は Scratch と同じ: ''=変数 / 'list'=リスト。value はリストなら配列そのもの(push などがそのまま反映される) */
+function exVars(T){const out={},add=(m,p,type)=>{if(m)for(const n of Object.keys(m))out[p+n]={id:p+n,name:n,type,get value(){return m[n]},set value(v){m[n]=type=='list'&&!Array.isArray(v)?[v]:v}}};
+if(!T||T.stage){add(RT?RT.g:(SC()&&SC().gvars),'g:','');add(RT?RT.gl:(SC()&&SC().glists),'gl:','list')}if(T){add(T.vars,(T.id||'')+':','');add(T.lists,(T.id||'')+':list:','list')}return out}
+const exLookup=(w,n,t)=>{t=t||'';return Object.values(w.variables).find(v=>v.name===String(n)&&v.type===t)||null};
+/* 作成: T=null/ステージは全体用。プロジェクトにも残すので、ブロックのメニューから選べる */
+function exMakeVar(T,name,type){name=String(name);type=type||'';if(type!==''&&type!=='list')return null;
+if(name==='__proto__'||name==='')return null;
+const list=type=='list',glob=!T||T.stage,init=()=>list?[]:0,own=(m,n)=>Object.prototype.hasOwnProperty.call(m,n);
+const put=m=>{if(m&&!own(m,name))m[name]=init()},sc=SC();
+if(glob){const k=list?'glists':'gvars';if(sc){put(sc[k]||(sc[k]={}))}if(RT)put(list?RT.gl:RT.g)}
+else{const k=list?'lists':'vars';put(T[k]||(T[k]={}));const o=T.src;if(o)put(o[k]||(o[k]={}))}
+exSave();return exLookup({variables:exVars(glob?null:T)},name,type)}
+/* 本家と同じく、名前や id はスプライト自身 → 全体(ステージ)の順に探す */
+const exVarApi=T=>({createVariable(id,name,type){exMakeVar(T(),name,type)},
+lookupVariableByNameAndType(n,t){return exLookup(this,n,t)||(T()&&!T().stage?exLookup({variables:exVars(null)},n,t):null)},
+lookupOrCreateVariable(id,name){return this.lookupVariableById(id)||this.lookupVariableByNameAndType(name,'')||exMakeVar(T(),name,'')},
+lookupOrCreateList(id,name){return this.lookupVariableById(id)||this.lookupVariableByNameAndType(name,'list')||exMakeVar(T(),name,'list')},
+lookupVariableById(id){const own=this.variables;if(own[id])return own[id];const all=T()&&!T().stage?{...exVars(null),...own}:own;if(all[id])return all[id];const n=String(id).replace(/^[^:]*:(list:)?/,'');return Object.values(all).find(x=>x.name===n)||null}});
+Object.assign(exStage,exVarApi(()=>null));
 /* ステージのオブジェクトが無いときの背景(シェーダー拡張の「Stage」指定用) */
 const exBack={id:'_stage_',isStage:true,drawableID:-1,variables:{},sprite:{name:'Stage'},getName:()=>'Stage',lookupVariableByNameAndType:()=>null,x:0,y:0,size:100,direction:90,visible:true};
 /* runtime.extensionStorage: 拡張機能の設定。プロジェクトと一緒に保存する */
@@ -1708,8 +1724,8 @@ const exBack={id:'_stage_',isStage:true,drawableID:-1,variables:{},sprite:{name:
 let _exSv=0;const exSave=()=>{if(_exSv)return;_exSv=setTimeout(()=>{_exSv=0;try{localStorage.setItem('ced_scn',JSON.stringify(SCN.pack()))}catch(e){if(!_svWarn){_svWarn=1;toast('シーンの自動保存に失敗しました(容量不足の可能性)。JSONで書き出してください')}}},2000)};
 function exStore(src){return new Proxy(src.storage,{set(o,k,v){o[k]=v;if(!src.loading)exSave();return true}})}
 function exRuntime(src){const rt={get targets(){const L=stList().map(T=>exTarget(T,src));if(!stList().some(o=>o.stage))L.unshift(exBack);return L},extensionStorage:exStore(src),get currentMSecs(){return Date.now()},stageWidth:480,stageHeight:360,renderer:src.canvas.renderer,fontManager:exFontManager,
-ioDevices:{mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down},keyboard:{getKeyIsDown:k=>keyDown(k)}},
-startHats:(op,f)=>exStartHats(op,f),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
+ioDevices:exIo,
+startHats:(op,f,t)=>exStartHats(op,f,t),requestRedraw:()=>exRedraw(),getTargetForStage:()=>{const T=RT&&RT.list.find(t=>t.stage);return T?exTarget(T,src):exStage},
 getEditingTarget:()=>rt.getEditingTarget2(),
 on(n,f){(src.ev[n]||(src.ev[n]=[])).push(f);return rt},off(n,f){src.ev[n]=(src.ev[n]||[]).filter(x=>x!==f);return rt},emit:(n,...a)=>exEmit(n,...a)};rt.removeListener=rt.off;exRtExtra(rt,src);exAssetRuntime(rt,src);rt.getEditingTarget2=()=>{const o=OBJ(),T=o&&((RT&&RT.list.find(t=>!t.isClone&&t.src===o))||o);return T?exTarget(T,src):null};return rt}
 const exEmit=(n,...a)=>{for(const s of EX.src)(s.ev[n]||[]).slice().forEach(f=>{try{f(...a)}catch(e){exErr(e)}})};
@@ -1803,26 +1819,39 @@ if(/^#[0-9a-f]{6}$/i.test(String(bi.color1)))d.color=String(bi.color1);d.ex={ext
 const exParts=t=>t.split(/(\[[A-Z0-9_]+\])/).filter(x=>x!=='').map(x=>/^\[[A-Z0-9_]+\]$/.test(x)?{i:x.slice(1,-1)}:{t:x});
 /* ---------- 実行: 引数→メソッド呼び出し(util互換) ---------- */
 function exCall(d,A,util){const X=d.ex,a={};for(const[k,n,ty]of X.keys){let v=A[k];if(ty=='Boolean')v=toBool(v);a[n]=v}const f=X.ext.inst[X.func];if(typeof f!='function')throw Error('メソッド「'+X.func+'」が見つかりません');return f.call(X.ext.inst,a,util)}
-function exUtil(T,th,b,src){return{peT:T,stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f)=>exStartHats(op,f),ioQuery:(dev,fn,args)=>exIoQuery(dev,fn,args),getParam(){return undefined},
+function exUtil(T,th,b,src){return{peT:T,stackFrame:{},target:exTarget(T,src),thread:th,runtime:src.rt,_y:false,_br:0,_lp:false,yield(){this._y=true},startBranch(n,lp){const k=Math.floor(n)||1;this._br=k>0?k:0;this._lp=!!lp},isStuck:()=>false,stopThisScript(){if(th)th.stop=true},startHats:(op,f,t)=>exStartHats(op,f,t),ioQuery:(dev,fn,args)=>exIoQuery(dev,fn,args),getParam(){return undefined},
 yieldTick(){this._y=true},
 /* 「〇秒で」系の待ち(TurboWarpのスタックタイマー) */
 stackTimerNeedsInit(){return!this.stackFrame.timer},startStackTimer(ms){const t={startTime:0,start(){this.startTime=now()},timeElapsed(){return now()-this.startTime}};t.start();this.stackFrame.timer=t;this.stackFrame.duration=toNum(ms)},stackTimerFinished(){return this.stackFrame.timer.timeElapsed()>=this.stackFrame.duration}}}
 /* ---------- TurboWarp互換の追加分: スプライト・スレッド・入力 ---------- */
 const exOrig=n=>{const T=RT&&RT.list.find(t=>!t.isClone&&!t.stage&&t.name===String(n));return T||null};
-function exIoQuery(dev,fn){if(dev=='mouse')return fn=='getScratchX'?MS.x:fn=='getScratchY'?MS.y:fn=='getIsDown'?MS.down:undefined;return undefined}
+/* キー名をこのエディターの呼び方にそろえる('up arrow'・'ArrowUp'・' '・キーコードの数値も可) */
+function exKey(k){if(typeof k=='number'){const m={13:'enter',16:'shift',17:'control',18:'alt',32:'space',37:'left',38:'up',39:'right',40:'down'}[k];if(m)return m;k=(k>=48&&k<=57)||(k>=65&&k<=90)?String.fromCharCode(k):String(k)}
+if(k===' ')return'space';const v=String(k).toLowerCase(),m=/^(?:arrow)?(up|down|left|right)(?: arrow)?$/.exec(v);return m?m[1]:v}
+const exIo={mouse:{getScratchX:()=>MS.x,getScratchY:()=>MS.y,getIsDown:()=>MS.down,getClientX:()=>(MS.x+240)*exCssScale(),getClientY:()=>(180-MS.y)*exCssScale()},
+keyboard:{getKeyIsDown:k=>keyDown(exKey(k))},
+clock:{projectTimer:()=>RT?(now()-RT.t0)/1000:0,resetProjectTimer:()=>{if(RT)RT.t0=now()}},
+userData:{getUsername:()=>''}};
+/* 画面上のステージ 1 単位分の CSS ピクセル(クライアント座標用) */
+const exCssScale=()=>{const c=q('#scs');return c&&c.clientWidth?c.clientWidth/480:1};
+function exIoQuery(dev,fn,args){const d=Object.prototype.hasOwnProperty.call(exIo,dev)&&exIo[dev];return d&&Object.prototype.hasOwnProperty.call(d,fn)?d[fn](...(args||[])):undefined}
+/* 画像効果: 標準ブロックと同じ T.fx / T.ghost を読み書きする(Scratch の 'brightness' はここでは 'bright') */
+const EXFX=['color','fisheye','whirl','pixelate','mosaic','brightness','ghost'];
+function exSetFx(T,n,v){n=String(n);if(!EXFX.includes(n))return;fxSet(T,n=='brightness'?'bright':n,toNum(v),0);exRedraw()}
+function exEffects(T){const o={};for(const n of EXFX)Object.defineProperty(o,n,{enumerable:true,get:()=>n=='ghost'?T.ghost||0:(T.fx&&T.fx[n=='brightness'?'bright':n])||0,set:v=>exSetFx(T,n,v)});return o}
 function exTargetExtra(w,T,src){const cos=()=>costList(T).map(c=>({name:String(c.name??c.n??''),rotationCenterX:0,rotationCenterY:0,bitmapResolution:1,dataFormat:'svg'}));
 Object.defineProperties(w,Object.getOwnPropertyDescriptors({
 get sprite(){return{name:T.name,get costumes(){return cos()},get costumes_(){return cos()},sounds:[],get clones(){return RT?RT.list.filter(t=>(t.src||t)===(T.src||T)).map(t=>exTarget(t,src)):[]}}},
 getCostumes:()=>cos(),getSounds:()=>[],getCostumeIndexByName:n=>cos().findIndex(c=>c.name===String(n)),
 get rotationStyle(){return T.rot},setRotationStyle(v){T.rot=v},
-effects:{color:0,fisheye:0,whirl:0,pixelate:0,mosaic:0,brightness:0,get ghost(){return T.ghost||0},set ghost(v){T.ghost=clamp(toNum(v),0,100)}},
-setEffect(n,v){this.effects[n]=toNum(v);exRedraw()},clearEffects(){for(const k in this.effects)this.effects[k]=0;exRedraw()},
-lookupVariableById(id){const v=this.variables;if(v[id])return v[id];const n=String(id).slice(String(id).indexOf(':')+1);return Object.values(v).find(x=>x.name===n)||null},updateAllDrawableProperties(){exRedraw()},
+effects:exEffects(T),
+setEffect(n,v){exSetFx(T,n,v)},clearEffects(){T.fx=null;T.ghost=0;exRedraw()},
+updateAllDrawableProperties(){exRedraw()},
 isSprite:()=>!T.stage,get renderer(){return src&&src.canvas.renderer}}))}
 function exRtExtra(rt,src){const find=n=>{const T=exOrig(n);return T?exTarget(T,src):undefined};let ac=null,gain=null;
 Object.defineProperties(rt,Object.getOwnPropertyDescriptors({
 get threads(){return RT?RT.threads:[]},isActiveThread:t=>!!RT&&!t.dead&&RT.threads.includes(t),isWaitingThread:()=>false,
-getSpriteTargetByName:find,getTargetById:id=>rt.targets.find(t=>t.id===id),
+getSpriteTargetByName:find,createNewGlobalVariable:(name,id,type)=>exMakeVar(null,name,type),getTargetById:id=>rt.targets.find(t=>t.id===id),
 stopForTarget(t,skip){if(RT)for(const th of RT.threads)if(th!==skip&&th.T===t.nativeTarget){th.dead=th.stop=true}},
 allScriptsByOpcodeDo(op,f,target){if(!RT)return;for(const T of RT.list){if(target&&T!==target.nativeTarget)continue;for(const k of['xe','ex'])for(const sc of T.hats[k]||[]){const d=BK[sc.b[0].op];if(d&&d.ex&&(d.ex.full===op||d.ex.opc===op))f({blockId:sc.id,fieldsOfInputs:{}},exTarget(T,src))}}},
 greenFlag:()=>flag(),stopAll:()=>stopAll(),once(n,f){const g=(...a)=>{rt.off(n,g);f(...a)};return rt.on(n,g)},
@@ -1869,8 +1898,55 @@ renameSound(i,n){const s=exSounds(spr())[i];if(s){s.name=String(n);changed()}},
 async deleteSound(i){const L=exSounds(spr()),s=L[i];if(!s||!await exMayDelete(src,'音「'+s.name+'」'))return;const k=L.indexOf(s);if(k>=0)L.splice(k,1);changed()},
 reorderSound(i,j){const L=exSounds(spr());if(!L[i]||j<0||j>=L.length)return false;const[s]=L.splice(i,1);L.splice(j,0,s);changed();return true},
 getLayerOrder(){return RT?RT.list.indexOf(T)+1:0},
-isTouchingObject(n){const o=exOrig(n);return o?exTouch(T,RT.list.filter(t=>(t.src||t)===(o.src||o))):false},
-makeClone(){const n=createClone(T,'_myself_');return n?exTarget(n,src):null}}))}
+goToFront(){exLayer(T,1e9)},goToBack(){exLayer(T,-1e9)},goForwardLayers(n){exLayer(T,Math.round(toNum(n)))},goBackwardLayers(n){exLayer(T,-Math.round(toNum(n)))},
+isTouchingPoint(x,y){const k=exCssScale();return!!T.vis&&SCN.hitPix(T,toNum(x)/k,toNum(y)/k)},
+isTouchingSprite(n){return this.isTouchingObject(n)},
+isTouchingObject(n){if(n=='_edge_')return touchEdge(T);if(n=='_mouse_')return!!T.vis&&SCN.hitPix(T,240+MS.x,180-MS.y);const o=exOrig(n);return o?exTouch(T,RT.list.filter(t=>(t.src||t)===(o.src||o))):false},
+makeClone(){const n=createClone(T,'_myself_');return n?exTarget(n,src):null},
+isTouchingEdge(){return touchEdge(T)},
+isTouchingColor(rgb){return exTouchColor(T,rgb,null)},
+colorIsTouchingColor(targetRgb,maskRgb){return exTouchColor(T,targetRgb,maskRgb)},
+getCustomState(id){return T.cust?T.cust[id]:undefined},
+setCustomState(id,v){(T.cust||(T.cust={}))[id]=v}}))}
+/* 色の当たり判定: 自分以外(背景・ペン・他のスプライト)を描いた画面と、自分の形を比べる。
+   色の一致は Scratch と同じく赤・緑は上位5ビット、青は上位4ビット。mine を指定すると、自分のその色の部分だけを調べる */
+let _tcv=null;
+/* 高速版(TurboWarp の考え方): コスチュームの色は最初の1回だけ読み出して使い回し、範囲が重なる物だけをピクセルごとに重ねる。
+   画像効果・拡張機能の描画・配列にできない絵があるときは null を返し、下の描いて比べる方式を使う */
+const RGBA=new WeakMap();/* 透明度の配列(SIL) → 同じ絵の RGBA */
+function colPack(o){const f=o.fx;if(o.vfx||(f&&(f.color||f.fisheye||f.whirl||f.pixelate||f.mosaic||f.bright))||!silOk(o))return null;
+const r=info(o.c);if(o.c.k=='v'&&!r.empty&&(!r.cv||r.hi))return null;
+const p=silPack(o);if(!p||p.empty)return p;let d=RGBA.get(p.a);
+if(!d){try{d=p.cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,p.w,p.h).data}catch(e){return null}RGBA.set(p.a,d)}
+p.d=d;p.op=clamp(1-(o.ghost||0)/100,0,1);return p}
+/* 絵のピクセル番号。透明・範囲外は -1 */
+const pxAt=(p,X,Y)=>{const u=p.ax*X+p.bx*Y+p.cx,v=p.ay*X+p.by*Y+p.cy;if(u<0||v<0||u>=p.w||v>=p.h)return-1;const i=(v|0)*p.w+(u|0);return p.a[i]?i*4:-1};
+function exTouchColorFast(T,x0,y0,W,Hh,want,only){
+if(T.size<=0)return false;const me=colPack({...T,ghost:0});if(!me)return null;if(me.empty)return false;
+const L=[],add=o=>{if(!alive(o)||o.size<=0||(o.ghost||0)>=100)return true;const b=bbFast(o);if(b[2]<=x0||b[0]>=x0+W||b[3]<=y0||b[1]>=y0+Hh)return true;const p=colPack(o);if(!p)return false;if(!p.empty)L.push(p);return true};
+for(let i=RT.list.length-1;i>=0;i--){const o=RT.list[i];if(o!==T&&!o.stage&&!o.dead&&o.vis&&!add(o))return null}
+const sprites=L.length,st=RT.list.find(o=>o.stage),bc=st?null:backdropCost();
+if(st){if(st.vis&&st.c&&!add(st))return null}else if(bc&&CI.has(bc)&&!add({x:0,y:0,size:100,dir:90,rot:'all',vis:true,ghost:0,c:bc,stage:true}))return null;
+let pen=null;if(RT.pc){const[c,x]=_tcv[1];c.width=W;c.height=Hh;x.drawImage(RT.pc,-x0,-y0,480,360);pen=x.getImageData(0,0,W,Hh).data}
+const wr=want[0]&248,wg=want[1]&248,wb=want[2]&240;
+for(let j=0;j<Hh;j++){const Y=y0+j+.5;for(let i=0;i<W;i++){const X=x0+i+.5,m=pxAt(me,X,Y);if(m<0)continue;
+if(only&&!((me.d[m]&248)==(only[0]&248)&&(me.d[m+1]&248)==(only[1]&248)&&(me.d[m+2]&240)==(only[2]&240)))continue;
+/* 手前から奥へ重ねる。不透明になったら終わり。最後まで透けた分は下地の白 */
+let R=0,G=0,B=0,left=1;const mix=(d,k,a)=>{const q=a*left;R+=d[k]*q;G+=d[k+1]*q;B+=d[k+2]*q;left-=q};
+for(let n=0;n<L.length&&left>.004;n++){if(n==sprites&&pen){const k=(j*W+i)*4;if(pen[k+3])mix(pen,k,pen[k+3]/255);}const p=L[n],k=pxAt(p,X,Y);if(k>=0)mix(p.d,k,p.d[k+3]/255*p.op)}
+if(pen&&L.length==sprites&&left>.004){const k=(j*W+i)*4;if(pen[k+3])mix(pen,k,pen[k+3]/255)}
+if((Math.round(R+255*left)&248)==wr&&(Math.round(G+255*left)&248)==wg&&(Math.round(B+255*left)&240)==wb)return true}}
+return false}
+function exTouchColor(T,rgb,mine){if(!RT||T.stage||!alive(T))return false;const bb=aabb(corners(T)),x0=Math.floor(Math.max(bb[0],0)),y0=Math.floor(Math.max(bb[1],0)),W=Math.ceil(Math.min(bb[2],480))-x0,Hh=Math.ceil(Math.min(bb[3],360))-y0;if(!(W>0&&Hh>0))return false;
+if(!_tcv)_tcv=[0,1].map(()=>{const c=document.createElement('canvas');return[c,c.getContext('2d',{willReadFrequently:true})]});
+const eq=(D,i,c)=>(D[i]&248)==(c[0]&248)&&(D[i+1]&248)==(c[1]&248)&&(D[i+2]&240)==(c[2]&240),want=exRgb(Array.isArray(rgb)||ArrayBuffer.isView(rgb)?'#'+[0,1,2].map(i=>(rgb[i]&255).toString(16).padStart(2,'0')).join(''):rgb),
+only=mine==null?null:Array.isArray(mine)||ArrayBuffer.isView(mine)?mine:exRgb(mine);
+const fast=exTouchColorFast(T,x0,y0,W,Hh,want,only);if(fast!==null)return fast;
+const read=(i,paint)=>{const[c,x]=_tcv[i];c.width=W;c.height=Hh;x.setTransform(1,0,0,1,-x0,-y0);paint(x);return x.getImageData(0,0,W,Hh).data};
+const me=read(0,x=>drawObj(x,{...T,vis:true,ghost:0},1)),bg=read(1,x=>{drawBackdrop(x,1);if(H.drawPen)H.drawPen(x);for(const o of RT.list)if(o!==T&&!o.stage&&!o.dead)drawObj(x,o,1)});
+for(let i=0;i<me.length;i+=4)if(me[i+3]>0&&(!only||eq(me,i,only))&&eq(bg,i,want))return true;return false}
+/* 重なり順: RT.list の後ろほど手前。ステージは常に一番奥 */
+function exLayer(T,d){if(!RT||T.stage)return;const L=RT.list,i=L.indexOf(T);if(i<0)return;const min=L.some(t=>t.stage)?1:0;L.splice(i,1);if(min){const k=L.findIndex(t=>t.stage);if(k>0)L.unshift(...L.splice(k,1))}L.splice(clamp(i+d,min,L.length),0,T);E.rd=1;redraw()}
 function exRename(T,v){const n=String(v).trim();if(!n||T.stage||n==='Stage')return;const s=SC(),o=T.src||T;if(s.objs.some(p=>p!==o&&p.name===n))return;o.name=n;if(RT)for(const t of RT.list)if((t.src||t)===o)t.name=n;touch();refreshAll()}
 function exTouch(T,others){if(!T.vis)return false;const A=aabb(corners(T));for(const o of others){if(o===T||o.dead||!o.vis)continue;const B=aabb(corners(o)),x0=Math.max(A[0],B[0]),y0=Math.max(A[1],B[1]),x1=Math.min(A[2],B[2]),y1=Math.min(A[3],B[3]);for(let y=y0;y<=y1;y+=2)for(let x=x0;x<=x1;x+=2)if(SCN.hitPix(T,x,y)&&SCN.hitPix(o,x,y))return true}return false}
 function exAssetRuntime(rt,src){
@@ -1904,10 +1980,27 @@ if(util._y){yield;if(th.stop||T.dead)return;continue}
 if(util._br){yield* runList(sub(b,d.subs[util._br-1]),T,th);if(th.stop||T.dead)return;if(util._lp){yield;if(th.stop||T.dead)return;continue}}
 return}}
 /* HAT(判定の関数)は毎フレーム実行。EVENT は util.startHats / runtime.startHats で起動 */
-function exStartHats(op,f){if(!RT)return[];op=String(op);const out=[];for(const T of RT.list.slice())for(const s of T.hats.xe||[]){const h=s.b[0],d=BK[h.op];if(!d||!d.ex||(d.ex.full!==op&&d.ex.opc!==op))continue;let ok=true;
+/* 標準ブロックのハット: 本家の opcode → [hats の分類, 本家のフィールド名, このエディターの入力名] */
+const EXSTD={event_whenflagclicked:['flag'],event_whenbroadcastreceived:['msg','BROADCAST_OPTION','MSG'],event_whenkeypressed:['key','KEY_OPTION','KEY'],
+event_whenthisspriteclicked:['click'],event_whenstageclicked:['click'],event_whenbackdropswitchesto:['bd','BACKDROP','B'],control_start_as_clone:['clone']};
+for(const[a,b]of[['event_whenflag','event_whenflagclicked'],['event_whenbroadcast','event_whenbroadcastreceived'],['event_whenkey','event_whenkeypressed'],['event_whenclicked','event_whenthisspriteclicked'],['event_whenbackdrop','event_whenbackdropswitchesto'],['control_startasclone','control_start_as_clone']])EXSTD[a]=EXSTD[b];
+function exStartStd(op,f,only){const[cat,name,key]=EXSTD[op],out=[];let want=null;
+if(f&&name){const v=f[name]!==undefined?f[name]:f[key];if(v!==undefined)want=String(v&&typeof v=='object'?v.value:v).toLowerCase()}
+for(const T of RT.list.slice()){if(T.dead||(only&&T!==only))continue;
+if(op=='event_whenstageclicked'?!T.stage:op=='event_whenthisspriteclicked'&&T.stage)continue;
+for(const s of T.hats[cat]||[]){if(want!==null&&String((s.b[0].in||{})[key]).toLowerCase()!==want)continue;
+if(cat=='key'){const t=RT.tmap.get(T.id+'|'+s.id);if(t&&!t.dead)continue}
+out.push(startScript(T,s))}}return out}
+function exStartHats(op,f,target){if(!RT)return[];op=String(op);const only=target&&target.nativeTarget||null;
+if(Object.prototype.hasOwnProperty.call(EXSTD,op)){const r=exStartStd(op,f,only);if(r.length&&!RT.halt)ensureLoop();return r}
+const out=[];for(const T of RT.list.slice())if(!only||T===only)for(const s of T.hats.xe||[]){const h=s.b[0],d=BK[h.op];if(!d||!d.ex||(d.ex.full!==op&&d.ex.opc!==op))continue;let ok=true;
 if(f)for(const k in f){const kk=d.ex.keys.find(z=>z[1]==k);if(kk&&String(h.in[kk[0]]).toLowerCase()!==String(f[k]).toLowerCase())ok=false}if(ok)out.push(startScript(T,s))}return out}
 function exPoll(){for(const T of RT.list.slice()){if(T.dead)continue;const on=T.xon||(T.xon={});for(const s of T.hats.ex||[]){const h=s.b[0],d=BK[h.op];if(!d||!d.ex)continue;let v=false;
-try{const th={poll:1,pc:null},A={};for(const k in d.inp)A[k]=ev(h.in?h.in[k]:undefined,T,th);const r=exCall(d,A,exUtil(T,th,h,d.ex.ext.src));v=!(r&&typeof r.then=='function')&&toBool(r)}catch(e){exErr(e)}
+/* 判定が Promise のときは、答えが出るまで呼び直さず、出た次のコマで扱う */
+const W=T.xas||(T.xas={});let w=W[s.id];
+if(!w){try{const th={poll:1,pc:null},A={};for(const k in d.inp)A[k]=ev(h.in?h.in[k]:undefined,T,th);const r=exCall(d,A,exUtil(T,th,h,d.ex.ext.src));
+if(r&&typeof r.then=='function'){w=W[s.id]={done:false,v:false};const p=w;r.then(x=>{p.v=toBool(x);p.done=true},e=>{exErr(e);p.done=true})}else v=toBool(r)}catch(e){exErr(e)}}
+if(w){if(!w.done)continue;v=w.v;delete W[s.id]}
 if(d.ex.edge){if(v&&!on[s.id])startScript(T,s)}else if(v){const t=RT.tmap.get(T.id+'|'+s.id);if(!t||t.dead)startScript(T,s)}on[s.id]=v}}}
 {const _ta=tickAll;tickAll=function(){if(RT&&!RT.halt)exPoll();exEmit('BEFORE_EXECUTE');_ta();exEmit('AFTER_EXECUTE')}}
 {const _pa=pause;pause=function(){const was=RT&&RT.pause;_pa();if(!was&&RT&&RT.pause)exEmit('RUNTIME_PAUSED')};const _un=unpause;unpause=function(){const was=RT&&RT.pause;_un();if(was)exEmit('RUNTIME_UNPAUSED')}}

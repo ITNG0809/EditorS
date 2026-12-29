@@ -1063,3 +1063,25 @@ Blender の編集モードにあって足りなかったツールを追加しま
 
 - 上のバーの矢印ボタン、または Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z(`animation.js` の `HS` / `histGo`)。対象はブロック・オブジェクト・シーン・変数の編集(最大100回)。
 - エディターを閉じる・プロジェクトを読み込む・拡張機能を削除すると、履歴は消えます。
+
+## 追加: 独自エンジンの拡張機能API(リスト・変数・標準ハット・画像効果)
+
+`animation.js` の拡張機能の節だけを変更。TurboWarp 連携(`tw-mode.js`)は `index.html` でコメントアウト中のため、緑の旗もこのエンジンで動きます。
+
+- 変数とリスト: `lookupVariableByNameAndType`(`''` / `'list'`、自分→全体の順)、`lookupVariableById`、`createVariable`、`lookupOrCreateVariable`、`lookupOrCreateList`、`runtime.createNewGlobalVariable`。作った変数はプロジェクトに残ります。
+- `startHats`: 緑の旗・メッセージ・キー・クリック・背景切り替え・クローンの標準ハットも起動できます(「〜が○より大きいとき」は未対応)。
+- `setEffect` / `clearEffects` / `effects`: 標準ブロックの画像効果と同じ値を使います。
+- 当たり判定: `isTouchingEdge`、`isTouchingColor`、`colorIsTouchingColor`。
+- クローンごとのデータ: `getCustomState` / `setCustomState`(クローン作成時に JSON として複製)。
+- 色の当たり判定は、コスチュームの色を使い回して重なる物だけを調べます。画像効果や拡張機能の描画があるときは、描いて比べる方式に戻ります。
+- `util.ioQuery` / `ioDevices` のキーボード・時計・ユーザー名(このエディターでは常に空)、重なり順の4操作、`isTouchingSprite` / `isTouchingPoint`、Promise を返すハット。
+
+---
+
+## 音楽拡張(プログラミングエディター)
+
+`music-ext.js`。21楽器・18ドラム・休符・テンポに対応。音源ファイルは使わず合成するため、音色は本家と違う。Scratch作品の取り込み・書き出しにも対応。音色を本家の音源に差し替える場合は `note()` / `drum()` を置き換える。
+
+### スクリプトの位置(Scratchとの座標変換)
+
+Scratchのブロックは EditorS の約1.5倍の大きさなので、書き出し時はスクリプトの座標を1.5倍、取り込み時は1/1.5にする(`scratch-compat.js`)。

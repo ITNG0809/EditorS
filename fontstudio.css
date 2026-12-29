@@ -397,3 +397,9 @@ input,select,textarea{max-width:100%}
 .grid2,.fld{grid-template-columns:minmax(0,1fr)!important}
 .row,.gbar{flex-wrap:wrap}
 }
+
+/* 細い画面: ツールボタンが多くてキャンバスがつぶれないように、ボタン欄は低くして縦スクロールにする */
+@media (max-width:700px),(max-height:520px) and (pointer:coarse){
+#v-vector .edbar,#v-editor .edbar{flex:0 0 auto;max-height:26vh;overflow-y:auto;overscroll-behavior:contain}
+#v-vector .edpanel,#v-editor .edpanel{max-height:22vh}
+}

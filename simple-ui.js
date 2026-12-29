@@ -14,6 +14,7 @@ const css=document.createElement('style');css.textContent=`
 .su-off{display:none!important}
 button.su-more{flex:0 0 auto!important;min-height:40px;min-width:64px;padding:0 10px;border:1px solid #855cd6!important;border-radius:8px;background:#fff!important;color:#4a2fa0!important;font:700 13px/1 system-ui,sans-serif;white-space:nowrap;cursor:pointer}
 .su-end{position:sticky;right:0;z-index:3}
+.te-vtop>button.su-more{pointer-events:auto;align-self:flex-start} /* 3D画面上の帯は指を素通りさせる設定なので、このボタンだけ受け取る */
 .su-bg{position:fixed;inset:0;z-index:2147483000}
 .su-menu{position:fixed;width:min(230px,calc(100% - 16px));overflow:auto;background:#fff;color:#222;border:1px solid #d5d0ea;border-radius:10px;box-shadow:0 4px 16px #0003;padding:4px;box-sizing:border-box;font:13px/1.3 system-ui,sans-serif;text-align:left}
 .su-menu h2{margin:2px 8px;font-size:11px;color:#666}
@@ -50,7 +51,7 @@ function apply(){
  for(const[sel,rule,few]of RULES)for(const bar of document.querySelectorAll(sel)){
   const first=new Map
   for(const b of bar.querySelectorAll('button:not(.su-more)')){
-   if(b.closest('.mpop,[role=menu],[role=listbox],[role=dialog]:not(#ae):not(#sound-editor):not(#composer):not(#video-extract):not(#fontstudio):not(#three-editor):not(#scn):not(.esx-root)'))continue
+   if(b.closest('.mpop,[role=menu],[role=listbox],[role=dialog]:not(#ae):not(#sound-editor):not(#composer):not(#video-extract):not(#fontstudio):not(#three-editor):not(#extmaker):not(#scn):not(.esx-root)'))continue
    const off=secondary(b,rule,few);b.classList.toggle('su-off',off)
    if(off&&usable(b)){const c=catOf(bar,b);if(!first.has(c))first.set(c,b)}
   }

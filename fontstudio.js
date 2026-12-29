@@ -81,6 +81,28 @@
     };
   }
 
+  /* ---- 追加するグリフのキャンバス（プロジェクトごとの設定） ----
+     ng = { h, w（null=自動: 全角は高さと同じ、半角は半分）, base（null=自動）, unit（null=自動） } */
+  function cleanGrid(ng) {
+    if (!ng || typeof ng !== 'object') return null;
+    function int(v, lo, hi) { if (v === null || v === undefined || v === '') return null; v = Math.round(Number(v)); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null; }
+    var h = int(ng.h, 1, 128); if (h === null) return null;
+    return { h: h, w: int(ng.w, 1, 128), base: int(ng.base, 0, h), unit: int(ng.unit, 1, 2000) };
+  }
+  function gridFor(cp, m, ng) {
+    var unit = ng.unit || Math.max(1, Math.round((m.ascender - m.descender) / ng.h));
+    var base = ng.base !== null ? ng.base : Math.max(0, Math.min(ng.h, Math.round(m.ascender / unit)));
+    var w = ng.w || (isWide(cp) ? ng.h : Math.max(1, Math.ceil(ng.h / 2)));
+    return { w: w, h: ng.h, base: base, unit: unit };
+  }
+  /* まだ何も描いていないグリフに、キャンバスの形を持たせる */
+  function applyNewGrid(g, m, ng) {
+    if (!ng || g.mode) return false;
+    g.grid = gridFor(g.cp, m, ng);
+    g.advance = g.grid.w * g.grid.unit;
+    return true;
+  }
+
   function newProject(name, author) {
     var now = Date.now();
     return {
@@ -108,7 +130,7 @@
       author: String(p.author || ''), version: String(p.version || '1.000'),
       copyright: String(p.copyright || ''), license: String(p.license || ''),
       created: num(p.created, Date.now()), updated: num(p.updated, Date.now()),
-      metrics: {}, settings: { autosave: !(p.settings && p.settings.autosave === false) },
+      metrics: {}, settings: { autosave: !(p.settings && p.settings.autosave === false), newGrid: cleanGrid(p.settings && p.settings.newGrid) },
       metricsExt: { auto: true, useTypo: true },
       glyphs: {},
       kerning: [], ligatures: [], substitutions: [], custom: {}
@@ -117,6 +139,7 @@
     if (p.settings && Array.isArray(p.settings.palette)) q.settings.palette = p.settings.palette.filter(function (c) { return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c); }).slice(0, 32);
     if (p.settings && p.settings.export && typeof p.settings.export === 'object' && !Array.isArray(p.settings.export)) q.settings.export = p.settings.export;
     if (p.sourceFont && typeof p.sourceFont === 'object' && typeof p.sourceFont.b64 === 'string') q.sourceFont = { name: String(p.sourceFont.name || ''), family: String(p.sourceFont.family || ''), size: num(p.sourceFont.size, 0), b64: p.sourceFont.b64 };
+    if (q.sourceFont && num(p.sourceFont.dot, 0) >= 1) { var po = p.sourceFont.dotOff || {}; q.sourceFont.dot = num(p.sourceFont.dot, 0); q.sourceFont.dotOff = { x: num(po.x, 0), y: num(po.y, 0), auto: !!po.auto }; }
     var me = p.metricsExt;
     if (me && typeof me === 'object') {
       q.metricsExt.auto = me.auto !== false; q.metricsExt.useTypo = me.useTypo !== false;
@@ -145,6 +168,8 @@
       d.data = g.data === undefined ? null : g.data;
       d.outline = Array.isArray(g.outline) ? g.outline : [];
       d.origin = g.origin === undefined ? null : g.origin;
+      var gr = g.grid;
+      if (gr && num(gr.w, 0) >= 1 && num(gr.h, 0) >= 1 && num(gr.unit, 0) >= 1) d.grid = { w: Math.min(128, Math.round(gr.w)), h: Math.min(128, Math.round(gr.h)), base: Math.max(0, Math.min(Math.round(gr.h), Math.round(num(gr.base, 0)))), unit: num(gr.unit, 1) };
       q.glyphs[cp] = d;
     });
     /* 独自グリフの登録情報（名前・メモ・未割り当てフラグ）。グリフ本体がないものは捨てる。古いデータ（custom なし）はそのまま空で読める */
@@ -178,7 +203,7 @@
   FS.store = {
     extMetrics: extMetrics,
     available: function () { return openDB().then(function () { return true; }); },
-    newProject: newProject, normalize: normalize, makeGlyph: makeGlyph, clone: clone,
+    newProject: newProject, normalize: normalize, makeGlyph: makeGlyph, clone: clone, cleanGrid: cleanGrid, gridFor: gridFor, applyNewGrid: applyNewGrid,
     put: function (p) { return run('readwrite', function (s) { return s.put(p); }); },
     get: function (id) {
       return run('readonly', function (s) { return s.get(id); }).then(function (p) {
@@ -535,6 +560,10 @@
         E.pal = d.pal.slice(0, 64);
         for (y = 0; y < d.h; y++) for (x = 0; x < d.w; x++) if (E.px[y * d.w + x]) { var ci = d.cols[y].charCodeAt(x) - 48; if (ci >= 1 && ci <= E.pal.length) E.px[y * d.w + x] = 1 + ci; }
       }
+    } else if (g.grid) {
+      hist.delete(cp);
+      E.w = g.grid.w; E.h = g.grid.h; E.base = g.grid.base; E.unit = g.grid.unit;
+      E.px = new Uint8Array(E.w * E.h); E.pal = [];
     } else {
       hist.delete(cp);
       var u = Math.max(1, Math.round(P.metrics.upm / 20));
@@ -1921,6 +1950,15 @@
         V.drag = { kind: 'nodes', start: U, orig: V.selNodes.map(function (q) { return { n: q.n, c: copyNode(q.n) }; }), moved: false };
         renderPanel(); draw(); return;
       }
+      /* 選択中のパスの線をタップ → そこに点を追加（コスチュームエディターと同じ。そのままドラッグで動かせる） */
+      var hs = e.shiftKey ? null : hitSegment(sp);
+      if (hs && V.selPaths.indexOf(hs.p) >= 0) {
+        begin();
+        var nn = splitSegment(hs.p, hs.i, hs.t);
+        V.selNodes = [{ p: hs.p, n: nn }]; V.tapAdded = { n: nn, time: Date.now() };
+        V.drag = { kind: 'nodes', start: U, orig: [{ n: nn, c: copyNode(nn) }], moved: false, added: true };
+        V.outline = null; renderPanel(); draw(); return;
+      }
       var hp = hitPath(U, true);
       if (hp) { V.selPaths = e.shiftKey ? V.selPaths.concat([hp]) : [hp]; V.selNodes = []; renderPanel(); draw(); return; }
       if (!e.shiftKey) clearSel();
@@ -2022,7 +2060,7 @@
     V.drag = null;
     if (d.kind === 'pan') return;
     if (d.kind === 'move' || d.kind === 'scale' || d.kind === 'rotate' || d.kind === 'nodes' || d.kind === 'handle') {
-      if (d.moved) endOp(true); else endOp(false);
+      if (d.moved || d.added) endOp(true); else endOp(false); // 点を追加しただけでも変更として残す
       return;
     }
     if (d.kind === 'penNode') { draw(); return; }
@@ -2217,7 +2255,7 @@
       '<span id="vInfo" class="edinfo"></span></div>' +
       '<div class="edmain"><div class="vwrap" id="vWrap"><canvas id="vCv"></canvas></div>' +
       '<aside class="edpanel"><div id="vPanelBody"></div><h3>実寸プレビュー</h3><div class="pvs"><canvas id="vPv0"></canvas><canvas id="vPv1"></canvas><canvas id="vPv2"></canvas></div>' +
-      '<p class="help">ペン: クリックで角、ドラッグで曲線。最初の点をクリックで閉じ、Enter/ダブルクリックで開いたまま確定。ノードツール: ダブルクリックでノード追加／スムーズ↔コーナー切替、Altでハンドルを独立。Spaceを押しながらドラッグで移動、Ctrl+ホイール（ピンチ）でズーム、二本指でも移動・ズーム。Shiftで直線・正方形・角度固定。</p></aside></div></div>' +
+      '<p class="help">ペン: クリックで角、ドラッグで曲線。最初の点をクリックで閉じ、Enter/ダブルクリックで開いたまま確定。ノードツール: 選択中のパスの線をタップで点を追加（そのままドラッグで移動）。ダブルクリックでも追加できます。点のダブルクリックでスムーズ↔コーナー切替、Altでハンドルを独立。Spaceを押しながらドラッグで移動、Ctrl+ホイール（ピンチ）でズーム、二本指でも移動・ズーム。Shiftで直線・正方形・角度固定。</p></aside></div></div>' +
       '<div id="vEmpty" class="noproj" hidden>グリフ一覧で文字を選び、「ベクターで編集」を押してください。</div>';
     cv = $('#vCv'); ctx = cv.getContext('2d'); wrap = $('#vWrap');
     cv.style.touchAction = 'none';
@@ -2256,6 +2294,8 @@
     }
     if (V.tool !== 'node') return;
     var hn = hitNode(sp);
+    // ダブルタップの1回目で追加した点は、そのまま残す（角/滑らかを切り替えない）
+    if (hn && V.tapAdded && V.tapAdded.n === hn.n && Date.now() - V.tapAdded.time < 700) return;
     if (hn) {
       mutate(function () {
         var smooth = hn.n.t === 's' && (hn.n.ix != null || hn.n.ox != null);
@@ -6697,9 +6737,27 @@
       return pts;
     });
   }
+  /* 値の並びが格子（間隔 p）からどれだけずれているか。ph は -p/2〜p/2、r はそろい具合（0〜1） */
+  function phaseOf(vals, p) {
+    var s = 0, c = 0;
+    for (var i = 0; i < vals.length; i++) { var a = vals[i] / p * 2 * Math.PI; s += Math.sin(a); c += Math.cos(a); }
+    return vals.length ? { ph: Math.atan2(s, c) / (2 * Math.PI) * p, r: Math.sqrt(s * s + c * c) / vals.length } : { ph: 0, r: 0 };
+  }
+  function cornerCoords(contours, xs, ys) {
+    contours.forEach(function (c) { c.nodes.forEach(function (n) { if (n.ix === undefined && n.ox === undefined) { xs.push(n.x); ys.push(n.y); } }); });
+  }
+  /* ずれを打ち消す移動量（ドット単位）。ちょうど半ドットのときは右・上へ寄せる（左端が欠けないように） */
+  function shiftFor(q, p) { if (q.r < 0.7) return 0; var v = -q.ph / p; return v < -0.49 ? v + 1 : v; }
+  /* off = {x, y, auto}（ドット単位。+x は右、+y は上へ文字を動かす）→ 移動量（units） */
+  function dotShift(contours, p, off) {
+    var x = off && off.x || 0, y = off && off.y || 0;
+    if (off && off.auto) { var xs = [], ys = []; cornerCoords(contours, xs, ys); x += shiftFor(phaseOf(xs, p), p); y += shiftFor(phaseOf(ys, p), p); }
+    return [x * p, y * p];
+  }
   /* 輪郭 → {w,h,base,unit,rows}（1セルを3×3でサンプリングし、半分以上が内側ならドットにする）。大きすぎれば null */
-  function rasterize(contours, adv, p, m) {
-    var S = 3, polys = flatten(contours), xmax = 0, clip = 0;
+  function rasterize(contours, adv, p, m, off) {
+    var S = 3, sh = dotShift(contours, p, off), polys = flatten(contours), xmax = 0, clip = 0;
+    if (sh[0] || sh[1]) polys = polys.map(function (pl) { return pl.map(function (q) { return [q[0] + sh[0], q[1] + sh[1]]; }); });
     polys.forEach(function (pl) { pl.forEach(function (q) { if (q[0] > xmax) xmax = q[0]; }); });
     var base = Math.ceil(m.ascender / p - 0.05), h = base + Math.ceil(-m.descender / p - 0.05), w = Math.max(1, Math.ceil(Math.max(adv, xmax) / p - 0.05));
     if (w > 128 || h > 128 || h < 1) return null;
@@ -6726,23 +6784,26 @@
   }
   /* ドットの大きさを自動で見つける。{p, n, fit}（nは1emあたりのドット数、fitは輪郭の点が格子に乗っている割合） */
   function detectPitch(F) {
-    var chars = 'AaBgMWあいうアイウ漢字口日月田国永', pts = [];
-    for (var i = 0; i < chars.length && pts.length < 3000; i++) {
+    var chars = 'AaBgMWあいうアイウ漢字口日月田国永', xs = [], ys = [];
+    for (var i = 0; i < chars.length && xs.length < 1500; i++) {
       var g = F.cmap.get(chars.charCodeAt(i)); if (!g) continue;
-      F.contours(g).forEach(function (c) { c.nodes.forEach(function (n) { if (n.ix === undefined && n.ox === undefined) pts.push(n.x, n.y); }); });
+      cornerCoords(F.contours(g), xs, ys);
     }
-    if (pts.length < 8) return { p: F.upm / 16, n: 16, fit: 0 };
+    if (xs.length < 4) return { p: F.upm / 16, n: 16, fit: 0, x: 0, y: 0 };
     var best = null, cands = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 32, 40, 48, 64];
     for (var ci = 0; ci < cands.length; ci++) {
-      var p = F.upm / cands[ci], ok = 0;
-      for (var q = 0; q < pts.length; q++) { var r = pts[q] / p, d = Math.abs(r - Math.round(r)); if (d < 0.03) ok++; }
-      var fit = ok / pts.length; if (fit >= 0.97) { return { p: p, n: cands[ci], fit: fit }; }
-      if (!best || fit > best.fit) best = { p: p, n: cands[ci], fit: fit };
+      var p = F.upm / cands[ci], qx = phaseOf(xs, p), qy = phaseOf(ys, p), ok = 0;
+      [[xs, qx.ph], [ys, qy.ph]].forEach(function (a) {
+        a[0].forEach(function (v) { var r = (v - a[1]) / p; if (Math.abs(r - Math.round(r)) < 0.03) ok++; });
+      });
+      var fit = ok / (xs.length + ys.length), res = { p: p, n: cands[ci], fit: fit, x: Math.round(shiftFor(qx, p) * 1000) / 1000 || 0, y: Math.round(shiftFor(qy, p) * 1000) / 1000 || 0 };
+      if (fit >= 0.97) return res;
+      if (!best || fit > best.fit) best = res;
     }
     return best;
   }
-  function dotGlyph(g, F, gid, p, m) {
-    var cn = F.contours(gid).map(rnd), d = cn.length ? rasterize(cn, F.adv(gid), p, m) : { w: Math.max(1, Math.ceil(F.adv(gid) / p)), h: 1, base: 1, unit: p, rows: ['0'] };
+  function dotGlyph(g, F, gid, p, m, off) {
+    var cn = F.contours(gid).map(rnd), d = cn.length ? rasterize(cn, F.adv(gid), p, m, off) : { w: Math.max(1, Math.ceil(F.adv(gid) / p)), h: 1, base: 1, unit: p, rows: ['0'] };
     if (!d) return false;
     if (!cn.length) { g.mode = null; g.data = null; g.outline = []; g.status = 'empty'; g.lsb = 0; g.rsb = 0; return true; }
     g.mode = 'pixel'; g.data = d; g.outline = FS.pixel.outline(d); g.status = d.rows.some(function (r) { return r.indexOf('1') >= 0; }) ? 'done' : 'empty';
@@ -6770,7 +6831,7 @@
         for (; i < end; i++) {
           var cp = cps[i], gid = o.gidOf(cp), g = FS.store.makeGlyph(cp, m), cn = F.contours(gid).map(rnd);
           g.advance = F.adv(gid); g.status = 'done';
-          if (o.dot) { if (!dotGlyph(g, F, gid, o.dot, m)) skippedDot++; }
+          if (o.dot) { if (!dotGlyph(g, F, gid, o.dot, m, o.dotOff)) skippedDot++; }
           else if (cn.length) {
             g.outline = cn; g.mode = 'vector'; g.data = dfo(cn);
             var bb = bboxOf(cn); if (bb) { g.lsb = Math.round(bb.x0); g.rsb = Math.round(g.advance - bb.x1); }
@@ -6816,6 +6877,9 @@
   function wirePreview(F, pitch) {
     var d = document.getElementById('dlg'), f = d.querySelector('form') || d, cv = d.querySelector('#fiPv'), box = d.querySelector('#fiDotBox'), info = d.querySelector('#fiDotInfo');
     var m = metricsOf(F), pv = Array.from(d.querySelector('[name=pvt]').value).slice(0, 10);
+    function readOff() {
+      return { x: Number(d.querySelector('[name=dotX]').value) || 0, y: Number(d.querySelector('[name=dotY]').value) || 0, auto: d.querySelector('[name=dotAuto]').checked };
+    }
     function draw() {
       var dot = d.querySelector('[name=mode]:checked').value === 'dot', p = Number(d.querySelector('[name=dotUnit]').value), x = cv.getContext('2d'), W = cv.width, H = cv.height;
       box.style.display = dot ? '' : 'none';
@@ -6828,22 +6892,46 @@
         if (!gid) { x.fillStyle = '#c33'; x.font = '12px sans-serif'; x.fillText('なし', ox, oy - 10); return; }
         var cn = F.contours(gid), adv = F.adv(gid);
         if (dot && p >= 1) {
-          var r = cn.length ? rasterize(cn, adv, p, m) : null;
+          var off = readOff(), r = cn.length ? rasterize(cn, adv, p, m, off) : null;
           if (!r) { x.fillStyle = '#c33'; x.font = '11px sans-serif'; x.fillText('大きすぎ', ox, oy - 10); return; }
           x.fillStyle = ink;
           for (var yy = 0; yy < r.h; yy++) for (var xx = 0; xx < r.w; xx++) if (r.rows[yy].charCodeAt(xx) === 49) x.fillRect(ox + xx * p * sc, 8 + yy * p * sc, Math.max(1, p * sc - 0.5), Math.max(1, p * sc - 0.5));
           x.strokeStyle = 'rgba(128,128,128,.35)'; x.strokeRect(ox - 0.5, 8 - 0.5, r.w * p * sc, r.h * p * sc);
+          if (p * sc >= 4) { // 格子の線と、位置を合わせた元の形（赤）を重ねて、ずれを目で確かめられるようにする
+            x.beginPath();
+            for (var gx = 1; gx < r.w; gx++) { x.moveTo(ox + gx * p * sc, 8); x.lineTo(ox + gx * p * sc, 8 + r.h * p * sc); }
+            for (var gy = 1; gy < r.h; gy++) { x.moveTo(ox, 8 + gy * p * sc); x.lineTo(ox + r.w * p * sc, 8 + gy * p * sc); }
+            x.lineWidth = 0.5; x.stroke(); x.lineWidth = 1;
+          }
+          var sh = dotShift(cn, p, off);
+          x.strokeStyle = 'rgba(230,50,50,.85)'; x.beginPath();
+          flatten(cn).forEach(function (pl) { pl.forEach(function (q, k) { x[k ? 'lineTo' : 'moveTo'](ox + (q[0] + sh[0]) * sc, 8 + (r.base * p - q[1] - sh[1]) * sc); }); x.closePath(); });
+          x.stroke();
         } else { x.fillStyle = ink; FS.pixel.drawOutline(x, cn, ox, oy, sc); }
       });
     }
-    d.addEventListener('input', function (e) { if (e.target.name === 'pvt' || e.target.name === 'dotUnit' || e.target.name === 'mode') draw(); });
+    d.addEventListener('input', function (e) { if (e.target.name === 'pvt' || /^dot(Unit|X|Y|Auto)$/.test(e.target.name) || e.target.name === 'mode') draw(); });
     d.addEventListener('change', function (e) { if (e.target.name === 'mode') draw(); });
+    d.querySelectorAll('[data-nudge]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.dataset.nudge.split(','), el = d.querySelector('[name=' + a[0] + ']');
+        el.value = Math.max(-1, Math.min(1, Math.round(((Number(el.value) || 0) + Number(a[1])) * 1000) / 1000)); draw();
+      });
+    });
+    d.querySelector('[name=dotAuto]').addEventListener('change', function (e) {
+      if (e.target.checked) { d.querySelector('[name=dotX]').value = 0; d.querySelector('[name=dotY]').value = 0; draw(); }
+    });
     d.querySelector('#fiDetect').addEventListener('click', function () {
-      var r = detectPitch(F); d.querySelector('[name=dotUnit]').value = Math.round(r.p * 1000) / 1000; draw();
+      var r = detectPitch(F); d.querySelector('[name=dotUnit]').value = Math.round(r.p * 1000) / 1000; d.querySelector('[name=dotX]').value = r.x; d.querySelector('[name=dotY]').value = r.y; draw();
       info.textContent += (r.fit >= 0.97 ? '　→ 格子にぴったり合いました（' + r.n + 'ドット/em）' : '　→ 格子に乗っていない輪郭が多く、ドット絵フォントではない可能性があります');
     });
     if (pitch.fit >= 0.99 && pitch.n <= 32) { d.querySelector('[name=mode][value=dot]').checked = true; A.toast('ドット絵のフォントのようです（' + pitch.n + 'ドット/em）。ドット取り込みを選びました', false); }
     draw();
+  }
+
+  function offField(name, label, v, minus, plus) {
+    var btn = function (d, t) { return '<button type="button" data-nudge="' + name + ',' + d + '">' + t + '</button>'; };
+    return '<div><label><span>' + label + '</span><input type="number" name="' + name + '" step="any" min="-1" max="1" value="' + v + '"></label>' + btn(-0.125, minus) + ' ' + btn(0.125, plus) + '</div>';
   }
 
   function showImportDialog(F, bytes, fname) {
@@ -6863,7 +6951,10 @@
       '<fieldset><legend>取り込み方とプレビュー</legend>' +
       '<label class="inline"><input type="radio" name="mode" value="vec" checked> ベクター（滑らかな輪郭のまま）</label>' +
       '<label class="inline"><input type="radio" name="mode" value="dot"> ドット（ピクセルグリフとして取り込む。DotGothic16のようなドット絵フォント向け）</label>' +
-      '<div id="fiDotBox" class="grid2"><label><span>1ドットの大きさ（units）</span><input type="number" name="dotUnit" step="any" min="1" value="' + (Math.round(pitch.p * 1000) / 1000) + '"></label><div><span class="help" id="fiDotInfo"></span><br><button type="button" id="fiDetect">自動で調べる</button></div></div>' +
+      '<div id="fiDotBox" class="grid2"><label><span>1ドットの大きさ（units）</span><input type="number" name="dotUnit" step="any" min="1" value="' + (Math.round(pitch.p * 1000) / 1000) + '"></label><div><span class="help" id="fiDotInfo"></span><br><button type="button" id="fiDetect">自動で調べる</button></div>' +
+      offField('dotX', '横の位置の調整（ドット。＋で右へ）', pitch.fit >= 0.97 ? pitch.x : 0, '← 左', '右 →') +
+      offField('dotY', '縦の位置の調整（ドット。＋で上へ）', pitch.fit >= 0.97 ? pitch.y : 0, '↓ 下', '上 ↑') +
+      '<label class="inline"><input type="checkbox" name="dotAuto"> 文字ごとのずれも自動で合わせる（文字によって中心が違うとき。上の調整は0に）</label></div>' +
       '<label><span>プレビューする文字（10文字まで）</span><input type="text" name="pvt" maxlength="10" value="' + esc(pvDefault(F)) + '"></label>' +
       '<canvas id="fiPv" width="560" height="170" aria-label="取り込み結果のプレビュー"></canvas></fieldset>' +
       '<fieldset><legend>取り込む文字</legend>' + rows.map(function (c) { return '<label class="inline"><input type="checkbox" name="c_' + c.id + '" checked> ' + esc(c.name) + '（' + counts[c.id].toLocaleString() + '字）</label>'; }).join('') + '</fieldset>' +
@@ -6886,7 +6977,9 @@
           if (!(dot >= 1)) return { error: '1ドットの大きさを入力してください' };
           var mm = metricsOf(F); if (Math.ceil(mm.ascender / dot) + Math.ceil(-mm.descender / dot) > 128) return { error: 'ドットが小さすぎます（グリッドの高さが128を超えます）。1ドットの大きさを大きくしてください' };
         }
-        return { name: name, author: f.author.value.trim(), cps: cps.sort(function (a, b) { return a - b; }), lay: f.lay.checked, keep: f.keep.checked, dot: dot };
+        var clamp = function (v) { return Math.max(-1, Math.min(1, Number(v) || 0)); };
+        var auto = f.dotAuto.checked, dotOff = { x: clamp(f.dotX.value), y: clamp(f.dotY.value), auto: auto };
+        return { name: name, author: f.author.value.trim(), cps: cps.sort(function (a, b) { return a - b; }), lay: f.lay.checked, keep: f.keep.checked, dot: dot, dotOff: dotOff };
       }
     });
     wirePreview(F, pitch);
@@ -6909,10 +7002,10 @@
     extraList.forEach(function (e) { gidMap.set(e[0], e[1]); });
     var cps = v.cps.concat(extraList.map(function (e) { return e[0]; }));
     overlay('グリフを読み込んでいます… 0%');
-    buildProject(F, { name: v.name, author: v.author, cps: cps, dot: v.dot, gidOf: function (cp) { return gidMap.get(cp); } }, function (i, n) { overlay('グリフを読み込んでいます… ' + Math.round(i * 100 / n) + '%（' + i.toLocaleString() + '/' + n.toLocaleString() + '）'); }).then(function (P) {
+    buildProject(F, { name: v.name, author: v.author, cps: cps, dot: v.dot, dotOff: v.dotOff, gidOf: function (cp) { return gidMap.get(cp); } }, function (i, n) { overlay('グリフを読み込んでいます… ' + Math.round(i * 100 / n) + '%（' + i.toLocaleString() + '/' + n.toLocaleString() + '）'); }).then(function (P) {
       P.kerning = lay.kerning; P.ligatures = lay.ligatures; P.substitutions = lay.substitutions;
       if (v.keep) P.sourceFont = { name: fname, size: bytes.length, family: F.family, b64: b64(bytes) };
-      if (v.keep && v.dot) P.sourceFont.dot = v.dot;
+      if (v.keep && v.dot) { P.sourceFont.dot = v.dot; P.sourceFont.dotOff = v.dotOff; }
       if (P.dotSkipped) A.toast('大きすぎてドット化できなかったグリフが ' + P.dotSkipped + '個あります（空になります）', true);
       delete P.dotSkipped;
       overlay('保存しています…');
@@ -6940,7 +7033,7 @@
       var g = P.glyphs[k], cp = +k;
       if (!g.origin || g.origin.src !== 'font') { if (g.outline && g.outline.length) added.push(cp); return; }
       var oc = F.contours(g.origin.gid).map(rnd), dotp = P.sourceFont && P.sourceFont.dot, diff;
-      if (dotp) { var od = oc.length ? rasterize(oc, g.origin.advance, dotp, P.metrics) : null; diff = g.advance !== g.origin.advance || (od ? (g.mode !== 'pixel' || !g.data || JSON.stringify(od.rows) !== JSON.stringify(g.data.rows) || g.data.cols) : !!(g.outline && g.outline.length)); }
+      if (dotp) { var od = oc.length ? rasterize(oc, g.origin.advance, dotp, P.metrics, P.sourceFont.dotOff) : null; diff = g.advance !== g.origin.advance || (od ? (g.mode !== 'pixel' || !g.data || JSON.stringify(od.rows) !== JSON.stringify(g.data.rows) || g.data.cols) : !!(g.outline && g.outline.length)); }
       else diff = g.advance !== g.origin.advance || sig(oc) !== sig(g.outline);
       if (diff) changed.push(cp); else same++;
     });
@@ -6948,7 +7041,7 @@
   }
   function revertGlyph(P, F, cp) {
     var g = P.glyphs[cp]; if (!g || !g.origin) return false;
-    if (P.sourceFont && P.sourceFont.dot) { g.advance = g.origin.advance; return dotGlyph(g, F, g.origin.gid, P.sourceFont.dot, P.metrics); }
+    if (P.sourceFont && P.sourceFont.dot) { g.advance = g.origin.advance; return dotGlyph(g, F, g.origin.gid, P.sourceFont.dot, P.metrics, P.sourceFont.dotOff); }
     var oc = F.contours(g.origin.gid).map(rnd);
     g.outline = oc; g.advance = g.origin.advance;
     if (oc.length) { g.mode = 'vector'; g.data = FS.vector.dataFromOutline(oc); var bb = bboxOf(oc); if (bb) { g.lsb = Math.round(bb.x0); g.rsb = Math.round(g.advance - bb.x1); } g.status = 'done'; }
@@ -6983,21 +7076,160 @@
   }
 
   /* ================= 一括変形 ================= */
-  function mapNodes(nodes, f) { nodes.forEach(function (n) { var p = f(n.x, n.y); n.x = p[0]; n.y = p[1]; if (n.ix !== undefined) { p = f(n.ix, n.iy); n.ix = p[0]; n.iy = p[1]; } if (n.ox !== undefined) { p = f(n.ox, n.oy); n.ox = p[0]; n.oy = p[1]; } }); }
-  function embolden(contours, d) {
-    contours.forEach(function (c) {
-      var N = c.nodes, n = N.length; if (n < 3) return;
-      var disp = N.map(function (p, i) {
-        var a = N[(i + n - 1) % n], b = N[(i + 1) % n];
-        var t1 = [p.x - (p.ix !== undefined ? p.ix : a.x), p.y - (p.iy !== undefined ? p.iy : a.y)], t2 = [(p.ox !== undefined ? p.ox : b.x) - p.x, (p.oy !== undefined ? p.oy : b.y) - p.y];
-        var l1 = Math.hypot(t1[0], t1[1]) || 1, l2 = Math.hypot(t2[0], t2[1]) || 1, n1 = [-t1[1] / l1, t1[0] / l1], n2 = [-t2[1] / l2, t2[0] / l2];
-        var sx = n1[0] + n2[0], sy = n1[1] + n2[1], sl = Math.hypot(sx, sy);
-        if (sl < 1e-6) return [n1[0] * d, n1[1] * d];
-        sx /= sl; sy /= sl; var cosh = Math.max(0.5, sx * n1[0] + sy * n1[1]);
-        return [sx * d / cosh, sy * d / cosh];
-      });
-      N.forEach(function (p, i) { var q = disp[i]; p.x += q[0]; p.y += q[1]; if (p.ix !== undefined) { p.ix += q[0]; p.iy += q[1]; } if (p.ox !== undefined) { p.ox += q[0]; p.oy += q[1]; } });
+  /* 取っ手のない点は ix などが null か undefined。どちらも「取っ手なし」として扱う */
+  function mapNodes(nodes, f) { nodes.forEach(function (n) { var p = f(n.x, n.y); n.x = p[0]; n.y = p[1]; if (n.ix != null) { p = f(n.ix, n.iy); n.ix = p[0]; n.iy = p[1]; } if (n.ox != null) { p = f(n.ox, n.oy); n.ox = p[0]; n.oy = p[1]; } }); }
+
+  /* ---- 太さの変更（輪郭を平行にずらす） ---- */
+  function sub2(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
+  function len2(v) { return Math.hypot(v[0], v[1]); }
+  function unit2(v) { var l = len2(v) || 1; return [v[0] / l, v[1] / l]; }
+  function meet(a, u, b, v) { // 点a・向きu の直線と、点b・向きv の直線の交点（平行なら null）
+    var c = u[0] * v[1] - u[1] * v[0]; if (Math.abs(c) < 1e-6) return null;
+    var t = ((b[0] - a[0]) * v[1] - (b[1] - a[1]) * v[0]) / c; return [a[0] + u[0] * t, a[1] + u[1] * t];
+  }
+  function segsOf(c) {
+    var N = c.nodes, n = N.length, out = [];
+    function split(p, depth) {
+      var legs = [sub2(p[1], p[0]), sub2(p[2], p[1]), sub2(p[3], p[2])].filter(function (v) { return len2(v) > 0.01; });
+      if (!legs.length) return;
+      var bend = 0; for (var i = 1; i < legs.length; i++) { var a = unit2(legs[i - 1]), b = unit2(legs[i]); bend += Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))); }
+      if (bend <= 0.6 || depth >= 4) { out.push(p); return; }
+      function mid(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+      var q = mid(p[0], p[1]), m = mid(p[1], p[2]), r = mid(p[2], p[3]), q2 = mid(q, m), r2 = mid(m, r), s = mid(q2, r2);
+      split([p[0], q, q2, s], depth + 1); split([s, r2, r, p[3]], depth + 1);
+    }
+    for (var i = 0; i < n; i++) {
+      var a = N[i], b = N[(i + 1) % n], p0 = [a.x, a.y], p3 = [b.x, b.y];
+      if (a.ox == null && b.ix == null) { if (len2(sub2(p3, p0)) > 0.01) out.push([p0, p3]); }
+      else split([p0, a.ox == null ? p0 : [a.ox, a.oy], b.ix == null ? p3 : [b.ix, b.iy], p3], 0);
+    }
+    return out;
+  }
+  function tangent(s, end) { // 線分の始点/終点での進行方向
+    var k = s.length - 1;
+    for (var i = 1; i <= k; i++) { var v = end ? sub2(s[k], s[k - i]) : sub2(s[i], s[0]); if (len2(v) > 0.01) return unit2(v); }
+    return [1, 0];
+  }
+  function shiftSeg(s, d, side) {
+    function off(p, t) { return [p[0] - t[1] * side * d, p[1] + t[0] * side * d]; }
+    var t0 = tangent(s, false), t1 = tangent(s, true);
+    if (s.length === 2) return [off(s[0], t0), off(s[1], t0)];
+    var mv = sub2(s[2], s[1]), tm = len2(mv) > 0.01 ? unit2(mv) : unit2([t0[0] + t1[0], t0[1] + t1[1]]);
+    var a = off(s[0], t0), b = off(s[3], t1), m1 = off(s[1], tm), m2 = off(s[2], tm);
+    function handle(anchor, orig, origAnchor, t, mid) {
+      if (len2(sub2(orig, origAnchor)) <= 0.01) return anchor.slice();
+      var x = meet(anchor, t, mid, tm);
+      return x && len2(sub2(x, off(orig, t))) <= Math.abs(d) * 2 ? x : off(orig, t);
+    }
+    return [a, handle(a, s[1], s[0], t0, m1), handle(b, s[2], s[3], t1, m2), b];
+  }
+  function polyArea(pts) { var a = 0; for (var i = 0, n = pts.length; i < n; i++) { var p = pts[i], q = pts[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+  function segArea(segs) {
+    var pts = [];
+    segs.forEach(function (s) {
+      pts.push(s[0]); if (s.length === 4) for (var k = 1; k < 8; k++) { var u = k / 8, v = 1 - u; pts.push([0, 1].map(function (j) { return v * v * v * s[0][j] + 3 * v * v * u * s[1][j] + 3 * v * u * u * s[2][j] + u * u * u * s[3][j]; })); }
+      if (s.length) pts.push(s[s.length - 1]);
     });
+    return polyArea(pts);
+  }
+  /* 1つの輪郭をずらす。つぶれて消える場合は null */
+  function offsetContour(c, d, side) {
+    var src = segsOf(c); if (src.length < 2) return null;
+    var list = src.map(function (s) { return { src: s, t0: tangent(s, false), t1: tangent(s, true) }; });
+    var segs;
+    for (var guard = 0; guard <= src.length; guard++) {
+      if (list.length < 2) return null;
+      segs = list.map(function (e) { return shiftSeg(e.src, d, side); });
+      for (var i = 0; i < segs.length; i++) { // 隣どうしをつなぐ
+        var j = (i + 1) % segs.length, A1 = segs[i], B = segs[j], a = A1[A1.length - 1], b = B[0];
+        if (len2(sub2(a, b)) < 0.01) { B[0] = a.slice(); continue; }
+        var x = meet(a, list[i].t1, b, list[j].t0), v = list[j].src[0];
+        if (!x || len2(sub2(x, v)) > Math.abs(d) * 4) {
+          var straight = list[i].t1[0] * list[j].t0[0] + list[i].t1[1] * list[j].t0[1] > 0.99;
+          if (straight) x = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; else { segs[i].bevel = [a, b]; continue; } // とがりすぎる角は面取り
+        }
+        if (A1.length === 4) { A1[2] = [A1[2][0] + x[0] - a[0], A1[2][1] + x[1] - a[1]]; A1[3] = x.slice(); } else A1[1] = x.slice();
+        if (B.length === 4) B[1] = [B[1][0] + x[0] - b[0], B[1][1] + x[1] - b[1]];
+        B[0] = x.slice();
+      }
+      // 細くしすぎて向きが裏返った線は取り除いて、つなぎ直す
+      var worst = -1, wv = 0;
+      segs.forEach(function (s, k) {
+        var o = list[k].src, u = sub2(s[s.length - 1], s[0]), w = sub2(o[o.length - 1], o[0]), dot = (u[0] * w[0] + u[1] * w[1]) / (len2(w) || 1);
+        if (dot < wv - 0.01) { wv = dot; worst = k; }
+      });
+      if (worst < 0) break;
+      list.splice(worst, 1);
+    }
+    var all = [];
+    segs.forEach(function (s) { all.push(s); if (s.bevel) all.push(s.bevel); });
+    var before = segArea(src), after = segArea(all);
+    if (all.length < 2 || before * after <= 0 || Math.abs(after) < 1) return null;
+    function r(v) { return Math.round(v * 100) / 100; }
+    var nodes = all.map(function (s) { return { x: r(s[0][0]), y: r(s[0][1]), ix: null, iy: null, ox: null, oy: null, t: 'c' }; });
+    all.forEach(function (s, k) {
+      if (s.length !== 4) return;
+      var p = nodes[k], q = nodes[(k + 1) % nodes.length];
+      p.ox = r(s[1][0]); p.oy = r(s[1][1]); q.ix = r(s[2][0]); q.iy = r(s[2][1]);
+    });
+    return nodes;
+  }
+  /* 塗りの輪郭の組を太らせる（d<0 で細く）。向きは一番大きい輪郭（外側）から判断するので、TrueType・OpenType のどちらでも同じ。
+     戻り値: 各輪郭の新しい点の配列（消える穴は null）。外側の形が消えてしまうときは全体を null */
+  function emboldenSet(contours, d) {
+    var areas = contours.map(function (c) { return segArea(segsOf(c)); }), big = 0;
+    areas.forEach(function (a) { if (Math.abs(a) > Math.abs(big)) big = a; });
+    var side = big < 0 ? 1 : -1, lost = false;
+    var out = contours.map(function (c, i) {
+      if (c.nodes.length < 3 && Math.abs(areas[i]) < 1) return c.nodes;
+      var nodes = offsetContour(c, d, side);
+      if (!nodes && areas[i] * big > 0) lost = true;
+      return nodes;
+    });
+    if (lost) return null;
+    if (d < 0) { // 細くして、内側の穴が外側の輪郭を突き抜ける（線の太さがなくなる）場合
+      var pts = function (n) { return n.map(function (p) { return [p.x, p.y]; }); };
+      var through = contours.some(function (c, i) {
+        if (areas[i] * big >= 0 || !out[i]) return false;
+        return contours.some(function (o, k) {
+          if (areas[k] * big <= 0 || !out[k] || !inside(pts(o.nodes), c.nodes[0].x, c.nodes[0].y)) return false;
+          var outer = pts(out[k]);
+          return out[i].some(function (p) { return !inside(outer, p.x, p.y); });
+        });
+      });
+      if (through) return null;
+    }
+    return out;
+  }
+  function inside(pts, x, y) {
+    var w = false;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++)
+      if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) w = !w;
+    return w;
+  }
+  /* グリフ1字の太さを変える。レイヤー・色は残す。細くしすぎて形が消える場合は false（グリフは変えない） */
+  function emboldenGlyph(g, d) {
+    var data = g.data && g.data.layers ? FS.store.clone(g.data) : null, ok = true;
+    if (!data) {
+      var res = emboldenSet(g.outline, d); if (!res) return false;
+      g.outline = res.filter(Boolean).map(function (n) { return { closed: true, nodes: n }; });
+      g.data = FS.vector.dataFromOutline(g.outline); g.mode = 'vector'; return true;
+    }
+    data.layers.forEach(function (L) {
+      var fills = [], drop = [];
+      L.paths.forEach(function (p) {
+        if (p.stroke > 0) { p.stroke = Math.round((p.stroke + 2 * d) * 100) / 100; if (p.stroke <= 0) ok = false; } // 線は線幅を変える
+        else if (p.fill && p.nodes.length >= 3) fills.push(p);
+      });
+      if (!fills.length) return;
+      // 書き出しと同じ向き（穴は逆回り）にそろえてから、ずらす
+      var set = fills.map(function (p) { return FS.vector.outline({ layers: [{ visible: true, paths: [{ nodes: p.nodes, closed: true, fill: true, hole: p.hole, stroke: 0 }] }] })[0]; });
+      var res = emboldenSet(set, d); if (!res) { ok = false; return; }
+      fills.forEach(function (p, i) { if (res[i]) p.nodes = res[i]; else drop.push(p); });
+      L.paths = L.paths.filter(function (p) { return drop.indexOf(p) < 0; });
+    });
+    if (!ok) return false;
+    g.data = data; g.outline = FS.vector.outline(data); g.mode = 'vector'; return true;
   }
   function showBulk() {
     var P = A.project(); if (!P) return;
@@ -7011,7 +7243,7 @@
         '<label><span>横にずらす（units）</span><input type="number" name="dx" value="0" step="1"></label><label><span>縦にずらす（units）</span><input type="number" name="dy" value="0" step="1"></label>' +
         '<label><span>文字幅に加える値（units）</span><input type="number" name="adv" value="0" step="1"></label></div>' +
         '<label class="inline"><input type="checkbox" name="advs" checked> 横の拡大縮小に合わせて文字幅も変える</label>' +
-        '<p class="help">太さの変更は輪郭を前後に動かす簡易的な方法です（細部がつぶれたり、尖ったりすることがあります）。太さを変えると、レイヤーや線の情報はパスに変換されます。ピクセル・手書き画像で作ったグリフは変形されません。実行後は「元のフォントと比較」で元に戻せます（読み込んだグリフのみ）。</p></div>',
+        '<p class="help">太さの変更は輪郭を平行にずらします。大きく変えると、細いすき間や細かい部分がつぶれることがあります。細くすると形が消える字は、変えずに残します。ピクセル・手書き画像で作ったグリフは変形されません。実行後は「元のフォントと比較」で元に戻せます（読み込んだグリフのみ）。</p></div>',
       collect: function (f) {
         var o = { scope: f.scope.value, sx: +f.sx.value / 100, sy: +f.sy.value / 100, sl: +f.sl.value, em: +f.em.value, dx: +f.dx.value, dy: +f.dy.value, adv: +f.adv.value, advs: f.advs.checked };
         for (var k in o) if (k !== 'scope' && k !== 'advs' && !isFinite(o[k])) return { error: '数値を入力してください' };
@@ -7024,21 +7256,22 @@
   function applyBulk(P, o) {
     var cps = (o.scope === 'sel' ? A.selected() : Object.keys(P.glyphs).map(Number)).filter(function (cp) { var g = P.glyphs[cp]; return g && g.outline && g.outline.length; });
     if (!cps.length) { A.toast('対象のグリフがありません', true); return; }
-    var skip = 0, done = 0, t = Math.tan(o.sl * Math.PI / 180);
+    var skip = 0, done = 0, thin = 0, t = Math.tan(o.sl * Math.PI / 180);
     function f(x, y) { return [x * o.sx + y * o.sy * t + o.dx, y * o.sy + o.dy]; }
     cps.forEach(function (cp) {
       var g = P.glyphs[cp];
       if (g.mode === 'pixel' || g.mode === 'image') { skip++; return; }
+      var before = FS.store.clone({ data: g.data, outline: g.outline, mode: g.mode });
       mapNodes([].concat.apply([], g.outline.map(function (c) { return c.nodes; })), f);
       if (g.data && g.data.layers) g.data.layers.forEach(function (L) { L.paths.forEach(function (p) { mapNodes(p.nodes, f); if (p.stroke > 0) p.stroke = p.stroke * (o.sx + o.sy) / 2; }); });
-      if (o.em) { embolden(g.outline, o.em); g.data = FS.vector.dataFromOutline(g.outline); g.mode = 'vector'; }
+      if (o.em && !emboldenGlyph(g, o.em)) { g.data = before.data; g.outline = before.outline; g.mode = before.mode; thin++; return; } // 消えてしまう字は何も変えない
       var adv = o.advs ? Math.round(g.advance * o.sx) : g.advance; g.advance = Math.max(0, adv + o.adv);
       var bb = bboxOf(g.outline); if (bb) { g.lsb = Math.round(bb.x0); g.rsb = Math.round(g.advance - bb.x1); }
       if (g.status === 'empty') g.status = 'wip';
       A.glyphChanged(cp); done++;
     });
     A.reload(); A.markDirty();
-    A.toast(done.toLocaleString() + '字を変形しました' + (skip ? '（ピクセル・画像のグリフ ' + skip + '字は対象外）' : ''), !done);
+    A.toast(done.toLocaleString() + '字を変形しました' + (skip ? '（ピクセル・画像のグリフ ' + skip + '字は対象外）' : '') + (thin ? '。細くすると形が消える ' + thin + '字は変えていません' : ''), !done);
   }
 
   function init(app) {
@@ -7425,7 +7658,7 @@
     if (ps && !validPs(ps)) return { error: 'フォント内のグリフ名は、英字で始まる半角英数と . _ だけで入力してください（例: sans_face）' };
     if (ps && psTaken(P, ps, null)) return { error: 'フォント内のグリフ名「' + ps + '」は、ほかの独自グリフですでに使われています' };
     var k = pickKey(P, o.mode, o.code); if (k.error) return k;
-    var g = FS.store.makeGlyph(k.key, P.metrics);
+    var g = FS.store.makeGlyph(k.key, P.metrics); FS.store.applyNewGrid(g, P.metrics, P.settings.newGrid);
     g.advance = o.wide === false ? Math.round(P.metrics.upm * 0.6) : P.metrics.upm;
     P.glyphs[k.key] = g;
     if (!P.custom) P.custom = {};
@@ -8199,7 +8432,7 @@
   function addCps(cps) {
     var P = S.project, n = 0;
     cps.forEach(function (cp) {
-      if (!P.glyphs[cp] && FS.validCp(cp)) { P.glyphs[cp] = FS.store.makeGlyph(cp, P.metrics); n++; }
+      if (!P.glyphs[cp] && FS.validCp(cp)) { var g = P.glyphs[cp] = FS.store.makeGlyph(cp, P.metrics); FS.store.applyNewGrid(g, P.metrics, P.settings.newGrid); n++; }
     });
     if (n) { S.regCache = null; markDirty(); }
     return n;
@@ -8271,7 +8504,10 @@
       var modes = regs.filter(function (cp) { return P.glyphs[cp].mode; }).length;
       h += '<p class="help">単位は units（1em = ' + P.metrics.upm + '）。描画データ: ' + (modes ? modes + '字あり' : 'まだありません') + '</p>';
     }
+    var undrawn = regs.filter(function (cp) { return !P.glyphs[cp].mode; }).length;
+    if (unreg || undrawn) h += '<p class="help">追加時のキャンバス: ' + esc(newGridText(P.settings.newGrid)) + '</p>';
     h += '<div class="stack">';
+    if (unreg || undrawn) h += '<button data-act="newgrid">追加時のキャンバスを決める…</button>';
     if (sel.length === 1) h += '<button class="primary" data-act="edit">ピクセルで編集</button><button class="primary" data-act="editv">ベクターで編集</button>';
     if (cu1) h += '<button data-act="custom">独自グリフの管理を開く</button>';
     if (unreg) h += '<button class="primary" data-act="register">選択を登録する（' + unreg.toLocaleString() + '字）</button>';
@@ -8310,7 +8546,88 @@
     else if (b.dataset.act === 'register') { addAndRefresh(sel.filter(function (cp) { return !P.glyphs[cp]; })); }
     else if (b.dataset.act === 'unregister') removeCps(sel);
     else if (b.dataset.act === 'gridbulk') bulkGridDialog('sel');
+    else if (b.dataset.act === 'newgrid') newGridDialog();
     else if (b.dataset.act === 'clearsel') { S.sel = new Set(); S.anchor = null; afterSelect(); }
+  }
+
+  /* ---- 追加するグリフのキャンバス設定 ---- */
+  function newGridText(ng) {
+    if (!ng) return '指定なし（文字幅に合わせる・高さ20ドット）';
+    return (ng.w ? '幅' + ng.w : '幅は自動') + ' × 高さ' + ng.h + 'ドット' + (ng.unit ? '（1ドット=' + ng.unit + ' units）' : '');
+  }
+  function newGridDialog() {
+    var P = S.project; if (!P) return;
+    var ng = P.settings.newGrid, d = $('#dlg');
+    var targets = Array.from(S.sel).filter(function (cp) { return P.glyphs[cp] && !P.glyphs[cp].mode; });
+    function v(x) { return x === null || x === undefined ? '' : x; }
+    function field(name, label, val, ph) { return '<label><span>' + label + '</span><input type="number" name="' + name + '" step="1" value="' + v(val) + '" placeholder="' + ph + '"></label>'; }
+    function read(f) {
+      if (!f.on.checked) return { ng: null };
+      var bad = '';
+      [['h', 1, 128, '高さ'], ['w', 1, 128, '幅'], ['base', 0, 128, 'ベースライン'], ['unit', 1, 2000, '1ドットの大きさ']].forEach(function (a) {
+        var el = f[a[0]], t = el.value.trim(), n = Number(t);
+        if (el.validity.badInput || (t !== '' && (n !== Math.round(n) || n < a[1] || n > a[2]))) bad = bad || a[3] + 'は' + a[1] + '〜' + a[2] + 'の整数で指定してください';
+      });
+      if (bad) return { error: bad };
+      if (!f.h.value.trim()) return { error: '高さを入力してください' };
+      if (f.base.value.trim() && Number(f.base.value) > Number(f.h.value)) return { error: 'ベースラインは高さ以下にしてください' };
+      return { ng: FS.store.cleanGrid({ h: f.h.value, w: f.w.value, base: f.base.value, unit: f.unit.value }) };
+    }
+    /* 全角（あ）と半角（A）のキャンバスの形を並べて表示する */
+    function preview() {
+      var f = d.querySelector('form'), cv = d.querySelector('#ngPv'), info = d.querySelector('#ngInfo'); if (!f || !cv) return;
+      var r = read(f), x = cv.getContext('2d'), css = getComputedStyle(document.documentElement);
+      x.clearRect(0, 0, cv.width, cv.height); info.textContent = '';
+      if (!r.ng) return;
+      var list = [['全角', FS.store.gridFor(0x3042, P.metrics, r.ng)], ['半角', FS.store.gridFor(0x41, P.metrics, r.ng)]];
+      var c = Math.min(100 / r.ng.h, 120 / Math.max(list[0][1].w, list[1][1].w)), ox = 10;
+      list.forEach(function (it) {
+        var g = it[1], W = g.w * c, H = g.h * c, i;
+        x.fillStyle = css.getPropertyValue('--cell').trim() || '#f4f4f4'; x.fillRect(ox, 6, W, H);
+        x.strokeStyle = 'rgba(128,128,128,.45)'; x.lineWidth = c >= 3 ? 0.5 : 0.2; x.beginPath();
+        for (i = 0; i <= g.w; i++) { x.moveTo(ox + i * c, 6); x.lineTo(ox + i * c, 6 + H); }
+        for (i = 0; i <= g.h; i++) { x.moveTo(ox, 6 + i * c); x.lineTo(ox + W, 6 + i * c); }
+        x.stroke();
+        x.strokeStyle = '#e53935'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ox, 6 + g.base * c); x.lineTo(ox + W, 6 + g.base * c); x.stroke();
+        x.fillStyle = css.getPropertyValue('--ink').trim() || '#111'; x.font = '12px sans-serif'; x.fillText(it[0] + ' ' + g.w + '×' + g.h, ox, H + 22);
+        ox += Math.max(W, 70) + 24;
+      });
+      info.textContent = '1ドット＝' + list[0][1].unit + ' units／赤い線はベースライン';
+    }
+    var pr = dialog({
+      title: '追加するグリフのキャンバス', ok: '決定',
+      body: '<label class="chk"><input type="checkbox" name="on" checked> ドット数と形を指定する（外すと今まで通り）</label>' +
+        '<label><span>よく使う大きさ</span><select name="preset"><option value="">選んで入力欄に反映…</option>' + [8, 10, 12, 16, 24, 32, 48].map(function (n) { return '<option value="' + n + '">' + n + 'ドット（全角は正方形、半角は半分の幅）</option>'; }).join('') + '</select></label>' +
+        '<div class="grid2">' + field('w', '幅（ドット）', ng && ng.w, '自動') + field('h', '高さ（ドット）', ng ? ng.h : 16, '') +
+        field('base', 'ベースライン（上から何行目の下か）', ng && ng.base, '自動') + field('unit', '1ドットの大きさ（units）', ng && ng.unit, '自動') + '</div>' +
+        '<p class="help">幅が空欄なら、全角は高さと同じ、半角は半分になります。幅を入力すると全部の文字がその幅になります。文字幅も「幅×1ドット」にそろいます。ピクセルエディター用の設定です。</p>' +
+        (targets.length ? '<label class="chk"><input type="checkbox" name="sel" checked> 選択中の、まだ描いていない ' + targets.length.toLocaleString() + '字にも使う</label>' : '') +
+        '<canvas id="ngPv" width="300" height="136" style="max-width:100%" aria-label="キャンバスの形のプレビュー"></canvas><p class="help" id="ngInfo"></p>',
+      collect: function (f) {
+        var r = read(f); if (r.error) return r;
+        r.sel = !!(f.sel && f.sel.checked);
+        return r;
+      }
+    });
+    pr.then(function (res) {
+      d.oninput = d.onchange = null;
+      if (!res) return;
+      P.settings.newGrid = res.ng;
+      if (res.sel) targets.forEach(function (cp) {
+        var g = P.glyphs[cp];
+        if (res.ng) FS.store.applyNewGrid(g, P.metrics, res.ng);
+        else { delete g.grid; g.advance = FS.store.makeGlyph(cp, P.metrics).advance; }
+      });
+      FS.PixelEditor.reset(); markDirty(); renderPanel();
+      toast('追加時のキャンバス: ' + newGridText(res.ng));
+    });
+    d.oninput = d.onchange = function (e) {
+      if (e.target.name === 'preset' && e.target.value) {
+        var f = d.querySelector('form'); f.on.checked = true; f.h.value = e.target.value; f.w.value = f.base.value = f.unit.value = '';
+      }
+      preview();
+    };
+    preview();
   }
 
   /* ---- 一覧のツールバー ---- */
@@ -8363,6 +8680,7 @@
     });
     $('#gSelAll').addEventListener('click', selectAllVisible);
     $('#gAddText').addEventListener('click', addTextDialog);
+    $('#gNewGrid').addEventListener('click', newGridDialog);
     $('#gAddCat').addEventListener('click', addVisible);
     $('#gPanel').addEventListener('change', onPanelChange);
     $('#gPanel').addEventListener('click', onPanelClick);

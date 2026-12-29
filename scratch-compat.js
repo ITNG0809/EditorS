@@ -575,6 +575,10 @@
   rule("music_setTempo", "music_settempo", { T: "TEMPO" });
   rule("music_changeTempo", "music_changetempo", { T: "TEMPO" });
   rule("music_getTempo", "music_gettempo");
+  rule("music_playDrumForBeats", "music_drum", { D: "DRUM", B: "BEATS" });
+  rule("music_restForBeats", "music_rest", { B: "BEATS" });
+  rule("music_playNoteForBeats", "music_note", { N: "NOTE", B: "BEATS" });
+  rule("music_setInstrument", "music_instrument", { I: "INSTRUMENT" });
 
   rule("stretch_setStretchX", "looks_setstretchx", { X: "X" });
   rule("stretch_setStretchY", "looks_setstretchy", { Y: "Y" });
@@ -1065,8 +1069,8 @@
           const proc = [...procedures.values()].find((p) => p.root === node);
           return {
             id: makeId(),
-            x: Math.max(0, Math.min(1e5, Number(node.x) || 20)),
-            y: Math.max(0, Math.min(1e5, Number(node.y) || 20)),
+            x: Math.max(0, Math.min(1e5, Math.round(Number(node.x) / 1.5) || 20)),
+            y: Math.max(0, Math.min(1e5, Math.round(Number(node.y) / 1.5) || 20)),
             b: chain(id, new Set(), proc),
           };
         })
@@ -1118,6 +1122,8 @@
     pen_setPenColorToColor: { COLOR: 9 }, pen_changePenColorParamBy: { COLOR_PARAM: M("pen_menu_colorParam", "colorParam"), VALUE: 4 },
     pen_setPenColorParamTo: { COLOR_PARAM: M("pen_menu_colorParam", "colorParam"), VALUE: 4 }, pen_changePenSizeBy: { SIZE: 4 }, pen_setPenSizeTo: { SIZE: 4 },
     music_setTempo: { TEMPO: 4 }, music_changeTempo: { TEMPO: 4 },
+    music_playDrumForBeats: { DRUM: M("music_menu_DRUM", "DRUM"), BEATS: 4 }, music_restForBeats: { BEATS: 4 },
+    music_playNoteForBeats: { NOTE: M("note", "NOTE"), BEATS: 4 }, music_setInstrument: { INSTRUMENT: M("music_menu_INSTRUMENT", "INSTRUMENT") },
     stretch_setStretchX: { X: 4 }, stretch_setStretchY: { Y: 4 }, stretch_changeStretch: { DX: 4, DY: 4 },
   };
   const SUBS = ["SUBSTACK", "SUBSTACK2"];
@@ -1357,7 +1363,7 @@
           const did = f.op.slice(3), def = ctx.defs.get(did);
           if (!def) return;
           doneDefs.add(did);
-          const hat = mkBlock("procedures_definition", null, { topLevel: true, x: Math.round(s.x || 20), y: Math.round(s.y || 20) });
+          const hat = mkBlock("procedures_definition", null, { topLevel: true, x: Math.round((s.x || 20) * 1.5), y: Math.round((s.y || 20) * 1.5) });
           const proto = mkBlock("procedures_prototype", hat, { shadow: true });
           const args = def.items.filter((x) => x.k === "s" || x.k === "b");
           blocks[proto].mutation = {
@@ -1376,7 +1382,7 @@
           return;
         }
         const first = chain(list, null, true);
-        if (first) { blocks[first].x = Math.round(s.x || 20); blocks[first].y = Math.round(s.y || 20) }
+        if (first) { blocks[first].x = Math.round((s.x || 20) * 1.5); blocks[first].y = Math.round((s.y || 20) * 1.5) }
       }
       for (const s of spec.scripts || []) script(s);
       /* 呼び出している定義ブロックで、このスプライトに本体がないものは、本体を複製して入れる */

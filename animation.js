@@ -386,7 +386,8 @@ renderList();refreshProps();fitStage();redraw();if(H.refresh)H.refresh()}
 SCN.refreshAll=refreshAll;SCN.refreshProps=refreshProps;SCN.renderList=renderList;
 /* ---------- ステージ操作(編集モード) ---------- */
 function stagePt(e){const r=R.cv.getBoundingClientRect();return[(e.clientX-r.left)*480/r.width,(e.clientY-r.top)*360/r.height]}
-let DR=null;
+let DR=null,_dp=0;
+function dragProps(o){if(_dp)return;_dp=requestAnimationFrame(()=>{_dp=0;const a=document.activeElement;for(const k of['x','y','size','dir'])if(P[k]&&a!==P[k])P[k].value=rnd(k=='dir'?normDir(o.dir):o[k])})}
 function wire(){const cv=R.cv;if(H.monWire)H.monWire(cv);
 cv.addEventListener('pointerdown',e=>{if(e.button>0||DR)return;const[X,Y]=stagePt(e);if(H.monDown&&H.monDown(e,X,Y))return;
 if(H.rt&&H.rt()){if(H.click)H.click(X,Y);e.preventDefault();return}
@@ -398,7 +399,7 @@ cv.addEventListener('pointermove',e=>{if(!DR||DR.id!==e.pointerId)return;const[X
 if(DR.t=='mv'){o.x=clamp(Math.round(X-240+DR.dx),-1e5,1e5);o.y=clamp(Math.round(180-Y+DR.dy),-1e5,1e5)}
 else if(DR.t=='rot'){const a=Math.atan2(X-240-o.x,180-o.y-Y)*180/Math.PI;o.dir=normDir(Math.round(a+90))}
 else{const d=Math.hypot(X-240-o.x,180-o.y-Y)||1;o.size=clamp(Math.round(DR.s0*d/DR.d0),1,1e4)}
-refreshProps();redraw()});
+dragProps(o);redraw()});
 const end=e=>{if(!DR||DR.id!==e.pointerId)return;DR=null;touch();renderList();refreshProps()};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
 R.fsb.onclick=()=>S.fs?fsOff():fsOn();R.bigb.onclick=()=>{S.big=!S.big;refreshAll();setTimeout(()=>{fitStage();redraw()},0)};R.gd.onclick=()=>{S.guide=!S.guide;R.gd.classList.toggle('on',S.guide);redraw()};
 R.oadd.onclick=()=>pickSprite('配置するスプライトを選ぶ(何個でも配置できます)',(s,c)=>addObj(c,s.n),true);
@@ -1206,7 +1207,9 @@ menuDefs.var=o=>varNames(o).map(([n,l])=>[n,n+(l?'(このオブジェクトの�
    第4部: Scratchにあって未実装だったブロックの追加(拡張機能を除く)
    ============================================================ */
 const MS={x:0,y:0,down:false},KD=new Map();let DRG=null;
-document.addEventListener('pointermove',e=>{if(!RT||!R.cv)return;const r=R.cv.getBoundingClientRect();if(!r.width)return;MS.x=Math.round((e.clientX-r.left)*480/r.width-240);MS.y=Math.round(180-(e.clientY-r.top)*360/r.height);if(DRG&&DRG.id===e.pointerId){DRG.T.x=cl(MS.x+DRG.dx);DRG.T.y=cl(MS.y+DRG.dy);if(DRG.T.pen&&DRG.T.pen.down)penTrack(DRG.T);SCN.drawNow()}},true);
+/* タッチの移動は描画より細かく届くので、ステージの位置の測定は1コマに1回だけにする */
+let _sr=null;const stRect=()=>{if(!_sr){_sr=R.cv.getBoundingClientRect();requestAnimationFrame(()=>{_sr=null})}return _sr};
+document.addEventListener('pointermove',e=>{if(!RT||!R.cv)return;const r=stRect();if(!r.width)return;MS.x=Math.round((e.clientX-r.left)*480/r.width-240);MS.y=Math.round(180-(e.clientY-r.top)*360/r.height);if(DRG&&DRG.id===e.pointerId){DRG.T.x=cl(MS.x+DRG.dx);DRG.T.y=cl(MS.y+DRG.dy);if(DRG.T.pen&&DRG.T.pen.down)penTrack(DRG.T);if(!RT.raf||RT.pause)SCN.redraw()}},true);
 document.addEventListener('pointerdown',e=>{if(!RT||e.target!==R.cv)return;MS.down=true;const[X,Y]=stagePt(e),h=pickAt(RT.list,X,Y,false);if(h&&h.drag)DRG={T:h,id:e.pointerId,dx:h.x-(X-240),dy:h.y-(180-Y)}},true);
 const mup=()=>{MS.down=false;DRG=null};document.addEventListener('pointerup',mup,true);document.addEventListener('pointercancel',mup,true);
 document.addEventListener('keydown',e=>{if(S.open)KD.set(e.code||e.key,keyIds(e))},true);document.addEventListener('keyup',e=>KD.delete(e.code||e.key),true);addEventListener('blur',()=>KD.clear());

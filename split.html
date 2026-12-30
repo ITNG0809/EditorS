@@ -6,13 +6,16 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#855cd6;font:13px system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box}
-#bar{display:flex;gap:4px;padding:3px;align-items:center;justify-content:space-between}
+#bar{display:flex;flex-wrap:wrap;gap:4px;padding:3px;align-items:center;justify-content:space-between}
 #bar span{display:flex;gap:4px}
 select,button{min-height:34px;border:0;border-radius:8px;background:#fff;color:#4a2fa0;font:700 13px system-ui,sans-serif;padding:0 8px}
 #wrap{flex:1;position:relative;min-height:0;overflow:hidden}
 #bar[hidden]{display:none}
 #right,#div,#f0{position:absolute;top:0;bottom:0}
-#right{transition:transform .35s ease;transform:translateX(105%);visibility:hidden;box-shadow:-4px 0 14px #0004}
+#right{transform:translateX(105%);visibility:hidden;box-shadow:0 0 14px #0004}
+#right[data-pos=left]{transform:translateX(-105%)}
+#right[data-pos=top]{transform:translateY(-105%)}
+#right[data-pos=bottom]{transform:translateY(105%)}
 #right.open{transform:none;visibility:visible}
 #right iframe{width:100%}
 #add{position:fixed;right:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;padding:12px 5px;border-radius:10px 0 0 10px;background:#855cd6;color:#fff;box-shadow:0 2px 8px #0004;z-index:2}
@@ -20,45 +23,89 @@ select,button{min-height:34px;border:0;border-radius:8px;background:#fff;color:#
 #right{transition:transform .35s ease,visibility .35s}
 iframe{border:0;background:#fff;height:100%}
 #div{width:14px;z-index:1;cursor:col-resize;touch-action:none;background:linear-gradient(90deg,#855cd6 5px,#fff 5px,#fff 9px,#855cd6 9px)}
+.v #div{cursor:row-resize;background:linear-gradient(180deg,#855cd6 5px,#fff 5px,#fff 9px,#855cd6 9px)}
+#right[data-pos=pop]{transform:translateY(12px);opacity:0;overflow:hidden;border:2px solid #855cd6;border-radius:12px;background:#fff;box-shadow:0 8px 28px #0006;box-sizing:border-box}
+#right[data-pos=pop].open{transform:none;opacity:1}
+#phead,#grip{display:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#right[data-pos=pop] #phead{display:flex;align-items:center;justify-content:space-between;gap:6px;height:36px;padding:0 4px 0 10px;background:#855cd6;color:#fff;font-weight:700;cursor:move}
+#phead span{display:flex;gap:4px}
+#phead select,#phead button{min-height:28px}
+#right[data-pos=pop] #grip{display:block;position:absolute;right:0;bottom:0;width:32px;height:32px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,#855cd6 50%);z-index:1}
+#right[data-pos=pop] iframe{position:absolute;left:0;top:36px;transform-origin:0 0}
 .drag iframe{pointer-events:none}
+#bar b{color:#fff;align-self:center}
 </style></head><body>
 <div id="bar" hidden>
- <span><select id="s0" aria-label="左のエディター"></select><button id="r0" title="左を読み込み直す">⟳</button></span>
- <span><button id="swap" title="左右を入れ替える">⇄</button><button id="end">画面を閉じる</button></span>
- <span><select id="s1" aria-label="右のエディター"></select><button id="r1" title="右を読み込み直す">⟳</button></span>
+ <span><b id="n0"></b><select id="s0" aria-label="1つ目のエディター"></select><button id="r0" title="こちらを読み込み直す">⟳</button></span>
+ <span><select id="side" aria-label="2つ目の画面を出す向き"><option value="right">右に出す</option><option value="top">上に出す</option><option value="bottom">下に出す</option><option value="pop">小窓で出す</option></select><button id="swap" title="位置を入れ替える">⇄</button><button id="end">画面を閉じる</button></span>
+ <span><b id="n1"></b><select id="s1" aria-label="2つ目のエディター"></select><button id="r1" title="こちらを読み込み直す">⟳</button></span>
 </div>
-<div id="wrap"><iframe id="f0" name="es-pane-0" title="左" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe><div id="div" hidden></div><div id="right"><iframe name="es-pane-1" title="右" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe></div></div>
+<div id="wrap"><iframe id="f0" name="es-pane-0" title="1つ目" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe><div id="div" hidden></div><div id="right"><div id="phead"><b>小窓</b><span><select id="zoom" aria-label="中身の大きさ"><option value="100">中身100%</option><option value="85">中身85%</option><option value="70">中身70%</option><option value="55">中身55%</option><option value="40">中身40%</option></select><button id="pclose" type="button" aria-label="小窓を閉じる">✕</button></span></div><iframe name="es-pane-1" title="2つ目" allow="clipboard-read;clipboard-write;fullscreen;microphone;midi"></iframe><div id="grip"></div></div></div>
 <button id="add">画面を追加</button>
 <script>
 const ED=[['costume','コスチューム'],['anim','プログラミング'],['ae','アニメーション'],['sound','音'],['composer','作曲'],['three','3D'],['sprite','シート'],['map','マップ'],['font','Font'],['ext','拡張作成']]
 const $=id=>document.getElementById(id),F=[...document.querySelectorAll('iframe')],S=[$('s0'),$('s1')]
-let st={k:['costume','anim'],w:50}
+let st={k:['costume','anim'],w:50,side:'right',zoom:70,box:{x:40,y:8,w:55,h:70}}
 try{Object.assign(st,JSON.parse(localStorage.getItem('es_split')))}catch(e){}
 const save=()=>{try{localStorage.setItem('es_split',JSON.stringify(st))}catch(e){}}
 let open=false,flip=false,timer
 const R=$('right')
-/* 左右の位置と幅。右の画面はスライドし終わってから左を縮める(動きをなめらかにするため) */
-const place=(el,x,w)=>{el.style.left=x+'%';el.style.width=w+'%'}
-const size=()=>{const l=st.w,r=100-l
- place(R,flip?0:l,r);place(F[0],open&&flip?r:0,open?l:100)
- $('div').style.left='calc('+(flip?r:l)+'% - 7px)'}
+/* 2つの画面の位置と大きさ。st.w は1つ目の割合。2つ目はスライドし終わってから1つ目を縮める(動きをなめらかにするため) */
+const OPP={right:'left',left:'right',top:'bottom',bottom:'top'},NAME={right:'右',left:'左',top:'上',bottom:'下'}
+if(!['right','top','bottom','pop'].includes(st.side))st.side='right'
+const pos=()=>flip?OPP[st.side]:st.side /* 2つ目がある側 */
+const vert=()=>st.side!=='right',first=()=>pos()==='left'||pos()==='top'
+const place=(el,x,w)=>{const v=vert();Object.assign(el.style,{left:v?'0':x+'%',width:v?'100%':w+'%',top:v?x+'%':'0',height:v?w+'%':'100%'})}
+const placeR=()=>{R.dataset.pos=pos();place(R,first()?0:st.w,100-st.w)}
+/* 小窓: 位置と大きさは画面に対する%で覚え、表示するときに画面内へ収める */
+const popup=()=>st.side==='pop'
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+const sizePop=()=>{const W=$('wrap').clientWidth,H=$('wrap').clientHeight,b=st.box
+ const w=clamp(b.w/100*W,Math.min(240,W),W),h=clamp(b.h/100*H,Math.min(180,H),H),x=clamp(b.x/100*W,0,W-w),y=clamp(b.y/100*H,0,H-h)
+ Object.assign(R.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
+ const z=st.zoom/100,f=R.querySelector('iframe')
+ Object.assign(f.style,{width:(w-4)/z+'px',height:(h-40)/z+'px',transform:'scale('+z+')'})
+ return{x,y,w,h,W,H}}
+const size=()=>{$('swap').hidden=popup()
+ if(popup()){R.dataset.pos='pop';place(F[0],0,100);$('div').hidden=true;sizePop();$('n0').textContent='';$('n1').textContent='小窓';$('bar').style.flexDirection='row';return}
+ Object.assign(R.querySelector('iframe').style,{width:'',height:'',transform:''})
+ $('div').hidden=!(open&&R.classList.contains('open'))
+ const l=st.w,r=100-l,v=vert(),at='calc('+(first()?r:l)+'% - 7px)'
+ placeR();place(F[0],open&&first()?r:0,open?l:100)
+ Object.assign($('div').style,v?{left:'0',width:'100%',top:at,height:'14px'}:{left:at,width:'14px',top:'0',height:'100%'})
+ $('wrap').classList.toggle('v',v)
+ $('n0').textContent=NAME[OPP[pos()]];$('n1').textContent=NAME[pos()]
+ $('swap').textContent=v?'⇅':'⇄';$('bar').style.flexDirection=flip&&!v?'row-reverse':'row'}
 const show=()=>{open=true;clearTimeout(timer);$('add').hidden=true;$('bar').hidden=false
  if(!F[1].getAttribute('src'))load(1)
- place(R,flip?0:st.w,100-st.w);R.getBoundingClientRect();R.classList.add('open')
- timer=setTimeout(()=>{size();$('div').hidden=false},360)}
+ open=false;size();open=true;R.getBoundingClientRect();R.classList.add('open')
+ timer=setTimeout(size,360)}
 const hide=()=>{open=false;clearTimeout(timer);$('div').hidden=true;size();R.classList.remove('open');$('bar').hidden=true;$('add').hidden=false}
+/* 小窓の移動(タイトルを引っ張る)と大きさの変更(右下の角) */
+const drag=(el,move)=>{el.onpointerdown=e=>{if(!popup()||e.target.closest('select,button'))return
+  e.preventDefault();el.setPointerCapture(e.pointerId);$('wrap').classList.add('drag')
+  const s=sizePop(),px=e.clientX,py=e.clientY
+  el.onpointermove=m=>{if(el.hasPointerCapture(m.pointerId)){move(s,m.clientX-px,m.clientY-py);sizePop()}}}
+ el.onpointerup=el.onpointercancel=()=>{el.onpointermove=null;$('wrap').classList.remove('drag');save()}}
+drag($('phead'),(s,dx,dy)=>{st.box.x=clamp(s.x+dx,0,s.W-s.w)/s.W*100;st.box.y=clamp(s.y+dy,0,s.H-s.h)/s.H*100})
+drag($('grip'),(s,dx,dy)=>{st.box={x:s.x/s.W*100,y:s.y/s.H*100,w:clamp(s.w+dx,240,s.W-s.x)/s.W*100,h:clamp(s.h+dy,180,s.H-s.y)/s.H*100}})
+$('zoom').value=st.zoom
+$('zoom').onchange=()=>{st.zoom=+$('zoom').value;save();sizePop()}
+$('pclose').onclick=()=>hide()
+addEventListener('resize',()=>{if(popup())sizePop()})
 const load=i=>{if(typeof ready!=='undefined')ready[i]=false;F[i].src='index.html?pane='+i+'&t='+Date.now()+'#'+st.k[i]}
 const lock=()=>S.forEach((s,i)=>{s.value=st.k[i];[...s.options].forEach(o=>o.disabled=o.value===st.k[1-i])})
 S.forEach((s,i)=>{ED.forEach(([v,t])=>s.add(new Option(t,v)))
  s.onchange=()=>{st.k[i]=s.value;lock();save();F[i].contentWindow.postMessage({esSplit:s.value},'*')}
  $('r'+i).onclick=()=>{if(confirm('この側を読み込み直します。保存していない作業は失われることがあります。'))load(i)}})
 /* 入れ替えは枠を作り直さず、位置だけ変える(作業中の内容を保つ) */
-$('swap').onclick=()=>{flip=!flip;size();$('bar').style.flexDirection=flip?'row-reverse':'row'}
+$('swap').onclick=()=>{flip=!flip;size()}
+$('side').onchange=()=>{st.side=$('side').value;flip=false;save();size()}
 $('end').onclick=hide
 $('add').onclick=show
 const d=$('div'),W=$('wrap')
 d.onpointerdown=e=>{d.setPointerCapture(e.pointerId);W.classList.add('drag')}
-d.onpointermove=e=>{if(!d.hasPointerCapture(e.pointerId))return;const r=W.getBoundingClientRect();let p=(e.clientX-r.left)/r.width*100;if(flip)p=100-p;st.w=Math.min(80,Math.max(20,p));size()}
+d.onpointermove=e=>{if(!d.hasPointerCapture(e.pointerId))return;const r=W.getBoundingClientRect();let p=vert()?(e.clientY-r.top)/r.height*100:(e.clientX-r.left)/r.width*100;if(first())p=100-p;st.w=Math.min(80,Math.max(20,p));size()}
 d.onpointerup=d.onpointercancel=()=>{W.classList.remove('drag');save()}
 /* 片方の編集をもう片方へ届ける。読み込みが終わった側には、相手の今の内容を渡す */
 const ready=[false,false]
@@ -67,7 +114,9 @@ addEventListener('message',e=>{const i=F.findIndex(f=>f.contentWindow===e.source
  const o=F[1-i].contentWindow
  if(d.esData&&ready[1-i])o.postMessage({esApply:d.esData},'*')
  if(d.esReady){ready[i]=true;if(ready[1-i])o.postMessage({esPull:1},'*')}})
-const from=location.hash.slice(1)
+const [from,side]=location.hash.slice(1).split(':')
+if(side){if(['right','top','bottom','pop'].includes(side)){st.side=side;save()}history.replaceState(null,'','#'+from)}
+$('side').value=st.side
 if(ED.some(e=>e[0]===from))st.k[0]=from
 if(st.k[0]===st.k[1])st.k[1]=st.k[0]==='anim'?'costume':'anim'
 lock();size();load(0);load(1)

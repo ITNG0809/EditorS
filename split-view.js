@@ -58,8 +58,18 @@ let cur='costume'
 const orig=N.go
 N.go=function(t){cur=t;return orig.apply(N,arguments)}
 const b=document.createElement('button');b.type='button';b.id='split_btn';b.textContent='画面を追加'
-b.title='右からもう1つエディターを出す'
+b.title='右・上・下・小窓でもう1つエディターを出す'
 b.style.cssText='position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:2147482000;writing-mode:vertical-rl;padding:12px 5px;border:0;border-radius:10px 0 0 10px;background:#855cd6;color:#fff;font:700 13px system-ui,sans-serif;box-shadow:0 2px 8px #0004;cursor:pointer'
-b.onclick=()=>{if(confirm('画面を追加します。いったん画面を読み込み直すので、保存していない作業がある場合はキャンセルして先に保存してください。'))location.href='split.html#'+cur}
+/* どこから出すかを選んでから split.html へ移る */
+const dlg=document.createElement('dialog')
+dlg.style.cssText='max-width:min(320px,86vw);border:0;border-radius:14px;padding:16px;font:13px system-ui,sans-serif;background:#fff;color:#333;box-shadow:0 8px 30px #0006'
+dlg.innerHTML='<p style="margin:0 0 12px">画面をどこから追加しますか？<br>いったん読み込み直すので、保存していない作業がある場合はキャンセルして先に保存してください。</p>'
+for(const [side,label] of [['right','右から'],['top','上から'],['bottom','下から'],['pop','小窓(ポップアップ)'],['','キャンセル']]){
+  const x=document.createElement('button');x.type='button';x.textContent=label
+  x.style.cssText='display:block;width:100%;min-height:40px;margin-top:6px;border:0;border-radius:8px;font:700 14px system-ui,sans-serif;cursor:pointer;'+(side?'background:#855cd6;color:#fff':'background:#eee;color:#444')
+  x.onclick=()=>{dlg.close();if(side)location.href='split.html#'+cur+':'+side}
+  dlg.append(x)}
+b.onclick=()=>dlg.showModal()
+document.body.append(dlg)
 document.body.append(b)
 })()

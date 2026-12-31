@@ -1623,3 +1623,28 @@ body.pm-open{overflow:hidden}
 .sc-stt.on{border-color:var(--ac)}.sc-stt canvas{width:100%;height:54px;background:var(--in);border-radius:4px;flex:0 0 auto}
 .sc-stt .nm{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.sc-stt .n{opacity:.7}
 .sc-pr .row[hidden]{display:none}
+
+/* ステージの音量バーと表示サイズ */
+#scn .sc-vol{display:inline-flex;align-items:center;gap:2px}
+#scn .sc-vol input[type=range]{width:72px;min-width:0;accent-color:var(--ac)}
+
+/* 細い画面の仮想キーボード(ステージは上に固定) */
+.es-kb{display:none}
+@media(max-width:900px){
+#scn .p-stage .es-kb{display:flex;flex:0 0 min(264px,46%);flex-direction:column;gap:3px;padding:3px;background:var(--pn2);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative;z-index:1000}
+#scn[data-panel=stage] .p-stage .sc-stbox{align-items:flex-start;min-height:0}
+#scn[data-panel=stage] .p-stage .sc-info{display:none}
+#scn .sc-top #split_btn.in-bar{position:static!important;transform:none!important;writing-mode:horizontal-tb!important;flex:0 0 auto;min-height:36px;padding:0 10px!important;border:1px solid #ffffff40!important;border-radius:8px!important;background:#ffffff26!important;box-shadow:none!important;white-space:nowrap}
+#scn .es-kb>div:not(.es-row):not(.es-low){flex:4;display:flex;flex-direction:column;gap:3px}
+#scn .es-row{flex:1;display:flex;gap:3px;justify-content:center;min-height:0}
+#scn .es-row.fn{flex:.85}
+#scn .es-kb button{flex:1;min-width:0;min-height:0;padding:0;border:0;border-radius:5px;background:var(--bg);color:var(--tx);box-shadow:0 1px 0 #0004;font:15px/1 sans-serif;touch-action:none}
+#scn .es-row.fn button{font-size:10px}
+#scn .es-row.fkeys{flex:.65;gap:2px}
+#scn .es-kb button.on{background:var(--ac);color:#fff}
+#scn .es-low{flex:3;display:flex;gap:6px;min-height:0}
+#scn .es-low>div:first-child{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+#scn .es-kb [data-k=space]{font-size:12px}
+#scn .es-cross{width:34%;display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,1fr);gap:3px}
+#scn .es-cross [data-k="↑"]{grid-area:1/2}#scn .es-cross [data-k="←"]{grid-area:2/1}#scn .es-cross [data-k="→"]{grid-area:2/3}#scn .es-cross [data-k="↓"]{grid-area:3/2}
+}

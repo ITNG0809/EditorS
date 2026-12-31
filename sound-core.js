@@ -292,6 +292,36 @@
     } else versions.set(group, (versions.get(group) || 0) + 1);
     for (const voice of [...voices]) if (group === undefined || voice.group === group) voice.stop();
   }
+  /* ステージの音量バー。AudioContextごとに出口のつまみを1つ持つ */
+  if (!global.ESVOL) {
+    const nodes = new Map();
+    let saved = 1;
+    try {
+      const v = parseFloat(localStorage.getItem("es_stage_volume"));
+      if (v >= 0 && v <= 1) saved = v;
+    } catch (e) {}
+    global.ESVOL = {
+      v: saved,
+      out(ctx) {
+        let n = nodes.get(ctx);
+        if (!n) {
+          n = ctx.createGain();
+          n.gain.value = this.v;
+          n.connect(ctx.destination);
+          nodes.set(ctx, n);
+        }
+        return n;
+      },
+      set(v) {
+        this.v = Math.max(0, Math.min(1, Number(v) || 0));
+        for (const n of nodes.values()) n.gain.value = this.v;
+        try {
+          localStorage.setItem("es_stage_volume", this.v);
+        } catch (e) {}
+      },
+    };
+  }
+
   async function play(
     pcm,
     { start = 0, end = length(pcm), group = "editor", volume = 100, guard = () => true, pitch, pan } = {},
@@ -319,11 +349,13 @@
       panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, pan / 100));
     }
+    // ステージの音量バーはプログラミングの音だけに効かせる(音声エディターの試聴は対象外)
+    const out = group === "editor" || group === "video-extract" || !global.ESVOL ? ctx.destination : global.ESVOL.out(ctx);
     source.connect(gain);
     if (panner) {
       gain.connect(panner);
-      panner.connect(ctx.destination);
-    } else gain.connect(ctx.destination);
+      panner.connect(out);
+    } else gain.connect(out);
     let finish;
     const ended = new Promise((resolve) => {
       finish = resolve;

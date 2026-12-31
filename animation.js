@@ -301,8 +301,8 @@ const hg=el('span','sc-grp'),hbtn=(d,t,f)=>{const b=el('button','sc-b','<svg vie
 HS.bu=hbtn('M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2','一つ戻る(Ctrl+Z)',()=>histGo(true));HS.br=hbtn('M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2','一つ進む(Ctrl+Y / Ctrl+Shift+Z)',()=>histGo(false));
 top.append(el('b','sc-title','プログラミングエディター'),R.back,hg,g1,sp,R.run,g2);
 const body=el('div','sc-body');R.code=H.buildCode?H.buildCode():el('div','p-code');if(!H.buildCode){R.code.hidden=true;body.classList.add('nc')}
-const right=el('div','sc-right'),ps=el('div','p-stage'),bar=el('div','sc-stbar');R.gd=BTN('sc_grid','','ガイド: 中心線(座標0,0)の表示切り替え');const s2=el('span','sc-sp');R.fsb=BTN('sc_fs','','全画面: ステージを画面いっぱいに表示。Escまたは右上の「戻す」で戻ります');R.res=buildResSel();R.bar=bar;R.stSp=s2;bar.append(R.gd,s2,R.fsb);
-const sb=preStage();R.info=el('div','sc-info');ps.append(bar,sb,R.info);R.ps=ps;buildFs(ps);
+const right=el('div','sc-right'),ps=el('div','p-stage'),bar=el('div','sc-stbar');R.gd=BTN('sc_grid','','ガイド: 中心線(座標0,0)の表示切り替え');const s2=el('span','sc-sp');R.fsb=BTN('sc_fs','','全画面: ステージを画面いっぱいに表示。Escまたは右上の「戻す」で戻ります');R.res=buildResSel();R.bar=bar;R.stSp=s2;R.vol=buildVol();R.size=buildSizeSel();bar.append(R.gd,s2,R.fsb);
+const sb=preStage();R.info=el('div','sc-info');ps.append(bar,sb,R.info);R.ps=ps;buildFs(ps);if(window.ESKB)ESKB(ps);
 const po=el('div','p-objs'),oh=el('div','sc-oh');R.oadd=BTN('plus','追加','スプライトからオブジェクトを追加');R.odup=BTN('dup','','選択中のオブジェクトを複製');R.odel=BTN('del','','選択中のオブジェクトを削除');
 R.ofr=BTN('sc_front','','最前面へ');R.obk=BTN('sc_back','','最背面へ');R.oup=BTN('arrU','','1つ前面へ');R.odn=BTN('arrD','','1つ背面へ');oh.append(R.oadd,R.odup,R.odel,el('span','sc-sp'),R.ofr,R.oup,R.odn,R.obk);
 R.ol=el('div','sc-ol');R.ol.setAttribute('role','listbox');R.pr=el('div','sc-pr');R.stt=el('button','sc-stt','<b>ステージ</b><canvas width="72" height="54"></canvas><span class="nm"></span><span class="n"></span>');R.stt.type='button';const orow=el('div','sc-orow'),ocol=el('div','sc-ocol');ocol.append(R.ol,R.pr);orow.append(ocol,R.stt);po.append(oh,orow);right.append(ps,po);body.append(R.code,right);
@@ -312,16 +312,24 @@ root.append(top,body,tabs);document.body.append(root);if(H.buildRunUI)H.buildRun
 const mq=matchMedia('(max-width:900px)');placeRun(mq.matches);mq.addEventListener?mq.addEventListener('change',e=>placeRun(e.matches)):mq.addListener(e=>placeRun(e.matches));
 buildProps();wire();new ResizeObserver(()=>{if(S.open){fitStage();redraw()}}).observe(body)}
 function placeRun(narrow){if(!R.bar)return;
-if(narrow){R.g2.append(R.bigb,R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.run,R.g2);R.bar.replaceChildren(R.gd,R.res,R.stSp,R.fsb)}
-else {R.g2.append(R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.g2);R.bar.replaceChildren(R.run,R.stSp,R.res,R.gd,R.bigb,R.fsb)}/* 書き出し・読み込み系は、画面の広さに関わらず上のバーに置く */
-R.root.classList.toggle('run-top',!!narrow);setTimeout(()=>{if(S.open){fitStage();redraw()}},0)}
+/* 旗などの実行ボタンは、画面の幅に関わらずステージ上のバーに置く。狭い画面では表示サイズの選択だけ出さない(横いっぱい表示のため) */
+R.g2.append(R.exp,R.imp,R.file,...R.pkg);R.top.append(R.topSp,R.g2);R.bar.replaceChildren(R.run,R.vol,R.stSp,...(narrow?[]:[R.size]),R.res,R.gd,R.bigb,R.fsb);/* 書き出し・読み込み系は上のバーに置く */
+setTimeout(()=>{if(S.open){fitStage();redraw()}},0)}
 function setPanel(k){S.panel=k;R.root.dataset.panel=k;R.tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p==k));fitStage();redraw();if(k=='code'&&H.renderWS)H.renderWS()}
 const RES=[3,4,6];try{const v=+localStorage.getItem('ced_scn_res');S.res=RES.includes(v)?v:0}catch(e){S.res=0}
 function buildResSel(){const w=mkSel();w.setOptions([['0','画質: 自動'],...RES.map(n=>[String(n),'画質: '+480*n+'×'+360*n])]);w.value=String(S.res);w.title='ステージの描画の解像度';w.setAttribute('aria-label','ステージの解像度');
 w.onchange=()=>{S.res=+w.value||0;try{localStorage.setItem('ced_scn_res',S.res)}catch(e){}fitStage();redraw()};return w}
-function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:2,pv=S.fs?0:10,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pv;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy)w=Math.min(517,Math.max(297,(R.root.clientHeight-130)*.5*4/3));w=Math.max(S.fs?40:160,Math.floor(w));
+/* ステージの表示サイズ(見た目の大きさだけ。座標は480×360のまま) */
+const SIZES=['s','m','l'];try{const v=localStorage.getItem('es_stage_size');S.size=SIZES.includes(v)?v:'m'}catch(e){S.size='m'}
+function buildSizeSel(){const w=mkSel();w.setOptions([['s','ステージ: 小'],['m','ステージ: 標準'],['l','ステージ: 大']]);w.value=S.size;w.title='ステージの表示サイズ';w.setAttribute('aria-label',w.title);
+w.onchange=()=>{S.size=SIZES.includes(w.value)?w.value:'m';try{localStorage.setItem('es_stage_size',S.size)}catch(e){}fitStage();redraw()};return w}
+/* 音量バー(プログラミングで鳴る音全体。ブロックの「音量」の値は変えない) */
+function buildVol(){const w=el('span','sc-vol'),b=el('button','sc-b'),r=el('input');b.type='button';r.type='range';r.min=0;r.max=100;r.title='音量';r.setAttribute('aria-label','音量');
+const show=()=>{const v=Math.round(ESVOL.v*100);r.value=v;b.textContent=v==0?'🔇':v<50?'🔉':'🔊';b.title=v==0?'ミュートを解除':'ミュート';b.setAttribute('aria-label',b.title)};let last=ESVOL.v||1;
+r.oninput=()=>{ESVOL.set(r.value/100);show()};b.onclick=()=>{if(ESVOL.v){last=ESVOL.v;ESVOL.set(0)}else ESVOL.set(last);show()};w.append(b,r);show();return w}
+function fitStage(){const box=R.stbox,cv=R.cv;if(!box||!box.clientWidth)return;const pd=S.fs?0:2,pv=S.fs?0:10,mw=box.clientWidth-pd,flexy=S.fs||S.big||innerWidth<=900,mh=box.clientHeight-pv;let w=mw;if(flexy&&mh>60)w=Math.min(mw,mh*4/3);else if(!flexy){const h=R.root.clientHeight-130;w=S.size=='s'?240:S.size=='l'?Math.max(297,Math.min(800,R.root.clientWidth*.55,h*.62*4/3)):Math.min(517,Math.max(297,h*.5*4/3))}w=Math.max(S.fs?40:160,Math.floor(w));
 /* 通常の2列表示では、右の列の幅をステージの幅にぴったり合わせる(ステージの左右に空白ができない。余った幅はコード側へ) */
-if(!flexy)R.root.style.setProperty('--rw',(w+3)+'px');else R.root.style.removeProperty('--rw');const h=Math.round(w*.75),d=devicePixelRatio||1,k=Math.max(S.res||0,Math.min(S.fs?6:1e9,2*Math.max(1,Math.ceil(w*d/960-.02))))/* S.res: 選んだ解像度(倍)。0=自動。表示サイズより粗くはしない */;cv.style.width=w+'px';cv.style.height=h+'px';
+if(!flexy)R.root.style.setProperty('--rw',(Math.max(w,300)+3)+'px');else R.root.style.removeProperty('--rw');const h=Math.round(w*.75),d=devicePixelRatio||1,k=Math.max(S.res||0,Math.min(S.fs?6:1e9,2*Math.max(1,Math.ceil(w*d/960-.02))))/* S.res: 選んだ解像度(倍)。0=自動。表示サイズより粗くはしない */;cv.style.width=w+'px';cv.style.height=h+'px';
 const W=Math.round(480*k),Hh=Math.round(360*k);if(cv.width!=W||cv.height!=Hh){cv.width=W;cv.height=Hh}}
 
 /* ---------- 全画面(ステージを画面いっぱいに拡大。4:3のまま最大に広げる) ---------- */
@@ -430,8 +438,8 @@ SCN.open=open;SCN.close=close;
 document.addEventListener('keydown',e=>{if(!S.open)return;e.stopPropagation();const t=e.target;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.isContentEditable||document.querySelector('.sc-ov,#uidlg'))return;
 if(e.key=='Escape'&&S.fs){e.preventDefault();fsOff();return}
 if((e.ctrlKey||e.metaKey)&&!e.altKey){const k=e.key.toLowerCase();if(k=='z'||k=='y'){e.preventDefault();histGo(k=='z'&&!e.shiftKey);return}}
-if(e.key=='Escape'&&!document.querySelector('.sc-menu')){close();return}
-if(H.rt&&H.rt())return;const o=OBJ();if(!o)return;const n=e.shiftKey?10:1,m={ArrowLeft:[-n,0],ArrowRight:[n,0],ArrowUp:[0,n],ArrowDown:[0,-n]}[e.key];
+if(e.key=='Escape'&&!e.esKb&&!document.querySelector('.sc-menu')){close();return}
+if(H.rt&&H.rt())return;if(e.esKb)return;const o=OBJ();if(!o)return;const n=e.shiftKey?10:1,m={ArrowLeft:[-n,0],ArrowRight:[n,0],ArrowUp:[0,n],ArrowDown:[0,-n]}[e.key];
 if(m){e.preventDefault();o.x+=m[0];o.y+=m[1];touch();refreshProps();redraw()}else if(e.key=='Delete'||e.key=='Backspace'){e.preventDefault();delObj(o)}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='d'){e.preventDefault();dupObj(o)}});
 document.addEventListener('keyup',e=>{if(S.open)e.stopPropagation()});
 /* ---------- 既存エディタとの連携(既存コードは変更せず、外側から包む) ---------- */
@@ -724,7 +732,7 @@ function keyIds(e){const s=new Set(),k=e.key||'',c=e.code||'';let m;
 if(k.length==1&&/[a-z0-9]/i.test(k))s.add(k.toLowerCase());
 else{if(m=/^Key([A-Z])$/.exec(c))s.add(m[1].toLowerCase());else if(m=/^(?:Digit|Numpad)([0-9])$/.exec(c))s.add(m[1]);if(k.length==1&&k!=' ')s.add(k)}
 if(k==' '||c=='Space')s.add('space');
-const n={Enter:'enter',Shift:'shift',Control:'control',Alt:'alt',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[k];if(n)s.add(n);if(c=='NumpadEnter')s.add('enter');return s}
+const n={Enter:'enter',Shift:'shift',Control:'control',Alt:'alt',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[k];if(n)s.add(n);if(c=='NumpadEnter')s.add('enter');if(/^(F([1-9]|1[0-2])|Escape|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|CapsLock)$/.test(k))s.add(k.toLowerCase());return s}
 document.addEventListener('keydown',e=>{if(!S.open||!RT||RT.pause)return;const t=e.target;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)||t.isContentEditable||document.querySelector('.sc-ov,#uidlg'))return;
 const ids=keyIds(e);if(!ids.size)return;let hit=false;
 for(const T of RT.list.slice())for(const s of T.hats.key){const v=String(s.b[0].in.KEY).toLowerCase();if(v=='any'||ids.has(v)){startScript(T,s);hit=true}}
@@ -863,6 +871,7 @@ menuDefs.mathop=()=>MATHOPS;
 const KEYLIST=(()=>{const L=[['space','スペース'],['enter','Enter'],['shift','Shift'],['control','Control'],['alt','Alt'],['up','↑ 上矢印'],['down','↓ 下矢印'],['left','← 左矢印'],['right','→ 右矢印']];
 for(let i=0;i<26;i++){const c=String.fromCharCode(97+i);L.push([c,c.toUpperCase()])}for(let i=0;i<10;i++)L.push([String(i),String(i)]);
 for(const c of '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')L.push([c,c]);L.push(['any','どれかのキー']);return L})();
+KEYLIST.push(...['escape','tab','backspace','delete','insert','home','end','pageup','pagedown','capslock',...Array.from({length:12},(_,i)=>'f'+(i+1))].map(k=>[k,k]));
 menuDefs.key=()=>KEYLIST;
 H.menuDefs=menuDefs;
 function palPre(op,o){const d=BK[op],pre={};for(const k in d.inp){const sp=d.inp[k];if(sp[0]!='m')continue;const L=(menuDefs[sp[1]]||(()=>[]))(o).filter(x=>!x[0].startsWith('__'));if(sp[1]=='costume'&&o&&alive(o))pre[k]=o.c.n;else if(sp[2]!==undefined)pre[k]=sp[2];else if(L.length)pre[k]=L[0][0]}return pre}
@@ -1860,7 +1869,7 @@ allScriptsByOpcodeDo(op,f,target){if(!RT)return;for(const T of RT.list){if(targe
 greenFlag:()=>flag(),stopAll:()=>stopAll(),once(n,f){const g=(...a)=>{rt.off(n,g);f(...a)};return rt.on(n,g)},
 get frameLoop(){return{framerate:ENG.fps}},get currentStepTime(){return 1000/ENG.fps},setInterpolation(){},setFramerate(v){ENG.fps=vFps(v)},
 turboMode:false,isPackaged:false,runtimeOptions:{maxClones:300,fencing:true,miscLimits:true},requestTargetsUpdate(){},requestBlocksUpdate(){},
-get audioEngine(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return undefined;ac=new C;gain=ac.createGain();gain.connect(ac.destination)}return{audioContext:ac,inputNode:gain,getInputNode:()=>gain}},
+get audioEngine(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return undefined;ac=new C;gain=ac.createGain();gain.connect(window.ESVOL?ESVOL.out(ac):ac.destination)}return{audioContext:ac,inputNode:gain,getInputNode:()=>gain}},
 extensionManager:{isExtensionLoaded:id=>!!exFind(id),isBuiltinExtension:()=>false,refreshBlocks(){EX.src.forEach(s=>s.exts.forEach(e=>{try{exDefine(e)}catch(x){exErr(x)}}));exAfter()}}}))}
 function exAssetApi(api,src){exAssetVm(api,src);return api}
 function exApiExtra(api,src){const rt=src.rt,yes=()=>Promise.resolve(true);

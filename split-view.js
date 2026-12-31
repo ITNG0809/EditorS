@@ -72,4 +72,17 @@ for(const [side,label] of [['right','右から'],['top','上から'],['bottom','
 b.onclick=()=>dlg.showModal()
 document.body.append(dlg)
 document.body.append(b)
+/* 細い画面のプログラミングエディターでは、右端のつまみではなく上のバーに置く */
+const narrow=matchMedia('(max-width:900px)')
+let scn=null
+function place(){
+  const top=narrow.matches&&scn&&!scn.hidden&&scn.querySelector('.sc-top')
+  b.classList.toggle('in-bar',!!top)
+  if(top){if(b.parentNode!==top)top.insertBefore(b,top.querySelector('.sc-grp'))}
+  else if(b.parentNode!==document.body)document.body.append(b)}
+function watch(){
+  const el=document.getElementById('scn');if(!el||scn)return
+  scn=el;new MutationObserver(place).observe(scn,{attributes:true,attributeFilter:['hidden']});place()}
+new MutationObserver(watch).observe(document.body,{childList:true})
+narrow.addEventListener('change',place);watch()
 })()

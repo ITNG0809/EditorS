@@ -43,9 +43,76 @@
     if (cache.size > 64) cache.delete(cache.keys().next().value); // メモリが増え続けないように
     return p;
   }
-  const note = (i, n, sec) => pcm(`n${i},${n},${sec.toFixed(3)}`, sec + .06, (d) => {
+  /* エレキギター: 弦をはじく音(Karplus-Strong法) → 歪み → スピーカーの音色、の順に作る。
+     音を変えたいときは DRIVE(歪み)、T60(伸びる秒数)、CAB(こもり具合 Hz)を調整する。 */
+  const DRIVE = 7, T60 = 6, CAB = 3800;
+  const biquad = (d, type, hz, q, db = 0) => {
+    const w = 2 * Math.PI * hz / RATE, c = Math.cos(w), al = Math.sin(w) / (2 * q), A = 10 ** (db / 40);
+    const [b0, b1, b2, a0, a1, a2] = type === "lp" ? [(1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al]
+      : type === "hp" ? [(1 + c) / 2, -1 - c, (1 + c) / 2, 1 + al, -2 * c, 1 - al]
+      : [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let k = 0; k < d.length; k++) {
+      const x = d[k], y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+      x2 = x1; x1 = x; y2 = y1; y1 = y; d[k] = y;
+    }
+  };
+  function eguitar(d, f) {
+    const period = Math.max(2, RATE / f - .5), size = Math.ceil(period * 1.02) + 3;
+    const line = new Float32Array(size), r = 10 ** (-3 / (f * T60));
+    // はじく瞬間: 少し丸めたノイズ。弦の端に近い位置をはじくと、硬い「ジャキッ」とした音になる
+    const pick = Math.max(1, Math.round(period * .13)), burst = new Float32Array(Math.ceil(period));
+    let lp = 0;
+    for (let k = 0; k < burst.length; k++) { lp += .7 * (Math.random() * 2 - 1 - lp); burst[k] = lp; }
+    let w = 0, peak = 0;
+    for (let k = 0; k < d.length; k++) {
+      const t = k / RATE;
+      // 伸ばした音には、少し遅れてビブラートがかかる
+      const vib = .004 * Math.min(1, Math.max(0, t - .35) * 2) * Math.sin(2 * Math.PI * 5.5 * t);
+      const p = (w - period * (1 + vib) + 2 * size) % size, i = p | 0, q = p - i;
+      const at = (j) => line[(i + j + size) % size];
+      let v = r * .5 * (at(0) * (1 - q) + at(1) * q + at(-1) * (1 - q) + at(0) * q);
+      if (k < burst.length) v += burst[k] - (k >= pick ? burst[k - pick] : 0);
+      line[w] = v; w = (w + 1) % size; d[k] = v;
+      peak = Math.max(peak, Math.abs(v));
+    }
+    biquad(d, "hp", 140, .7);
+    biquad(d, "pk", 750, .8, 6);
+    // 歪み(上下を少し非対称にして、真空管アンプらしい倍音を足す)
+    for (let k = 0; k < d.length; k++) d[k] = Math.tanh(d[k] / (peak || 1) * DRIVE + .25) - Math.tanh(.25);
+    biquad(d, "hp", 90, .7);
+    biquad(d, "pk", 2200, 1, 5);
+    biquad(d, "lp", CAB, .9);
+    biquad(d, "lp", CAB * 1.2, .6);
+    let max = 0;
+    for (let k = 0; k < d.length; k++) max = Math.max(max, Math.abs(d[k]));
+    for (let k = 0; k < d.length; k++)
+      d[k] *= .3 / (max || 1) * Math.min(1, k / RATE / .003) * Math.exp(-.35 * k / RATE) * Math.min(1, (d.length - k) / (.06 * RATE));
+  }
+  // 音を離したあとの余韻(秒)。ピアノだけ長め。テンポや次の音のタイミングは変わらない
+  const release = (i) => i === 0 ? .35 : .06;
+  /* ピアノ: ハンマーで叩いた弦をまねる。
+     倍音は上ほど少し高くずれ(弦の硬さ)、高い倍音ほど早く消える。わずかにずれた2本の弦でうなりと長い余韻を出す。 */
+  /* ピアノ: piano-samples.js の録音(6半音おき)を、いちばん近い音から高さを変えて鳴らす */
+  const decoded = {};
+  const sample = (m) => decoded[m] || (decoded[m] = Float32Array.from(
+    new Int16Array(Uint8Array.from(atob(window.PIANO_SAMPLES[m]), (c) => c.charCodeAt(0)).buffer), (v) => v / 32768));
+  function piano(d, n, rel) {
+    const m = Object.keys(window.PIANO_SAMPLES).map(Number).reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
+    const src = sample(m), step = 2 ** ((n - m) / 12);
+    for (let k = 0; k < d.length; k++) {
+      const p = k * step, i = p | 0;
+      if (i + 1 >= src.length) break;
+      // 鳴らし終わりと録音の終わりは、ぷつっと切れないように小さくしていく
+      const tail = Math.min(1, (d.length - k) / (rel * RATE)), end = Math.min(1, (src.length - i) / (.4 * RATE));
+      d[k] = (src[i] + (src[i + 1] - src[i]) * (p - i)) * tail * tail * end;
+    }
+  }
+  const note = (i, n, sec) => pcm(`n${i},${n},${sec.toFixed(3)}`, sec + release(i), (d) => {
     const [, h, att, decay, vib = 0] = INST[i], f = 440 * 2 ** ((n - 69) / 12);
     const amp = .5 / h.reduce((a, b) => a + b, 0);
+    if (INST[i][0] === "エレキギター") return eguitar(d, f);
+    if (i === 0 && window.PIANO_SAMPLES) return piano(d, n, release(i));
     let ph = 0;
     for (let k = 0; k < d.length; k++) {
       const t = k / RATE;

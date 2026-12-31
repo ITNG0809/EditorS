@@ -12,6 +12,44 @@
   let D = fresh(), cur = 0, open = false, root, $;
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (valid(s)) D = s; } catch (_) {}
 
+  /* ---------- 画像(ブラウザ拡張の画面と共通)。大きい画像は縮小して PNG に、GIF は動きを残すためそのまま ---------- */
+  const url = f => new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ng(Error('読み込めません')); r.readAsDataURL(f); });
+  async function readImage(file, max, square) {
+    if (file.type == 'image/gif' && !square) {
+      if (file.size > 1024 * 1024) throw Error('GIFは1MB以下にしてください');
+      return url(file);
+    }
+    const i = new Image(); i.src = await url(file); await i.decode();
+    const w = i.naturalWidth || max, h = i.naturalHeight || max, k = square ? max / Math.max(w, h) : Math.min(1, max / Math.max(w, h));
+    const c = el('canvas', { width: square ? max : Math.max(1, Math.round(w * k)), height: square ? max : Math.max(1, Math.round(h * k)) });
+    c.getContext('2d').drawImage(i, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k);
+    return c.toDataURL('image/png');
+  }
+  function imagePanel(data, max, redraw, fail) {
+    const pick = (label, multiple, f) => {
+      const i = el('input', { type: 'file', accept: 'image/*', multiple, hidden: true });
+      i.onchange = async () => {
+        const list = [...i.files]; i.value = '';
+        try { for (const x of list) await f(x); redraw(); } catch (e) { redraw(); fail('画像を追加できませんでした: ' + e.message); }
+      };
+      return el('span', {}, btn(label, () => i.click()), i);
+    };
+    const thumb = src => el('img', { src, alt: '', className: 'thumb' });
+    return el('div', { className: 'images' },
+      el('b', { textContent: '画像' }),
+      ...(data.images || []).map((m, x) => el('div', { className: 'row' }, thumb(m.data), el('span', { textContent: m.name }),
+        btn('×', () => { data.images.splice(x, 1); redraw(); }))),
+      pick('画像を追加', true, async f => {
+        const d = await readImage(f, max), list = data.images ||= [], base = f.name.replace(/\.[^.]*$/, '') || '画像';
+        let name = base, n = 2;
+        while (list.some(m => m.name == name)) name = base + n++;
+        list.push({ name, data: d });
+      }),
+      el('b', { textContent: 'アイコン' }),
+      el('div', { className: 'row' }, ...(data.icon ? [thumb(data.icon), btn('アイコンを外す', () => { delete data.icon; redraw(); })] : []),
+        pick('アイコンを選ぶ', false, async f => { data.icon = await readImage(f, 128, true); })));
+  }
+  const shorten = t => t.replace(/(data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]{24})[A-Za-z0-9+\/=]{20,}/g, '$1…(省略)');
   const names = t => [...new Set([...t.matchAll(/\[([A-Za-z0-9_]+)\]/g)].map(m => m[1]))];
   const argOf = (b, n) => b.args[n] || (b.args[n] = { type: 'STRING', def: '' });
   /* ---------- 処理ブロック。'{名前}'=値の入る欄、'{名前:a|b}'=選択肢、'{名前:@}'=このブロックの入力 ---------- */
@@ -34,6 +72,9 @@
   def('turn', 'スプライト', '向きを {D} にする', v => 'util.target.setDirection(' + NUM(v.D) + ');', 1);
   def('size', 'スプライト', '大きさを {S} にする', v => 'util.target.setSize(' + NUM(v.S) + ');', 1);
   def('show', 'スプライト', '表示を {M:表示する|隠す}', v => 'util.target.setVisible(' + (v.M == '表示する') + ');', 1);
+  def('image', '画像', '見た目を画像 {I:@img} にする', v => 'await this.setImage(util, ' + JSON.stringify(v.I) + ');', 1);
+  def('imagereset', '画像', '見た目を元のコスチュームに戻す', () => 'util.target.setCostume(util.target.currentCostume);', 1);
+  def('imageurl', '画像', '画像 {I:@img} のデータURL', v => '(this.images[' + JSON.stringify(v.I) + '] ?? "")');
   def('arg', '値', '入力 {A:@}', v => 'args[' + JSON.stringify(v.A || '') + ']');
   def('var', '値', '変数 {K}', v => '(this.vars[' + v.K + '] ?? 0)');
   def('item', '値', 'リスト {K} の {I} 番目', v => '((this.lists[' + v.K + '] || [])[' + NUM(v.I) + ' - 1] ?? "")');
@@ -54,7 +95,7 @@
   const SLOT = /\{(\w+)(?::([^}]*))?\}/g;
   const make = k => {
     const n = { k, v: {}, c: Array.from({ length: OPS[k].kids }, () => []) };
-    for (const [, name, opt] of OPS[k].label.matchAll(SLOT)) n.v[name] = opt && opt != '@' ? opt.split('|')[0] : '';
+    for (const [, name, opt] of OPS[k].label.matchAll(SLOT)) n.v[name] = opt && opt[0] != '@' ? opt.split('|')[0] : '';
     return n;
   };
   function expr(x) {
@@ -69,6 +110,8 @@
   const gen = list => (list || []).map(n => OPS[n.k] && OPS[n.k].stmt ? run(n, (n.c || []).map(x => gen(x).replace(/^(?=.)/gm, '  '))) + '\n' : '').join('');
   const bodyOf = b => b.mode == 'blocks' ? gen(b.steps).trimEnd() : b.body;
   const usesArgs = x => !x || typeof x != 'object' ? [] : x.k == 'arg' ? [x.v.A] : [...Object.values(x.v || {}), ...(x.c || []).flat()].flatMap(usesArgs);
+
+  const usesImage = x => !x || typeof x != 'object' ? [] : [...(x.k == 'image' || x.k == 'imageurl' ? [x.v.I] : []), ...Object.values(x.k ? x.v : x).concat(x.c || []).flatMap(usesImage)];
 
   function picker(stmt, label, f) {
     const s = el('select', { ariaLabel: label }, el('option', { value: '', textContent: label }));
@@ -86,7 +129,7 @@
       const [all, name, opt] = m, val = n.v[name];
       line.append(o.label.slice(last, m.index)); last = m.index + all.length;
       if (opt) {
-        const list = opt == '@' ? ['', ...names(b.text)] : opt.split('|');
+        const list = opt == '@' ? ['', ...names(b.text)] : opt == '@img' ? ['', ...(D.images || []).map(m => m.name)] : opt.split('|');
         const s = select(Object.fromEntries(list.map(x => [x, x || '選ぶ'])), val, v => { n.v[name] = v; changed(); });
         line.append(s);
       } else if (val && typeof val == 'object') {
@@ -137,7 +180,8 @@
       seen.add(b.op);
       if (b.mode == 'blocks') {
         if ((b.steps || []).flatMap(usesArgs).some(a => !names(b.text).includes(a))) out.push(at + '「入力」で、文にある [NAME] を選んでください');
-        if (b.type == 'HAT' && /\bawait\b/.test(bodyOf(b))) out.push(at + 'ハットブロックでは「秒待つ」を使えません');
+        if (b.type == 'HAT' && /\bawait\b/.test(bodyOf(b))) out.push(at + 'ハットブロックでは「秒待つ」「見た目を画像にする」を使えません');
+        if (usesImage(b.steps).some(a => !(D.images || []).some(m => m.name == a))) out.push(at + '使う画像を選んでください');
       }
       if (!b.text.trim()) out.push(at + '表示する文が空です');
       try { new Function('return async function(args, util){\n' + bodyOf(b) + '\n}'); } catch (e) { out.push(at + 'コードの文法エラー: ' + e.message); }
@@ -163,9 +207,27 @@
         '          text: ' + q(b.text) + ',\n          arguments: {\n' + args.join(',\n') + '\n          }\n        }';
     });
     const methods = D.blocks.map(b => '    ' + (/\bawait\b/.test(bodyOf(b)) ? 'async ' : '') + b.op + '(args, util) {\n' + bodyOf(b).replace(/^/gm, '      ') + '\n    }');
-    return '/*ESEXT:' + q(D).replace(/\*\//g, '*\\/') + '*/\n(function (Scratch) {\n  \'use strict\';\n  class Extension {\n    constructor() {\n      this.vars = Object.create(null);\n      this.lists = Object.create(null);\n    }\n    getInfo() {\n      return {\n' +
-      '        id: ' + q(D.id) + ',\n        name: ' + q(D.name) + ',\n        color1: ' + q(D.color) + ',\n        blocks: [\n' + blocks.join(',\n') + '\n        ],\n' +
-      '        menus: ' + q(menus) + '\n      };\n    }\n' + methods.join('\n') + '\n  }\n  Scratch.extensions.register(new Extension());\n})(Scratch);\n';
+    const images = Object.fromEntries((D.images || []).map(m => [m.name, m.data]));
+    const helper = D.blocks.some(b => /\bsetImage\b/.test(bodyOf(b))) ? `    async setImage(util, name) {
+      const src = this.images[name], target = util.target;
+      if (!src || target.isStage) return;
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      const renderer = Scratch.vm.renderer;
+      if (!this.skins[name]) this.skins[name] = renderer.createBitmapSkin(canvas, 2);
+      renderer.updateDrawableSkinId(target.drawableID, this.skins[name]);
+      Scratch.vm.runtime.requestRedraw();
+    }
+` : '';
+    const icons = D.icon ? '        blockIconURI: ' + q(D.icon) + ',\n        menuIconURI: ' + q(D.icon) + ',\n' : '';
+    return '/*ESEXT:' + q(D).replace(/\*\//g, '*\\/') + '*/\n(function (Scratch) {\n  \'use strict\';\n  class Extension {\n    constructor() {\n      this.vars = Object.create(null);\n      this.lists = Object.create(null);\n' + (D.images && D.images.length ? '      this.images = Object.assign(Object.create(null), ' + q(images) + ');\n      this.skins = Object.create(null);\n' : '') + '    }\n    getInfo() {\n      return {\n' +
+      '        id: ' + q(D.id) + ',\n        name: ' + q(D.name) + ',\n        color1: ' + q(D.color) + ',\n' + icons + '        blocks: [\n' + blocks.join(',\n') + '\n        ],\n' +
+      '        menus: ' + q(menus) + '\n      };\n    }\n' + methods.join('\n') + '\n' + helper + '  }\n  Scratch.extensions.register(new Extension());\n})(Scratch);\n';
   }
 
   function el(tag, props, ...kids) {
@@ -192,7 +254,7 @@
       const x = btn(b.text || '(空)', () => { cur = i; render(); }, 'blk ' + b.type + (i == cur ? ' on' : ''));
       x.style.background = D.color; return x;
     }));
-    $.out.value = code();
+    $.out.value = shorten(code());
     const p = problems();
     say(p.join('\n') || '文法チェックOK', p.length);
   }
@@ -210,7 +272,8 @@
     $.meta.replaceChildren(
       field('拡張機能の名前', input(D.name, v => D.name = v)),
       field('ID(半角英数字)', input(D.id, v => D.id = v)),
-      field('色', input(D.color, v => D.color = v, { type: 'color' })));
+      field('色', input(D.color, v => D.color = v, { type: 'color' })),
+      imagePanel(D, 960, render, t => say(t, 1)));
     $.form.replaceChildren();
     if (b) {
       $.args = el('div');
@@ -300,8 +363,14 @@
 #extmaker .line{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 #extmaker .slot{width:90px}
 #extmaker .line select{max-width:110px}
+#extmaker .images{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+#extmaker .images .row{align-items:center;overflow-wrap:anywhere}
+#extmaker .thumb{width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid #9bbbb5;border-radius:4px}
 #extmaker .msg{white-space:pre-wrap;margin:0}
 #extmaker .msg.bad{color:#b3261e}
+#extmaker main[hidden]{display:none}
+#extmaker .kinds{display:flex;flex-wrap:wrap;gap:4px;margin-right:8px}
+#extmaker .kinds button.on{background:#14302c;color:#fff;font-weight:700}
 @media(max-width:860px){#extmaker main{grid-template-columns:1fr}#extmaker section{flex-shrink:0}}`;
 
   function build() {
@@ -327,6 +396,25 @@
     for (const t of ['keydown', 'keyup']) root.addEventListener(t, e => e.stopPropagation());
     document.body.append(root);
     render();
+    if (G.WebExt) kindSwitch(head);
+  }
+  /* Scratchブロック拡張 / ブラウザ拡張機能 の切り替え。選んだ方は次回も使う */
+  function kindSwitch(head) {
+    const scratch = root.querySelector('main'), web = G.WebExt.mount(root);
+    const box = el('div', { className: 'kinds' });
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '作る拡張機能の種類');
+    const items = [['scratch', 'Scratchブロック拡張'], ['web', 'ブラウザ拡張機能']].map(([k, t]) => [k, btn(t, () => set(k))]);
+    const set = k => {
+      scratch.hidden = k == 'web'; web.hidden = k != 'web';
+      for (const [n, b] of items) { b.className = n == k ? 'on' : ''; b.setAttribute('aria-pressed', n == k); }
+      try { localStorage.setItem(KEY + '_kind', k); } catch (_) {}
+    };
+    box.append(...items.map(x => x[1]));
+    head.querySelector('h1').after(box);
+    let k = 'scratch';
+    try { if (localStorage.getItem(KEY + '_kind') == 'web') k = 'web'; } catch (_) {}
+    set(k);
   }
   const show = () => { build(); open = true; root.hidden = false; };
   const hide = () => { open = false; if (root) root.hidden = true; };
@@ -334,7 +422,7 @@
   const N = G.PaintNav;
   if (N) {
     try { IC.nv_ext = '<path d="M5 8h4a2.5 2.5 0 1 1 5 0h5v4a2.5 2.5 0 1 0 0 5v3H5z"/>'; } catch (_) {}
-    N.list.push(['ext', 'nv_ext', '拡張作成', '拡張機能エディター: Scratchの拡張機能を作る画面へ']);
+    N.list.push(['ext', 'nv_ext', '拡張作成', '拡張機能エディター: Scratch・ブラウザの拡張機能を作る画面へ']);
     const orig = N.go;
     N.go = function (t) {
       if (t === 'ext') { if (!open) { orig.call(N, 'costume'); show(); } return; }
@@ -344,10 +432,11 @@
   }
   const M = document.querySelector('#mbar');
   if (M) {
-    const b = el('button', { id: 'ext_open', type: 'button', className: 'mbtn', title: '拡張機能エディター: Scratchの拡張機能を作る', onclick: () => N.go('ext') });
+    const b = el('button', { id: 'ext_open', type: 'button', className: 'mbtn', title: '拡張機能エディター: Scratch・ブラウザの拡張機能を作る', onclick: () => N.go('ext') });
     b.innerHTML = (typeof ic === 'function' ? ic('nv_ext', 20) : '') + '<span>拡張作成</span>';
     const a = document.querySelector('#font_open');
     a ? a.after(b) : M.append(b);
   }
+  G.ExtImages = { panel: imagePanel, shorten };
   G.PaintExt = { open: show, close: hide, code };
 })(window);

@@ -76,7 +76,7 @@ function alphaAt(c,u,v){const r=info(c);let cvs,px,py;
 if(c.k=='b'){px=Math.floor(u*r.R);py=Math.floor(v*r.R);if(px<0||py<0||px>=c.w||py>=c.h)return 0;if(c._tp){px-=c._tp.ox;py-=c._tp.oy;cvs=c._tp.cv;if(px<0||py<0||px>=cvs.width||py>=cvs.height)return 0}else cvs=c.bc}
 else{if(!r.cv)return 0;px=Math.floor((u-r.bx)*r.S);py=Math.floor((v-r.by)*r.S);if(px<0||py<0||px>=r.cv.width||py>=r.cv.height)return 0;cvs=r.cv}
 if(RT){const sl=silOf(cvs);if(sl&&px<sl.w&&py<sl.h)return sl.a[py*sl.w+px]}
-try{return cvs.getContext('2d').getImageData(px,py,1,1).data[3]}catch(e){return 0}}
+try{return window.esPx(cvs).getImageData(px,py,1,1).data[3]}catch(e){return 0}}
 const alive=o=>!!(o.c&&CI.has(o.c));
 function lbox(o){const eb=H.extensionBox&&H.extensionBox(o);if(eb)return eb;if(!alive(o))return[-24,-24,24,24];const c=o.c,r=info(c),a=c.cx/r.R,b=c.cy/r.R;return[r.box[0]-a,r.box[1]-b,r.box[2]-a,r.box[3]-b]}
 /* 回転方法: all=自由に回転 / lr=左右のみ(左向きは左右反転) / none=回転しない。[角度, 左右反転(1か-1)] */
@@ -698,7 +698,7 @@ for(let j=0;j<Hh;j++){const py=y0+j,yo=py<=0||py>=360;for(let i=0;i<W;i++){if(D[
    ・文字(拡張機能)のオブジェクトなど、配列にできないものは従来の計算にする */
 let SIL=new WeakMap();/* canvas → {w,h,a:透明度の配列} (実行のたびに作り直す) */
 function silOf(cv){if(!cv)return null;let m=SIL.get(cv);const w=cv.width,h=cv.height;if(m&&m.w===w&&m.h===h)return m;if(!w||!h)return null;
-try{const d=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data,a=new Uint8Array(w*h);for(let i=0,j=3;i<a.length;i++,j+=4)a[i]=d[j];m={w,h,a};SIL.set(cv,m);return m}catch(e){return null}}
+try{const d=window.esPx(cv).getImageData(0,0,w,h).data,a=new Uint8Array(w*h);for(let i=0,j=3;i<a.length;i++,j+=4)a[i]=d[j];m={w,h,a};SIL.set(cv,m);return m}catch(e){return null}}
 /* オブジェクトの「ステージ座標 → 絵のピクセル」の一次式(px=ax*X+bx*Y+cx, py=ay*X+by*Y+cy)と透明度の配列 */
 function silPack(o){const c=o.c,r=info(c);let cvs,ku,ox,oy;
 if(c.k=='b'){if(r.empty)return{empty:1};if(c._tp){cvs=c._tp.cv;ox=c.cx-c._tp.ox;oy=c.cy-c._tp.oy}else{cvs=c.bc;ox=c.cx;oy=c.cy}ku=r.R}else{if(!r.cv||r.empty)return{empty:1};cvs=r.cv;ku=r.S;ox=(c.cx/r.R-r.bx)*r.S;oy=(c.cy/r.R-r.by)*r.S}
@@ -1929,7 +1929,7 @@ const RGBA=new WeakMap();/* 透明度の配列(SIL) → 同じ絵の RGBA */
 function colPack(o){const f=o.fx;if(o.vfx||(f&&(f.color||f.fisheye||f.whirl||f.pixelate||f.mosaic||f.bright))||!silOk(o))return null;
 const r=info(o.c);if(o.c.k=='v'&&!r.empty&&(!r.cv||r.hi))return null;
 const p=silPack(o);if(!p||p.empty)return p;let d=RGBA.get(p.a);
-if(!d){try{d=p.cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,p.w,p.h).data}catch(e){return null}RGBA.set(p.a,d)}
+if(!d){try{d=window.esPx(p.cv).getImageData(0,0,p.w,p.h).data}catch(e){return null}RGBA.set(p.a,d)}
 p.d=d;p.op=clamp(1-(o.ghost||0)/100,0,1);return p}
 /* 絵のピクセル番号。透明・範囲外は -1 */
 const pxAt=(p,X,Y)=>{const u=p.ax*X+p.bx*Y+p.cx,v=p.ay*X+p.by*Y+p.cy;if(u<0||v<0||u>=p.w||v>=p.h)return-1;const i=(v|0)*p.w+(u|0);return p.a[i]?i*4:-1};

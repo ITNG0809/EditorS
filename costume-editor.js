@@ -208,9 +208,8 @@ function cpDrop(c,v){c._tp=null;Object.defineProperty(c,'bc',{value:v,writable:t
 function cpReal(c){const t=c._tp,cv=document.createElement('canvas');cv.width=c.w;cv.height=c.h;if(t)cv.getContext('2d').drawImage(t.cv,t.ox,t.oy);cpDrop(c,cv);return cv}
 /* 画像の不透明部分だけを切り出して compact にする(全体サイズの画像を渡す読み込み用)。何も描かれていなければ空の小さなキャンバス */
 const cpScratch=document.createElement('canvas');
-/* 読み込み用: 透明な余白を切り落とした小さなキャンバスだけを残す。作業用キャンバスは1枚を使い回す */
-function cpTrim(c,im,w,h,ox,oy){if(cpScratch.width!==w||cpScratch.height!==h){cpScratch.width=w;cpScratch.height=h}const x=cpScratch.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,w,h);x.drawImage(im,0,0);
-const bb=bmBBox(cpScratch)||[0,0,1,1],t=document.createElement('canvas');t.width=bb[2]-bb[0];t.height=bb[3]-bb[1];t.getContext('2d').drawImage(cpScratch,-bb[0],-bb[1]);cpMake(c,t,ox+bb[0],oy+bb[1])}
+const pxTmp=document.createElement('canvas');let pxOf=null;
+window.esPx=src=>{if(src.getContext)return src.getContext('2d',{willReadFrequently:true});const x=pxTmp.getContext('2d',{willReadFrequently:true});if(pxOf!==src){pxTmp.width=src.width;pxTmp.height=src.height;x.drawImage(src,0,0);pxOf=src}return x};
 function cpFromFull(c,im,w,h){if(cpScratch.width!==w||cpScratch.height!==h){cpScratch.width=w;cpScratch.height=h}const x=cpScratch.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,w,h);x.drawImage(im,0,0);
 const bb=bmBBox(cpScratch);const t=document.createElement('canvas');if(!bb){t.width=1;t.height=1;cpMake(c,t,0,0);return}
 t.width=bb[2]-bb[0];t.height=bb[3]-bb[1];t.getContext('2d').drawImage(cpScratch,-bb[0],-bb[1]);cpMake(c,t,bb[0],bb[1])}
@@ -810,7 +809,7 @@ function dupAt(i){bcommit();const c=cs[i],n=mk(c.k,cpName(c.n));rs(n,st(c));cs.s
 async function delAt(i){const c0=cs[i];if(!c0)return;if(cs.length<2){await uiAlert('最後のコスチュームは削除できません');return}if(!await uiConfirm('コスチューム「'+c0.n+'」を削除しますか?\n(削除後に「戻す」で復元することはできません)'))return;i=cs.indexOf(c0);if(i<0||cs.length<2)return;if(i!=ci)bcommit();cs.splice(i,1);if(i<ci)ci--;else if(i==ci)ci=Math.min(ci,cs.length-1);sel=[];go(ci)}
 const VIS=new Set(),TIO='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{const t=e.target;if(e.isIntersecting){VIS.add(t);if(t._st)drawThumb(t)}else VIS.delete(t)}),{rootMargin:'300px'}):null;
 /* 画像のうち「透明度1以上(アルファ>0)」のピクセルがある範囲 [x0,y0,x1,y1](x1,y1は含まない)。何も描かれていなければ null */
-function bmBBox(src){const w=src.width,h=src.height;if(!w||!h)return null;const D=src.getContext('2d').getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+function bmBBox(src){if(!src.getContext)src=window.esPx(src).canvas;const w=src.width,h=src.height;if(!w||!h)return null;const D=src.getContext('2d').getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
 for(let y=0;y<h;y++){const o=y*w*4+3;let l=-1,r=-1;for(let x=0;x<w;x++)if(D[o+x*4]>0){if(l<0)l=x;r=x}if(l>=0){if(l<x0)x0=l;if(r>x1)x1=r;if(y<y0)y0=y;y1=y}}
 return x1<0?null:[x0,y0,x1+1,y1+1]}
 // 一覧のサムネイル用(ビットマップのみ)。編集中のコスチュームは選択中の持ち上げも含めて毎回計算、それ以外は結果を使い回す
@@ -1249,7 +1248,7 @@ c.w=Math.max(1,Math.round(vw*k));c.h=Math.max(1,Math.round(vh*k));c.cx=rx*k;c.cy
 const lost=!!R.querySelector('text,image');if((!c.sh.length||lost)&&R.querySelector('path,rect,circle,ellipse,line,polygon,polyline,image,text')){if(lost){c.sh.length=0;for(let i=W.length-1;i>=w0;i--)if(/(テキスト|画像)要素は未対応/.test(W[i]))W.splice(i,1)}const s={t:'img',x:c.w/2,y:c.h/2,r:0,w:c.w,h:c.h,src:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(t)))};ld(s);c.sh.push(s);W.push(q.name+(lost?': 文字・画像を含むため全体を画像として配置(個別編集不可)':': 図形に変換できず画像として配置(個別編集不可)'))}{const dx=240-c.cx,dy=180-c.cy;c.sh.forEach(s=>{s.x+=dx;s.y+=dy});c.w=480;c.h=360;c.cx=240;c.cy=180}c.org={t,rx,ry,sig:sigV(c)}} // 元のSVGを控える(編集していなければ、そのまま書き出す)
 
 else if(q.dataFormat=='png'||q.dataFormat=='jpg'||q.dataFormat=='jpeg'){const im=await new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=()=>ng(Error(q.name+': 画像を読み込めません'));i.src=URL.createObjectURL(new Blob([d],{type:'image/'+(q.dataFormat=='png'?'png':'jpeg')}))}),c=mk('b',q.name,1);
-const R=+q.bitmapResolution>0?+q.bitmapResolution:1;c.res=R;{const iw=im.naturalWidth,ih=im.naturalHeight,cX=isFinite(parseFloat(q.rotationCenterX))?+q.rotationCenterX:iw/2,cY=isFinite(parseFloat(q.rotationCenterY))?+q.rotationCenterY:ih/2,hx=Math.max(240*R,cX,iw-cX),hy=Math.max(180*R,cY,ih-cY),offX=Math.round(hx-cX),offY=Math.round(hy-cY);c.w=Math.max(Math.ceil(hx*2),offX+iw);c.h=Math.max(Math.ceil(hy*2),offY+ih);cpTrim(c,im,iw,ih,offX,offY);c.cx=cX+offX;c.cy=cY+offY;I.push(`${q.name}: ${iw}×${ih}px / 解像度${R} → 論理${+(iw/R).toFixed(2)}×${+(ih/R).toFixed(2)}`)}cs.push(c);URL.revokeObjectURL(im.src);im.onload=im.onerror=null;im.src=''}
+const R=+q.bitmapResolution>0?+q.bitmapResolution:1;c.res=R;{const iw=im.naturalWidth,ih=im.naturalHeight,cX=isFinite(parseFloat(q.rotationCenterX))?+q.rotationCenterX:iw/2,cY=isFinite(parseFloat(q.rotationCenterY))?+q.rotationCenterY:ih/2,hx=Math.max(240*R,cX,iw-cX),hy=Math.max(180*R,cY,ih-cY),offX=Math.round(hx-cX),offY=Math.round(hy-cY);c.w=Math.max(Math.ceil(hx*2),offX+iw);c.h=Math.max(Math.ceil(hy*2),offY+ih);cpMake(c,im,offX,offY);c.cx=cX+offX;c.cy=cY+offY;I.push(`${q.name}: ${iw}×${ih}px / 解像度${R} → 論理${+(iw/R).toFixed(2)}×${+(ih/R).toFixed(2)}`)}cs.push(c);im.onload=im.onerror=null}
 else W.push(q.name+': 未対応の形式('+q.dataFormat+')')}return out}finally{cs=k0;ci=k1}}
 const exOf=(t,Z)=>{const e={},snd={};for(const k in t)if(!['name','isStage','costumes','currentCostume'].includes(k))e[k]=t[k];
 const L=[];(Array.isArray(t.sounds)?t.sounds:[]).forEach(x=>{const fn=x.md5ext||(x.assetId+'.'+x.dataFormat),f=Z[fn];if(f){snd[fn]=f;L.push(Object.assign({},x,{md5ext:fn}))}});e.sounds=L;return{ex:e,snd}};

@@ -197,7 +197,7 @@ const curFont=()=>{const f=FL[+$('#fn').value]||FL[0];ensureWeb(f);return f.css}
 // ビットマップの座標系: c.w/c.h/c.cx/c.cy はすべて「実ピクセル」単位。論理(Scratch)サイズ = 実ピクセル ÷ c.res。
 // 新規ビットマップは res=2(実960×720=論理480×360)。ベクターは常に res=1。
 const BR=2,RS=c=>c&&+c.res>0?+c.res:1;
-function mk(k,n){const R=k=='b'?BR:1,c={n,k,w:480*R,h:360*R,cx:240*R,cy:180*R,res:R,sh:[],u:[],r:[]};if(k=='b'){c.bc=document.createElement('canvas');c.bc.width=c.w;c.bc.height=c.h}return c}
+function mk(k,n,noBc){const R=k=='b'?BR:1,c={n,k,w:480*R,h:360*R,cx:240*R,cy:180*R,res:R,sh:[],u:[],r:[]};if(k=='b'&&!noBc){c.bc=document.createElement('canvas');c.bc.width=c.w;c.bc.height=c.h}return c}
 /* ---- 元サイズ保持(compact)ビットマップ ----
    ビットマップのコスチュームは、ステージ全体サイズ(解像度2なら960×720)のキャンバスで編集する作りだが、
    読み込んだだけ・動かすだけの絵まで全部そのサイズで持つと、数百枚で1GB以上のメモリになる。
@@ -208,6 +208,9 @@ function cpDrop(c,v){c._tp=null;Object.defineProperty(c,'bc',{value:v,writable:t
 function cpReal(c){const t=c._tp,cv=document.createElement('canvas');cv.width=c.w;cv.height=c.h;if(t)cv.getContext('2d').drawImage(t.cv,t.ox,t.oy);cpDrop(c,cv);return cv}
 /* 画像の不透明部分だけを切り出して compact にする(全体サイズの画像を渡す読み込み用)。何も描かれていなければ空の小さなキャンバス */
 const cpScratch=document.createElement('canvas');
+/* 読み込み用: 透明な余白を切り落とした小さなキャンバスだけを残す。作業用キャンバスは1枚を使い回す */
+function cpTrim(c,im,w,h,ox,oy){if(cpScratch.width!==w||cpScratch.height!==h){cpScratch.width=w;cpScratch.height=h}const x=cpScratch.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,w,h);x.drawImage(im,0,0);
+const bb=bmBBox(cpScratch)||[0,0,1,1],t=document.createElement('canvas');t.width=bb[2]-bb[0];t.height=bb[3]-bb[1];t.getContext('2d').drawImage(cpScratch,-bb[0],-bb[1]);cpMake(c,t,ox+bb[0],oy+bb[1])}
 function cpFromFull(c,im,w,h){if(cpScratch.width!==w||cpScratch.height!==h){cpScratch.width=w;cpScratch.height=h}const x=cpScratch.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,w,h);x.drawImage(im,0,0);
 const bb=bmBBox(cpScratch);const t=document.createElement('canvas');if(!bb){t.width=1;t.height=1;cpMake(c,t,0,0);return}
 t.width=bb[2]-bb[0];t.height=bb[3]-bb[1];t.getContext('2d').drawImage(cpScratch,-bb[0],-bb[1]);cpMake(c,t,bb[0],bb[1])}
@@ -374,7 +377,7 @@ o.getContext('2d').putImageData(out,0,0);x.putImageData(im,X,Y);b.cvs=o;b.px=n}
 function bcommit(){const b=sel[0];if(!b||b.t!='bs')return;if(b.cvs)stampSel(C().bc.getContext('2d'),b);sel=[];fin()}
 function region(b){const[X,Y,w,h]=b.src,o=document.createElement('canvas');o.width=w;o.height=h;o.getContext('2d').drawImage(C().bc,-X,-Y);return o}
 function bake(b){const W=Math.max(1,Math.ceil(Math.abs(b.w*Math.cos(b.r))+Math.abs(b.h*Math.sin(b.r)))),H=Math.max(1,Math.ceil(Math.abs(b.w*Math.sin(b.r))+Math.abs(b.h*Math.cos(b.r)))),o=document.createElement('canvas');o.width=W;o.height=H;stampSel(o.getContext('2d'),{cvs:b.cvs||region(b),x:W/2,y:H/2,r:b.r,fx:b.fx,fy:b.fy,w:b.w,h:b.h});return o}
-function flatURL(c){const o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);return o.toDataURL()}
+function flatURL(c){const o=document.createElement('canvas');o.width=c.w;o.height=c.h;dc(o.getContext('2d'),c);const u=o.toDataURL();o.width=o.height=0;return u}
 function outline(P,r){const Q=[P[0]];P.forEach(p=>{const l=Q[Q.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=Math.max(1.5,r*.3))Q.push(p)});const e=P[P.length-1],l0=Q[Q.length-1];
 if(Q.length<2)Q.push([Q[0][0]+.01,Q[0][1]]);else if(Math.hypot(e[0]-l0[0],e[1]-l0[1])>.5)Q.push(e);
 const n=Q.length,N=Q.map((p,i)=>{const a=Q[Math.max(i-1,0)],b=Q[Math.min(i+1,n-1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[-dy/l,dx/l]});
@@ -723,7 +726,7 @@ $('#bclean').onclick=cleanAlpha;
 function flood(c,px,py,col){const im=floodCalc(c,px,py,col);if(im)c.bc.getContext('2d').putImageData(im,0,0)}
 // ===== UI =====
 function fin(){if(window.BL)BL.fin();ONG++;if(fin.k!=C().k){fin.k=C().k;const v=C().k=='v';if(!(v?TV:TB).includes(tool))tool=v?'sel':'brush';if(!v)sel=sel.filter(s=>s.t=='bs');tools()}thumbs();sync();draw();clearTimeout(fin.t);fin.t=setTimeout(bkRun,1200)}
-function bkRun(){const t0=performance.now();for(const c of AC()){if(c.k=='b'&&c!==C()&&!c._fu){c._fu=flatURL(c);if(performance.now()-t0>14){fin.t=setTimeout(bkRun,40);return}}}let n=0;for(const c of AC())if(c._fu)n+=c._fu.length;if(n>4.2e6)return;try{localStorage.setItem('ced_bk',ser(1))}catch(e){}}
+function bkRun(){const t0=performance.now();let total=0;for(const c of AC())if(c._fu)total+=c._fu.length;for(const c of AC()){if(c.k=='b'&&c!==C()&&!c._fu){if(total>4.2e6)return;c._fu=flatURL(c);total+=c._fu.length;if(performance.now()-t0>14){fin.t=setTimeout(bkRun,40);return}}}let n=0;for(const c of AC())if(c._fu)n+=c._fu.length;if(n>4.2e6)return;try{localStorage.setItem('ced_bk',ser(1))}catch(e){}}
 const TS={sel:'選択',rsh:'点編集',brush:'ブラシ',pen:'ペン',eras:'消しゴム',fill:'塗り',txt:'文字',line:'線',ell:'楕円',rect:'四角',poly:'多角形',shp:'図形',arw:'矢印',cut:'分割',hand:'移動',ctr:'中心',pick:'抽出',brect:'四角',bell:'楕円',bline:'線',bsel:'範囲'},TK={sel:'V',rsh:'A',brush:'B',pen:'P',eras:'E',txt:'T'},TG={rsh:1,txt:1,arw:1,bsel:1,pick:1,bline:1};
 function tools(){const c=C();pvClear();$('#tools').innerHTML='';(c.k=='v'?TV:TB).forEach(k=>{const b=document.createElement('button');setB(b,k,TN[k]+(TK[k]?' ['+TK[k]+']':''),TS[k]);b.setAttribute('aria-pressed',k==tool);b.className=k==tool?'on':'';b.onclick=()=>{if(C().k=='b')bcommit();tool=k;swNorm();selPt=-1;if(k!='sel'&&k!='rsh'&&k!='bsel')sel=[];tools();sync();draw()};$('#tools').append(b);if(TG[k])$('#tools').insertAdjacentHTML('beforeend','<i class="tsep"></i>')})}
 const dis=(i,v)=>{$('#'+i).disabled=!!v};
@@ -1245,8 +1248,8 @@ const vb=(R.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number),ok=v
 c.w=Math.max(1,Math.round(vw*k));c.h=Math.max(1,Math.round(vh*k));c.cx=rx*k;c.cy=ry*k;cs.push(c);ci=cs.length-1;sel=[];const w0=W.length;svgImport(t);c.u=[];c.r=[];
 const lost=!!R.querySelector('text,image');if((!c.sh.length||lost)&&R.querySelector('path,rect,circle,ellipse,line,polygon,polyline,image,text')){if(lost){c.sh.length=0;for(let i=W.length-1;i>=w0;i--)if(/(テキスト|画像)要素は未対応/.test(W[i]))W.splice(i,1)}const s={t:'img',x:c.w/2,y:c.h/2,r:0,w:c.w,h:c.h,src:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(t)))};ld(s);c.sh.push(s);W.push(q.name+(lost?': 文字・画像を含むため全体を画像として配置(個別編集不可)':': 図形に変換できず画像として配置(個別編集不可)'))}{const dx=240-c.cx,dy=180-c.cy;c.sh.forEach(s=>{s.x+=dx;s.y+=dy});c.w=480;c.h=360;c.cx=240;c.cy=180}c.org={t,rx,ry,sig:sigV(c)}} // 元のSVGを控える(編集していなければ、そのまま書き出す)
 
-else if(q.dataFormat=='png'||q.dataFormat=='jpg'||q.dataFormat=='jpeg'){const im=await new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=()=>ng(Error(q.name+': 画像を読み込めません'));i.src=URL.createObjectURL(new Blob([d],{type:'image/'+(q.dataFormat=='png'?'png':'jpeg')}))}),c=mk('b',q.name);
-const R=+q.bitmapResolution>0?+q.bitmapResolution:1;c.res=R;{const iw=im.naturalWidth,ih=im.naturalHeight,cX=isFinite(parseFloat(q.rotationCenterX))?+q.rotationCenterX:iw/2,cY=isFinite(parseFloat(q.rotationCenterY))?+q.rotationCenterY:ih/2,hx=Math.max(240*R,cX,iw-cX),hy=Math.max(180*R,cY,ih-cY),offX=Math.round(hx-cX),offY=Math.round(hy-cY);c.w=Math.max(Math.ceil(hx*2),offX+iw);c.h=Math.max(Math.ceil(hy*2),offY+ih);{const t=document.createElement('canvas');t.width=iw;t.height=ih;t.getContext('2d').drawImage(im,0,0);cpMake(c,t,offX,offY)}c.cx=cX+offX;c.cy=cY+offY;I.push(`${q.name}: ${iw}×${ih}px / 解像度${R} → 論理${+(iw/R).toFixed(2)}×${+(ih/R).toFixed(2)}`)}cs.push(c);URL.revokeObjectURL(im.src)}
+else if(q.dataFormat=='png'||q.dataFormat=='jpg'||q.dataFormat=='jpeg'){const im=await new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=()=>ng(Error(q.name+': 画像を読み込めません'));i.src=URL.createObjectURL(new Blob([d],{type:'image/'+(q.dataFormat=='png'?'png':'jpeg')}))}),c=mk('b',q.name,1);
+const R=+q.bitmapResolution>0?+q.bitmapResolution:1;c.res=R;{const iw=im.naturalWidth,ih=im.naturalHeight,cX=isFinite(parseFloat(q.rotationCenterX))?+q.rotationCenterX:iw/2,cY=isFinite(parseFloat(q.rotationCenterY))?+q.rotationCenterY:ih/2,hx=Math.max(240*R,cX,iw-cX),hy=Math.max(180*R,cY,ih-cY),offX=Math.round(hx-cX),offY=Math.round(hy-cY);c.w=Math.max(Math.ceil(hx*2),offX+iw);c.h=Math.max(Math.ceil(hy*2),offY+ih);cpTrim(c,im,iw,ih,offX,offY);c.cx=cX+offX;c.cy=cY+offY;I.push(`${q.name}: ${iw}×${ih}px / 解像度${R} → 論理${+(iw/R).toFixed(2)}×${+(ih/R).toFixed(2)}`)}cs.push(c);URL.revokeObjectURL(im.src);im.onload=im.onerror=null;im.src=''}
 else W.push(q.name+': 未対応の形式('+q.dataFormat+')')}return out}finally{cs=k0;ci=k1}}
 const exOf=(t,Z)=>{const e={},snd={};for(const k in t)if(!['name','isStage','costumes','currentCostume'].includes(k))e[k]=t[k];
 const L=[];(Array.isArray(t.sounds)?t.sounds:[]).forEach(x=>{const fn=x.md5ext||(x.assetId+'.'+x.dataFormat),f=Z[fn];if(f){snd[fn]=f;L.push(Object.assign({},x,{md5ext:fn}))}});e.sounds=L;return{ex:e,snd}};
@@ -1273,7 +1276,7 @@ msg='.sb3から'+SPS.filter(s=>!s.stage).length+'個のスプライト'+(SPS.som
 else if(mode=='new'){const b=built[0];b.stage=false;b.n=spUnique(b.n);SPS.push(b);spSwitch(SPS.length-1);msg='.sprite3から新しいスプライト「'+b.n+'」(コスチューム'+b.cs.length+'個)を追加しました。'}
 else{const n0=cs.length,add=built[0].cs;cs.push(...add);ci=Math.min(ci,cs.length-1);list.force=1;go(n0);spUI();msg='.sprite3から'+add.length+'個のコスチュームを現在のスプライトに追加しました。'}
 if(mode!='add'&&window.SCN&&window.SCN.H.importScratch){const result=window.SCN.H.importScratch(built,{replace:mode=='replace',name:file.name});msg+='\nプログラミングに'+result.objects+'個の対象と'+result.scripts+'本のスクリプトを反映しました。「プログラミング」の緑の旗で実行できます。';W.push(...result.warnings)}
-progEnd();await uiAlert(msg+'\nSVGは図形ごとに編集できます(未対応要素は除く)。PNGはビットマップです。'+(mode!='add'?'\n対応ブロックはプログラミング画面で編集・実行できます。元のScratchブロック・変数・サウンド定義も書き出し用に保持します。':'\n「コスチュームを追加」は画像のみです。プログラムも取り込む場合は「新しいスプライトとして追加」を選んでください。')+(I.length?'\n\n画像サイズ(実ピクセル → 論理サイズ):\n・'+I.join('\n・'):'')+(W.length?'\n\n注意:\n・'+[...new Set(W)].join('\n・'):''))}
+progEnd();await uiAlert(msg+'\nSVGは図形ごとに編集できます(未対応要素は除く)。PNGはビットマップです。'+(mode!='add'?'\n対応ブロックはプログラミング画面で編集・実行できます。元のScratchブロック・変数・サウンド定義も書き出し用に保持します。':'\n「コスチュームを追加」は画像のみです。プログラムも取り込む場合は「新しいスプライトとして追加」を選んでください。')+(I.length?'\n\n画像サイズ(実ピクセル → 論理サイズ):\n・'+I.slice(0,8).join('\n・')+(I.length>8?'\n…ほか'+(I.length-8)+'件':''):'')+(W.length?'\n\n注意:\n・'+[...new Set(W)].join('\n・'):''))}
 catch(x){progEnd();list.force=1;try{go(Math.min(ci,cs.length-1))}catch(e){}spUI();await uiAlert('.sprite3 / .sb3の読み込みに失敗しました。現在のデータは変更されていません。\n'+x.message)}
 finally{progEnd();svgImport.q=0}}
 $('#czo').onclick=()=>czout();$('#czi').onclick=()=>$('#czf').click();$('#czf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)czin(f)};

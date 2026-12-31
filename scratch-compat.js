@@ -949,7 +949,7 @@
         }
         if (opcode === "argument_reporter_boolean" && !proc?.byName.has(field(node, "VALUE"))) {
           /* 定義の外の「is TurboWarp?」。「(false)」付きは、このエディターでfalseを選んで書き出した物 */
-          const m = /^is turbowarp\?( \(false\))?$/i.exec(field(node, "VALUE"));
+          const m = /^is (?:turbowarp|compiled)\?( \(false\))?$/i.exec(field(node, "VALUE"));
           if (m) return { op: "sense_isturbo", in: { V: m[1] ? "false" : "true" } };
         }
         if (
@@ -1060,10 +1060,7 @@
       }
       const scripts = Object.entries(graph)
         .filter(([, n]) => n && !Array.isArray(n) && n.topLevel && !n.shadow)
-        .sort(
-          ([, a], [, b]) =>
-            (Number(a.y) || 0) - (Number(b.y) || 0) || (Number(a.x) || 0) - (Number(b.x) || 0),
-        )
+        /* 並べ替えない: Scratchはファイルに入っている順で同じハットのスクリプトを始める(位置順にすると結果が変わる作品がある) */
         .slice(0, 300)
         .map(([id, node]) => {
           const proc = [...procedures.values()].find((p) => p.root === node);

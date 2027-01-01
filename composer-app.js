@@ -289,7 +289,7 @@ $('projectName').addEventListener('change',()=>{S.projectName=String($('projectN
 const snap=()=>JSON.stringify(S,function(k,v){return(k==='notes'&&this&&this.wave!==undefined)?undefined:v});
 function pushUndoSnap(s){if(EMBED_AUTO){autoPostParent('undo-push',{snap:s});return}undo.push(s);if(undo.length>100)undo.shift();redo=[]}
 function pushUndo(){pushUndoSnap(snap())}
-function restore(j){S=JSON.parse(j);normS();if(!S.projectName)S.projectName='BGM';sel=Math.min(sel,S.tracks.length-1);selNote=null;selSet.clear();$('bpm').value=S.bpm;updateTabTitle();renderTracks();draw();dirty();try{libSyncProject().catch(()=>{})}catch(_){}}
+function restore(j){S=JSON.parse(j);normS();if(!S.projectName)S.projectName='BGM';sel=Math.min(sel,S.tracks.length-1);selNote=null;selSet.clear();$('bpm').value=S.bpm;updateTabTitle();window.jkSync&&window.jkSync();renderTracks();draw();dirty();try{libSyncProject().catch(()=>{})}catch(_){}}
 let PROJ_UNSAVED=false,__bootDone=false; // 未保存の変更あり。ブラウザ内への自動保存は廃止(デバイスへの保存でクリア)
 function dirty(){NC=null;try{warmSoon()}catch(_){}AC=null;ADC=new Map();if(typeof autoResyncSoon==='function')autoResyncSoon();try{refreshAutoMarks()}catch(_){}$('st').textContent='未保存の変更あり';PROJ_UNSAVED=true;window.__BGMQueueSharedSync?.()}
 const dbp=new Promise((res,rej)=>{
@@ -2495,7 +2495,7 @@ function resetProject(){
   for(const t of S.tracks){for(const e of (t.fx||[])){const n=FXN.get(e);if(n&&n.ds){try{n.ds()}catch(_){}}}const c=CH.get(t);if(c){for(const k of ['pan','vg','eg']){try{c[k]&&c[k].disconnect()}catch(_){}}}}
   for(const tr of AT()){const g=AG.get(tr);if(g){try{g.disconnect()}catch(_){}}}
   bgmProjectHandle=null;S=fresh();updateTabTitle();sel=0;selNote=null;selSet.clear();sSel=null;selA=null;aSel=null;asel=new Set();EA=null;EQ=null;eaId=null;eqId=null;drag=null;playBeat=0;lastDur=1;bufObj=null;
-  normS();LIBVER++;$('bpm').value=S.bpm;roll.scrollLeft=0;renderTracks();draw();dirty();upPos();$('st').textContent='プロジェクトをリセットしました(↶ で元に戻せます)'}
+  normS();LIBVER++;$('bpm').value=S.bpm;window.jkSync&&window.jkSync();roll.scrollLeft=0;renderTracks();draw();dirty();upPos();$('st').textContent='プロジェクトをリセットしました(↶ で元に戻せます)'}
 $('reset').onclick=resetProject;
 /* ---------- アイコンボタン: 状態表示 / ツールチップ / アクセシビリティ ---------- */
 const ico=n=>'<svg class="ic" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
@@ -3793,7 +3793,7 @@ window.PianoKeys={get cfg(){return Object.assign({},cfg)},redraw:drawKeys,press}
   if(window.parent===window)document.body.insertBefore(menu,header);
   const dropdown=document.createElement('div');dropdown.id='lmmsDropdown';dropdown.hidden=true;document.body.appendChild(dropdown);
   const menus={
-    project:[['新規プロジェクト','lmms-new'],['プロジェクトを開く…','lmms-open'],['最近使ったプロジェクトを開く','lmms-open-recent'],['プロジェクトを保存','lmms-save'],['名前を付けて保存…','lmms-saveas'],['区切り','separator'],['音声を書き出す…','lmms-export-audio'],['MIDIを書き出す','mexp'],['MIDIを読み込む…','mimp']],
+    project:[['新規プロジェクト','lmms-new'],['プロジェクトを開く…','lmms-open'],['最近使ったプロジェクトを開く','lmms-open-recent'],['プロジェクトを保存','lmms-save'],['名前を付けて保存…','lmms-saveas'],['ジャケット…','jkBtn'],['区切り','separator'],['音声を書き出す…','lmms-export-audio'],['MIDIを書き出す','mexp'],['MIDIを読み込む…','mimp']],
     edit:[['元に戻す','undo'],['やり直す','redo'],['全選択','sall'],['選択項目を削除','del']],
     view:[['Song Editor を開く','lmms-song-window'],['Piano Roll を開く','lmms-roll-window'],['選択トラックの音源設定','lmms-inst-window'],['Browser を表示 / 非表示','lmms-browser'],['Mixer を表示 / 非表示','lmms-mixer'],['編集ツールバー','lmms-toolbar'],['ベロシティレーン','lmms-velocity']],
     tools:[['SoundFont ライブラリ','sflB'],['自作エフェクト','fxs'],['MIDI 読み込み','mimp'],['MIDI 書き出し','mexp']],
@@ -4380,7 +4380,7 @@ const nextName=()=>{const used=new Set(SC.list.map(s=>s.name));for(let n=1;n<100
 const newId=()=>'sc'+uid();
 const hash=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)}return (h>>>0).toString(36)+s.length.toString(36)};
 /* 「音として同じか」を見分ける印。表示だけの項目(編集中のパターン・作品名・折りたたみ)は含めない */
-const sigRep=function(k,v){if(k==='notes'&&this&&this.wave!==undefined)return undefined;return(k==='edit'||k==='projectName'||k==='collapsed')?undefined:v};
+const sigRep=function(k,v){if(k==='notes'&&this&&this.wave!==undefined)return undefined;return(k==='cover'||k==='edit'||k==='projectName'||k==='collapsed')?undefined:v};
 const sigOfLive=()=>{syncBuf();return hash(JSON.stringify(S,sigRep))};
 const sigOfJson=j=>{try{return hash(JSON.stringify(JSON.parse(j),sigRep))}catch(_){return ''}};
 const sigOf=sc=>{if(sc.id===SC.cur)return sigOfLive();if(!sc.sig)sc.sig=sigOfJson(sc.json);return sc.sig};
@@ -4403,7 +4403,9 @@ function applyScene(json,keepName){
   try{for(const t of S.tracks){for(const e of (t.fx||[])){const n=FXN.get(e);if(n&&n.ds){try{n.ds()}catch(_){}}}const c=CH.get(t);if(c){for(const k of ['pan','vg','eg']){try{c[k]&&c[k].disconnect()}catch(_){}}}}
     for(const tr of AT()){const g=AG.get(tr);if(g){try{g.disconnect()}catch(_){}}}}catch(_){}
   sSel=null;selA=null;aSel=null;asel=new Set();EA=null;EQ=null;eaId=null;eqId=null;drag=null;playBeat=0;lastDur=1;bufObj=null;sel=0;selNote=null;selSet.clear();
+  const cover=S.cover; // ジャケットは曲ファイル全体で1つ(シーンを切り替えても同じ)
   restore(json);
+  if(cover)S.cover=cover;else delete S.cover;window.jkSync&&window.jkSync();
   if(keepName){S.projectName=keepName;$('projectName').value=keepName;updateTabTitle()}
   EP=S.patterns.find(p=>p.id===S.edit)||S.patterns[0]||null;bufObj=null;NC=null;AC=null;ADC=new Map();
   try{LIBVER++}catch(_){}
@@ -4581,4 +4583,65 @@ init();
   const end=()=>{if(st&&st.now){try{localStorage.setItem(KEY,st.now)}catch(_){}}st=null};
   grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);
   grip.addEventListener('dblclick',()=>{set(0);try{localStorage.removeItem(KEY)}catch(_){}});
+})();
+
+/* ================================================================
+   曲ファイルのジャケット。S.cover に画像(data URL)を持つので、.bgmnp / JSON の保存と読み込みにそのまま含まれる。
+   取得元は「画像ファイル」と「コスチュームエディター」(親ページに postMessage で頼む)。
+   ================================================================ */
+(()=>{
+  const btn=document.getElementById('jkBtn');if(!btn)return;
+  const MAX=512,embedded=window.parent!==window;
+  const ok=v=>typeof v==='string'&&v.startsWith('data:image/');
+  const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+  const dlg=el('dialog',{id:'jkDlg'}),view=el('div',{className:'jk-view'}),msg=el('p',{className:'jk-msg'}),list=el('div',{className:'jk-list'});
+  const file=el('input',{type:'file',accept:'image/*',hidden:true});
+  const b=(text,fn)=>el('button',{type:'button',className:'ib lbl',textContent:text,onclick:fn});
+  const fromCostume=b('コスチュームから選ぶ',()=>{list.textContent='';msg.textContent='一覧を取得中…';ask('jk-list')});
+  fromCostume.hidden=!embedded;
+  const remove=b('外す',()=>set(null));
+  dlg.append(el('h3',{textContent:'ジャケット'}),view,el('div',{className:'jk-row'},b('画像を読み込む',()=>file.click()),fromCostume,remove,b('閉じる',()=>dlg.close())),msg,list,file);
+  document.body.append(dlg);
+  for(const t of ['keydown','keyup'])dlg.addEventListener(t,e=>e.stopPropagation());
+  window.jkSync=()=>{
+    const src=ok(S.cover)?S.cover:null;
+    for(const [box,empty] of [[btn,'♪'],[view,'ジャケットなし']])box.replaceChildren(src?el('img',{src,alt:'ジャケット'}):el('span',{textContent:empty}));
+    remove.disabled=!src;
+  };
+  function set(url){
+    if((S.cover||null)===url)return;
+    pushUndo();if(url)S.cover=url;else delete S.cover;
+    window.jkSync();dirty();msg.textContent=url?'設定しました。プロジェクトを保存するとファイルに入ります':'外しました';
+  }
+  async function use(blob){
+    const u=URL.createObjectURL(blob);
+    try{
+      const img=new Image();img.src=u;await img.decode();
+      const w=img.naturalWidth||MAX,h=img.naturalHeight||MAX;
+      let k=MAX/Math.max(w,h);const pixel=k>=2;if(k>1)k=pixel?Math.floor(k):1; // 小さいドット絵は整数倍でくっきり拡大
+      const c=el('canvas',{width:Math.max(1,Math.round(w*k)),height:Math.max(1,Math.round(h*k))}),x=c.getContext('2d');
+      x.imageSmoothingEnabled=!pixel;x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);
+      let url=c.toDataURL('image/png');
+      if(url.length>400000){x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);url=c.toDataURL('image/jpeg',.88)} // 大きい写真は軽くする
+      set(url);
+    }catch(_){msg.textContent='画像を読み込めませんでした'}
+    finally{URL.revokeObjectURL(u)}
+  }
+  file.onchange=()=>{const f=file.files[0];file.value='';if(f)use(f)};
+  const ask=(type,extra)=>window.parent.postMessage({ns:'editors-composer',v:1,type,...extra},'*');
+  addEventListener('message',e=>{
+    const m=e.data;if(!embedded||e.source!==window.parent||!m||m.ns!=='editors-composer'||m.v!==1)return;
+    if(m.type==='jk-list'){
+      list.textContent='';msg.textContent=m.error||(m.list.length?'使うコスチュームを押してください':'コスチュームがありません');
+      for(const s of m.list||[]){
+        list.append(el('h4',{textContent:s.name}));
+        for(const c of s.costumes)list.append(b(c.name,()=>{msg.textContent='取り込み中…';ask('jk-get',{i:s.i,j:c.j})}));
+      }
+    }else if(m.type==='jk-asset'){
+      if(m.error){msg.textContent=m.error;return}
+      list.textContent='';use(new Blob([m.data],{type:m.ext==='svg'?'image/svg+xml':'image/png'}));
+    }
+  });
+  btn.onclick=()=>{msg.textContent='';list.textContent='';window.jkSync();dlg.showModal()};
+  window.jkSync();
 })();

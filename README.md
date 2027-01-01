@@ -978,3 +978,6 @@ Skins・Clones Plus・Looks Plus・Assets に対応しています(Assetsの「�
 ## ピアノの音
 プログラミングエディターのピアノは `piano-samples.js` の録音を使う。
 Salamander Grand Piano V3 (Alexander Holm), CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ 。モノラル・22050Hzに変換し、冒頭3秒を切り出して音量を調整した。公開するときもこの表記を残すこと。
+
+## 作曲エディター: 曲のジャケット
+作品名の横の「♪」ボタン（ファイルメニューの「ジャケット…」でも可）から、画像ファイルかコスチュームエディターのコスチュームを設定できます。画像は最大512pxにして .bgmnp / JSON に保存します（WAV・MIDIには入りません）。ジャケットは曲ファイルごとに1つで、全シーン共通です。

@@ -110,6 +110,19 @@
       root.querySelector(".cp-menus").hidden = false;
     } else if (m.type === "project-name") {
       root.querySelector(".cp-project b").textContent = String(m.name || "BGM");
+    } else if (m.type === "jk-list") {
+      // ジャケット用: コスチュームエディターの一覧を渡す
+      try {
+        post("jk-list", { list: global.CEIO.fontList() });
+      } catch (err) {
+        post("jk-list", { list: [], error: "コスチュームの一覧を取得できませんでした: " + err.message });
+      }
+    } else if (m.type === "jk-get") {
+      // ジャケット用: 選んだコスチュームの画像を渡す
+      Promise.resolve()
+        .then(() => global.CEIO.fontAsset(m.i, m.j))
+        .then((a) => post("jk-asset", { data: a.data, ext: a.ext }))
+        .catch((err) => post("jk-asset", { error: "コスチュームを取り込めませんでした: " + err.message }));
     } else if (m.type === "send-song") {
       // 作曲エディターの「音エディターへ」: 曲を音にして音エディターで開く
       const SE = global.PaintSoundEditor;

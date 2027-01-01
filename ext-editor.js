@@ -247,6 +247,28 @@
   };
   const say = (t, bad) => { $.msg.textContent = t; $.msg.className = 'msg' + (bad ? ' bad' : ''); };
 
+  /* プログラミングエディターと同じ描画で、全ブロックを表示する */
+  function preview() {
+    const H = G.SCN && G.SCN.H;
+    if (!H || !H.previewBlock) return $.pv.replaceChildren('プレビューを表示できません(プログラミングエディターを読み込めていません)');
+    $.pv.replaceChildren(el('b', { textContent: 'プレビュー: ' + D.name }), ...D.blocks.map((b, i) => {
+      const inp = {}, values = {}, menus = {}, keys = {};
+      names(b.text).forEach((n, x) => {
+        const a = argOf(b, n), k = keys[n] = 'A' + x;
+        if (a.type == 'MENU') {
+          const items = String(a.def).split(/[,、]/).map(s => s.trim()).filter(Boolean), m = 'preview:' + k;
+          menus[m] = items.length ? items : ['-']; inp[k] = ['m', m]; values[k] = menus[m][0];
+        } else {
+          inp[k] = [{ NUMBER: 'n', ANGLE: 'n', COLOR: 'c', BOOLEAN: 'b' }[a.type] || 's'];
+          if (a.type != 'BOOLEAN') values[k] = a.type == 'NUMBER' || a.type == 'ANGLE' ? Number(a.def) || 0 : String(a.def);
+        }
+      });
+      const tpl = b.text.replace(/\[([A-Za-z0-9_]+)\]/g, (m, n) => '[' + keys[n] + ']');
+      const view = el('div', { inert: true }, H.previewBlock({ COMMAND: 'stack', REPORTER: 'r', BOOLEAN: 'b', HAT: 'hat' }[b.type] || 'stack', tpl, inp, values, D.color, menus));
+      return el('div', { className: 'pvb' + (i == cur ? ' on' : ''), onclick: () => { cur = i; render(); } }, view);
+    }));
+  }
+
   /* 入力中はフォームを作り直さず、一覧・引数・コードだけ更新する(フォーカスを保つため) */
   function changed() {
     try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (_) { say('自動保存できませんでした。「.jsを保存」で残してください', 1); }
@@ -254,6 +276,7 @@
       const x = btn(b.text || '(空)', () => { cur = i; render(); }, 'blk ' + b.type + (i == cur ? ' on' : ''));
       x.style.background = D.color; return x;
     }));
+    preview();
     $.out.value = shorten(code());
     const p = problems();
     say(p.join('\n') || '文法チェックOK', p.length);
@@ -278,6 +301,7 @@
     if (b) {
       $.args = el('div');
       $.form.append(
+        $.pv,
         field('種類', select(TYPES, b.type, v => { b.type = v; changed(); })),
         field('表示する文([NAME] と書くと入力欄になります)', input(b.text, v => { b.text = v; renderArgs(b); }, { onchange: () => render() })),
         $.args,
@@ -369,6 +393,12 @@
 #extmaker .msg{white-space:pre-wrap;margin:0}
 #extmaker .msg.bad{color:#b3261e}
 #extmaker main[hidden]{display:none}
+#extmaker .pv{display:flex;flex-direction:column;align-items:flex-start;gap:6px;overflow:auto;max-height:260px;flex-shrink:0;padding:8px;background:#fff;border:1px solid #9bbbb5;border-radius:8px}
+#extmaker .pvb{cursor:pointer;padding:3px;border:2px dashed transparent;border-radius:8px}
+#extmaker .pvb.on{border-color:#14302c}
+#extmaker .pv .sb-slot input{box-sizing:border-box;min-height:0;height:24px;border:1px solid var(--d);border-radius:12px;background:#fff;color:#575e75;font:700 12px sans-serif;text-align:center;padding:0 4px}
+#extmaker .pv .sb-slot input[type=color]{width:2.6em;padding:0;border:0;background:none}
+#extmaker .pv .sb-slot .csel,#extmaker .pv .sb-slot select{min-height:0;height:24px;padding:0 6px;border-radius:5px;background:var(--s);border:1px solid var(--d);color:#fff;font:700 12px sans-serif}
 #extmaker .kinds{display:flex;flex-wrap:wrap;gap:4px;margin-right:8px}
 #extmaker .kinds button.on{background:#14302c;color:#fff;font-weight:700}
 @media(max-width:860px){#extmaker main{grid-template-columns:1fr}#extmaker section{flex-shrink:0}}`;
@@ -376,7 +406,7 @@
   function build() {
     if (root) return;
     document.head.append(el('style', { textContent: CSS }));
-    $ = { meta: el('div'), list: el('div'), form: el('section'), out: el('textarea', { readOnly: true, rows: 18, ariaLabel: '生成されたコード' }), msg: el('p') };
+    $ = { pv: el('div', { className: 'pv' }), meta: el('div'), list: el('div'), form: el('section'), out: el('textarea', { readOnly: true, rows: 18, ariaLabel: '生成されたコード' }), msg: el('p') };
     $.meta.style.display = $.list.style.display = 'flex';
     $.meta.style.flexDirection = $.list.style.flexDirection = 'column';
     $.meta.style.gap = $.list.style.gap = '6px';

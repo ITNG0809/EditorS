@@ -2363,6 +2363,8 @@ return n;
 {const base=tickAll;tickAll=function(){if(RT&&!RT.halt)exEmit('BEFORE_EXECUTE');return base()};}
 /* Programmatic access uses the same loader, validation and persistence as the dialog. */
 H.extensions={load:exLoad,unload:exUnload,sources:()=>EX.src.slice()};
+/* 拡張機能エディターのプレビュー用: 一時的な定義を作り、本物の renderBlock で描いてすぐ消す(コードは実行しない・パレットに残さない) */
+H.previewBlock=(kind,tpl,inp,values,color,menus)=>{const op='preview:block',keys=Object.keys(menus||{});try{for(const k of keys)menuDefs[k]=()=>menus[k].map(x=>[x,x]);def(op,'op',kind,tpl,inp,null,{pal:false}).color=color;return renderBlock({op,in:values},true)}finally{delete BK[op];for(const k of keys)delete menuDefs[k]}};
 /* ---------- Scratch 3の保存用ブロックを、既存のシーン用ブロックへ追加変換 ---------- */
 const scratchUnsupported=(T,A)=>{throw Error('Scratch未対応ブロック: '+A.OP+'。元データは保持されています。')};
 def('music_settempo','sound','stack','テンポを[T]にする',{T:['n',60]},(T,A)=>{RT.tempo=clamp(toNum(A.T),20,500)},{pal:false});

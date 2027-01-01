@@ -184,7 +184,41 @@
   const ask = async m => typeof uiConfirm == 'function' ? uiConfirm(m) : confirm(m);
   const say = (t, bad) => { $.msg.textContent = t; $.msg.className = 'msg' + (bad ? ' bad' : ''); };
 
+  /* 見本サイトに機能を当てはめて表示する。iframe は sandbox なのでスクリプトは動かない */
+  const pic = (c, t) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="160"><rect width="360" height="160" fill="' + c + '"/><circle cx="280" cy="50" r="24" fill="#fff8"/><path d="M0 160L110 60l70 60 50-35 130 75z" fill="#0003"/><text x="16" y="32" font-size="20" fill="#fff" font-family="sans-serif">' + t + '</text></svg>');
+  /* 見本サイトは架空のもの。よくあるサイトの配置だけを参考にし、名前・ロゴは使わない。どれにも #banner と .ad がある */
+  const img = (c, t) => `<img src="${pic(c, t)}" alt="">`;
+  const each = (list, f) => list.map(f).join('');
+  const NOTE = '<div id="banner">お知らせ欄 (#banner)</div>', AD = '<div class="ad">広告 (.ad)</div>';
+  const SITES = {
+    ニュース: ['header{background:#1f4e79;color:#fff}nav{background:#dbe7f3}', () => `<header>見本ニュース</header><nav>ホーム　天気　スポーツ　お店</nav>${NOTE}<main><article><h1>公園の花が見ごろです</h1>${img('#3a9a6a', '記事の画像')}<p>町の公園で花が咲き始めました。週末は多くの人でにぎわいそうです。</p></article><aside>${AD}<h3>人気の記事</h3><p>新しいお店が開店</p>${img('#c06a3a', '写真')}</aside></main>`],
+    検索: ['header{border-bottom:1px solid #ddd}.q{flex:1;max-width:440px;border:1px solid #ccc;border-radius:24px;padding:8px 18px;font-size:15px}h3{margin:0;color:#1a4fc4;font-weight:400;font-size:19px}small{color:#27702f}', () => `<header><b>さがすん</b><div class="q">ねこ 飼い方</div></header><nav>すべて　画像　動画　地図　ニュース</nav>${NOTE}<main><article>${AD}${each(['はじめてのねこの飼い方', 'ねこが喜ぶ部屋づくり', '子ねこの食事の基本'], t => `<p><small>example.com</small><h3>${t}</h3>毎日の世話や気をつけたいことを、わかりやすくまとめたページです。</p>`)}</article><aside>${img('#7a6ab0', 'ねこ')}<p>ねこは小型の動物です。</p></aside></main>`],
+    動画: ['body{background:#111;color:#eee}nav{background:#222}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;flex:1}.g p{margin:4px 0}small{color:#aaa}', () => `<header><b>▶ みるみる動画</b></header><nav>すべて　音楽　ゲーム　料理　ライブ</nav>${NOTE}<main><div class="g">${each([['#a8434f', '料理'], ['#3566a8', 'ゲーム'], ['#3a8a5a', '旅行'], ['#8a5aa8', '音楽'], ['#a87a35', '工作']], ([c, t]) => `<div>${img(c, t)}<p>${t}の動画を作ってみた</p><small>見本チャンネル・1.2万回</small></div>`)}${AD}</div></main>`],
+    通販: ['header{background:#263445;color:#fff}nav{background:#3b4d63;color:#fff}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;flex:1}.c{border:1px solid #ddd;border-radius:8px;padding:8px}.c b{color:#b12704;font-size:18px}aside{order:-1;width:140px}', () => `<header>みほん市場　<small>🛒 カート (0)</small></header><nav>本　家電　服　食品　おもちゃ</nav>${NOTE}<main><aside>絞り込み<p>価格<br>評価<br>在庫あり</p>${AD}</aside><div class="g">${each([['#5a7a9a', 'マグカップ', '980'], ['#9a6a5a', 'かばん', '3,480'], ['#6a8a5a', '観葉植物', '1,280'], ['#8a6a9a', 'ヘッドホン', '5,980'], ['#4a8a8a', 'ノート', '220'], ['#a08a40', 'ランプ', '2,750']], ([c, t, y]) => `<div class="c">${img(c, t)}<p>${t}</p><b>¥${y}</b></div>`)}</div></main>`],
+    SNS: ['body{background:#f0f2f5}header{background:#fff;border-bottom:1px solid #ddd}article{max-width:440px}.c{background:#fff;border:1px solid #ddd;border-radius:12px;padding:12px;margin-bottom:12px}.side{width:140px;line-height:2.4}', () => `<header><b>つぶやき広場</b></header>${NOTE}<main><div class="side">ホーム<br>検索<br>通知<br>メッセージ</div><article>${each([['みどり', '今日は公園を散歩しました。', '#3a9a6a'], ['そら', '夕焼けがきれいだった！', '#c06a3a']], ([n, t, c]) => `<div class="c"><b>${n}</b><p>${t}</p>${img(c, '投稿の写真')}<p>♡ 12　返信 3</p></div>`)}</article><aside>${AD}<p>話題: 公園、お弁当</p></aside></main>`],
+    事典: ['body{font-family:serif}header{border-bottom:1px solid #a2a9b1}h1{font-weight:400;border-bottom:1px solid #a2a9b1}a{color:#2458b3}.side{width:130px;font-size:13px;line-height:2}aside{border:1px solid #a2a9b1;background:#f8f9fa;padding:8px;align-self:flex-start}', () => `<header>みんなの見本事典</header>${NOTE}<main><div class="side"><a>メインページ</a><br><a>最近の更新</a><br><a>おまかせ表示</a>${AD}</div><article><h1>公園</h1><p><b>公園</b>は、人々が休んだり遊んだりするための<a>広場</a>である。多くの公園には<a>樹木</a>や<a>遊具</a>がある。</p><h2>概要</h2><p>町の中の小さなものから、自然を保護する広いものまで、さまざまな種類がある。</p></article><aside>${img('#4a8a6a', '公園')}<p>町の公園の例</p></aside></main>`]
+  };
+  let site = 'ニュース';
+  const BASE = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>body{margin:0;font:15px sans-serif;background:#fff;color:#222}header{display:flex;gap:18px;align-items:center;padding:14px 24px;font-size:21px}nav{padding:8px 24px}main{display:flex;gap:20px;padding:16px 24px}article{flex:1}aside{width:180px}img{max-width:100%}#banner,.ad{background:#ffe08a;color:#222;padding:12px;text-align:center}`;
+  const SAMPLE = () => BASE + SITES[site][0] + '</style>' + SITES[site][1]();
+  function preview() {
+    const doc = new DOMParser().parseFromString(SAMPLE(), 'text/html'), b = doc.body;
+    const add = (tag, text, style) => { const e = doc.createElement(tag); e.textContent = text; e.style.cssText = style; b.append(e); return e; };
+    const data = i => images()[find(i.v.img)]?.data;
+    const walk = doc.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const i of of('replace')) if (i.v.from) n.nodeValue = n.nodeValue.split(i.v.from).join(i.v.to);
+    for (const i of of('bgimg')) if (data(i)) b.style.setProperty('background-image', 'url("' + data(i) + '")', 'important');
+    for (const i of of('swap')) if (data(i)) b.querySelectorAll('img').forEach(m => m.setAttribute('src', data(i)));
+    for (const i of of('image')) if (data(i)) add('img', '', 'position:fixed;z-index:9;height:auto;max-width:none;width:' + (Number(i.v.width) || 160) + 'px;' + (POS[i.v.pos] || POS['右下'])).setAttribute('src', data(i));
+    for (const i of of('banner')) if (i.v.msg) add('div', i.v.msg + '  ×', 'position:fixed;left:0;right:0;top:0;z-index:10;padding:10px;background:#855cd6;color:#fff;font:16px sans-serif;text-align:center');
+    if (of('top').length) add('button', '↑', 'position:fixed;right:16px;bottom:16px;z-index:10;width:48px;height:48px;border:0;border-radius:50%;background:#855cd6;color:#fff;font-size:22px');
+    const s = doc.createElement('style'); s.textContent = css(); doc.head.append(s);
+    $.frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
+    $.note.textContent = of('js').length ? '見本サイトのプレビューです。「JavaScriptを書く」の動きは、安全のためここでは実行しません。' : '見本サイトのプレビューです。実際のサイトでは見え方が変わります。';
+  }
+
   function changed() {
+    preview();
     try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (_) { say('自動保存できませんでした。「zipを保存」で残してください', 1); }
     $.out.value = G.ExtImages.shorten(Object.entries(files()).map(([n, t]) => '───── ' + n + ' ─────\n' + (typeof t == 'string' ? t : '(画像ファイル)')).join('\n'));
     const p = problems();
@@ -228,7 +262,24 @@
     $ = { meta: el('section'), form: el('section'), out: el('textarea', { readOnly: true, rows: 18, ariaLabel: '生成されたファイル' }), msg: el('p') };
     const file = el('input', { type: 'file', accept: '.zip,.js', hidden: true });
     file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) openFile(f); };
-    main = el('main', { hidden: true }, $.meta, $.form, el('section', {},
+    $.frame = el('iframe', { title: '見本サイトのプレビュー', tabIndex: -1 });
+    $.frame.setAttribute('sandbox', '');
+    $.frame.style.cssText = 'position:absolute;left:0;top:0;width:800px;height:560px;border:0;background:#fff;transform-origin:0 0';
+    const view = el('div', {}, $.frame);
+    view.style.cssText = 'position:relative;overflow:hidden;flex-shrink:0;width:100%;aspect-ratio:800/560;border:1px solid #9bbbb5;border-radius:8px';
+    new ResizeObserver(() => { $.frame.style.transform = 'scale(' + view.clientWidth / 800 + ')'; }).observe(view);
+    $.note = el('p');
+    $.note.style.margin = '0';
+    const tabs = el('div', { className: 'row' }, ...Object.keys(SITES).map(n => btn(n, () => { site = n; mark(); preview(); })));
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', '見本サイトの種類');
+    const mark = () => [...tabs.children].forEach(b => {
+      const on = b.textContent == site;
+      b.setAttribute('aria-pressed', on);
+      b.style.cssText = on ? 'background:#14302c;color:#fff;font-weight:700' : '';
+    });
+    mark();
+    main = el('main', { hidden: true }, $.meta, $.form, el('section', {}, tabs, view, $.note,
       el('div', { className: 'row' }, btn('zipを保存', save), btn('zipを開く', () => file.click()),
         btn('新規作成', async () => { if (await ask('今の内容を消して新しく作りますか?(残す場合は先に zip を保存)')) { D = fresh(); render(); } })),
       $.msg,

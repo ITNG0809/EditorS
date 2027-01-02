@@ -98,6 +98,64 @@ function pianoVoice(t,p,v,when,dur){
     o.connect(e);e.connect(f);o.start(when);o.stop(end+R+.02);liveVoice(o,e);
   }
 }
+/* ---- 内蔵楽器(すべて合成): t.wave が INST のキー。[名前, GMプログラム番号, アイコン, 設定]
+   設定: h=倍音ごとの音量 / w=基本波形 / pl=弦をはじく[減衰秒,明るさ] / a=立ち上がり秒 / d=減衰秒(指定なしは伸びる音)
+         lp=フィルター(基音の倍率) / vib=ビブラート(cent) / uni=重ねるずれ(cent) / n=息の音量 / drive=歪み ---- */
+const IC={key:'M1 4H33V16H1ZM9 4V16M17 4V16M25 4V16',str:'M2 16L32 4M2 12L26 3M8 17L32 8',wind:'M1 10H33M8 7V10M15 7V10M22 7V10',bell:'M8 16Q8 3 17 3T26 16ZM17 16V19',syn:'M1 16L9 4V16L17 4V16L25 4V16L33 4'};
+const INST={
+ epiano:['エレピ',4,IC.key,{h:[1,.35,0,.12],d:2.2,a:.005}],
+ organ:['オルガン',16,IC.key,{h:[1,.7,.5,.4,0,.25,0,.2],a:.01,vib:5}],
+ harpsi:['チェンバロ',6,IC.key,{pl:[1.6,.95]}],
+ aguitar:['アコースティックギター',25,IC.str,{pl:[2.4,.55]}],
+ cguitar:['エレキギター(クリーン)',27,IC.str,{pl:[3,.75],uni:6}],
+ dguitar:['エレキギター(歪み)',30,IC.str,{pl:[4,.85],drive:6,lp:12}],
+ ebass:['エレキベース',33,IC.str,{pl:[2.5,.35]}],
+ sbass:['シンセベース',38,IC.syn,{w:'sawtooth',lp:4,d:1.5,a:.005}],
+ harp:['ハープ',46,IC.str,{pl:[3,.3]}],
+ violin:['バイオリン',40,IC.str,{w:'sawtooth',a:.08,lp:7,vib:14}],
+ cello:['チェロ',42,IC.str,{w:'sawtooth',a:.12,lp:5,vib:10}],
+ strings:['ストリングス',48,IC.str,{w:'sawtooth',a:.25,lp:5,uni:12,vib:6}],
+ choir:['コーラス',52,IC.wind,{h:[1,.5,.35,.1,.08],a:.2,uni:10,vib:12}],
+ trumpet:['トランペット',56,IC.wind,{w:'sawtooth',a:.04,lp:8,vib:8}],
+ brass:['ブラス',61,IC.wind,{w:'sawtooth',a:.07,lp:5,uni:9}],
+ sax:['サックス',65,IC.wind,{h:[1,.6,.55,.35,.25,.15,.1],a:.04,vib:12,n:.03}],
+ clarinet:['クラリネット',71,IC.wind,{h:[1,0,.5,0,.28,0,.14],a:.04}],
+ flute:['フルート',73,IC.wind,{h:[1,.18,.05],a:.07,vib:10,n:.06}],
+ glock:['鉄琴',9,IC.bell,{h:[[1,1],[2.76,.4],[5.4,.15]],d:1.5,a:.002}],
+ xylo:['木琴',13,IC.bell,{h:[[1,1],[3,.35],[6.2,.08]],d:.4,a:.002}],
+ musicbox:['オルゴール',10,IC.bell,{h:[[1,1],[3.01,.18],[6.1,.06]],d:1.8,a:.002}],
+ bell:['チューブラーベル',14,IC.bell,{h:[[1,.8],[2.4,.5],[3,.3],[4.5,.2]],d:3.5,a:.003}],
+ lead:['シンセリード',80,IC.syn,{w:'square',a:.01,lp:10,uni:8,vib:8}],
+ pad:['シンセパッド',89,IC.syn,{w:'sawtooth',a:.5,lp:3,uni:16}]
+};
+for(const k in INST)WAVE_JA[k]=INST[k][0];
+const PL_BUF=new WeakMap();
+function pluckBuffer(p,dec,br){let m=PL_BUF.get(ctx);if(!m)PL_BUF.set(ctx,m={});const key=p+':'+dec+':'+br;if(m[key])return m[key];
+  const sr=ctx.sampleRate,hz=440*Math.pow(2,(p-69)/12),P=sr/hz,N=Math.ceil(sr*dec),buf=ctx.createBuffer(1,N,sr),d=buf.getChannelData(0);
+  const size=Math.max(2,Math.floor(P-.5)),frac=Math.max(0,P-.5-size),C=(1-frac)/(1+frac),line=new Float32Array(size),loss=Math.pow(.001,1/(hz*dec));
+  let seed=777+p,prev=0,dc=0;for(let i=0;i<size;i++){seed=(seed*16807)%2147483647;prev+=br*(seed/1073741823.5-1-prev);line[i]=prev;dc+=prev/size}
+  let peak=1e-6;for(let i=0;i<size;i++){line[i]-=dc;peak=Math.max(peak,Math.abs(line[i]))}for(let i=0;i<size;i++)line[i]/=peak;
+  let last=0,x1=0,y1=0;for(let i=0,j=0;i<N;i++,j=(j+1)%size){const x=line[j],avg=(x+last)*.5*loss;last=x;const y=C*(avg-y1)+x1;x1=avg;y1=y;line[j]=y;d[i]=x}
+  const fade=Math.floor(sr*.02);for(let i=0;i<fade;i++)d[N-1-i]*=i/fade;return m[key]=buf}
+function instVoice(t,p,v,when,dur){
+  const s=INST[t.wave][3],hz=440*Math.pow(2,(p-69)/12),vel=v/127,A=synEnv(t,'atk')>.01?synEnv(t,'atk'):(s.a||.002),R=synEnv(t,'rel'),end=when+Math.max(dur,.05),stop=end+R+.02;
+  const f=ctx.createBiquadFilter(),g=ctx.createGain(),pk=vel*(s.pl?.4:s.w?.22:.25);
+  f.type='lowpass';f.frequency.value=Math.min(t.cut==null?6000:t.cut,s.lp?hz*s.lp*(.6+.6*vel):20000);bindPb(t,f.detune,f,'cb');
+  g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pk,when+A);
+  if(s.d){const tau=s.d/4,at=Math.max(end,when+A);g.gain.setTargetAtTime(0,when+A,tau);g.gain.setValueAtTime(pk*Math.exp(-(at-when-A)/tau),at)}
+  else g.gain.setValueAtTime(pk,Math.max(end,when+A));
+  g.gain.linearRampToValueAtTime(0,Math.max(end,when+A)+R);
+  let input=f;
+  if(s.drive){const ws=ctx.createWaveShaper(),c=new Float32Array(1024);for(let i=0;i<1024;i++)c[i]=Math.tanh((i/511.5-1)*s.drive)*.6;ws.curve=c;ws.connect(f);input=ws}
+  f.connect(g);g.connect(chIn(t));
+  let lfo=null;if(s.vib){lfo=ctx.createOscillator();const lg=ctx.createGain();lfo.frequency.value=5.2;lg.gain.setValueAtTime(0,when);lg.gain.linearRampToValueAtTime(s.vib,when+.4);lfo.connect(lg);lfo.start(when);lfo.stop(stop+A);lfo.mod=lg}
+  const play=(src,level,ct)=>{const e=ctx.createGain();e.gain.value=level;src.detune.value=ct;bindPb(t,src.detune,src);if(PC)applyDet(src.detune,when,PC);if(lfo)lfo.mod.connect(src.detune);src.connect(e);e.connect(input);src.start(when);src.stop(Math.max(stop,when+A+R+.02));liveVoice(src,e)};
+  for(const ct of s.uni?[-s.uni,s.uni]:[0]){const lv=s.uni?.6:1;
+    if(s.pl){const n=ctx.createBufferSource();n.buffer=pluckBuffer(p,s.pl[0],s.pl[1]);play(n,lv,ct)}
+    else if(s.w){const o=ctx.createOscillator();o.type=s.w;o.frequency.value=hz;play(o,lv,ct)}
+    else s.h.forEach((x,i)=>{const [r,l]=Array.isArray(x)?x:[i+1,x];if(!l||hz*r>ctx.sampleRate*.45)return;const o=ctx.createOscillator();o.frequency.value=hz*r;play(o,l*lv*.8,ct)})}
+  if(s.n){const n=ctx.createBufferSource();n.buffer=whiteNoise();n.loop=true;play(n,s.n,0)}
+}
 /* ---- 内蔵ドラム(生ドラム寄り): t.wave==='rdrum'。打楽器の並びは8bitドラムと同じ。すべて合成(録音素材なし) ---- */
 function whiteNoise(){let m=DRUM_NZ.get(ctx);if(!m)DRUM_NZ.set(ctx,m={});if(m.white)return m.white;
   const b=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*3),ctx.sampleRate),d=b.getChannelData(0);let seed=54321;
@@ -165,6 +223,7 @@ function synthVoice(t,p,v,when,dur){
   if(t.wave==='vocal'){vocalVoice(t,p,v,when,dur);return}
   if(t.wave==='rdrum'){realDrumVoice(t,p,v,when);return}
   if(t.wave==='piano'){pianoVoice(t,p,v,when,dur);return}
+  if(INST[t.wave]){instVoice(t,p,v,when,dur);return}
   if(t.wave==='drum'){drumVoice(t,p,v,when);return}
   const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
   o.type=t.wave;o.frequency.value=440*Math.pow(2,(p-69)/12);bindPb(t,o.detune,o);if(PC)applyDet(o.detune,when,PC);
@@ -1088,7 +1147,7 @@ function exportMidi(){
   head.set([77,84,104,100,0,0,0,6,0,1]);hv.setUint16(10,S.tracks.length+1);hv.setUint16(12,PPQ);
   const parts=[head,mk([{t:0,o:0,b:[0xFF,0x51,3,us>>16&255,us>>8&255,us&255]},{t:0,o:0,b:[0xFF,0x58,4,4,2,24,8]}])];
   const CHS=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15];
-  S.tracks.forEach((t,i)=>{const c=!t.sf&&isDrum(t.wave)?9:CHS[i%15],ev=[];if(t.sf)ev.push({t:0,o:-1,b:[0xC0|c,t.sf.p&127]});
+  S.tracks.forEach((t,i)=>{const c=!t.sf&&isDrum(t.wave)?9:CHS[i%15],ev=[];if(t.sf)ev.push({t:0,o:-1,b:[0xC0|c,t.sf.p&127]});else if(INST[t.wave])ev.push({t:0,o:-1,b:[0xC0|c,INST[t.wave][1]]});
     for(const n of songNotes().filter(e=>e.t===t&&e.v>0)){const a=Math.round(n.s*PPQ),z=Math.max(a+1,Math.round((n.s+n.d)*PPQ));ev.push({t:a,o:1,b:[0x90|c,n.p&127,n.v&127]},{t:z,o:0,b:[0x80|c,n.p&127,0]})}
     parts.push(mk(ev))});
   dl((xDefName()+'.mid'),new Blob([cat(parts)],{type:'audio/midi'}));
@@ -4135,6 +4194,7 @@ function assignSF(t,fid,b,p){
 /* ================= 音源設定ウィンドウ ================= */
 const W=new Map(); // trackId -> window state
 const WAVES=[['sine','サイン波','M1 10C6 -2 11 -2 17 10S28 22 33 10'],['triangle','三角波','M1 10L9 3L25 17L33 10'],['square','矩形波','M1 16V4H12V16H23V4H33'],['sawtooth','ノコギリ波','M1 16L13 4V16L25 4V16L33 8'],['rdrum','ドラム(リアル)','M1 10H5L7 3L9 18L11 2L13 16L15 6L18 13L21 8L24 11H33'],['piano','ピアノ','M1 10L4 2L7 16L10 5L13 14L16 6L19 13L22 8L25 12L28 9L33 10'],['drum','ドラム(8bit)','M1 10H6L8 2L11 18L14 5L17 14L20 8L23 12L26 10H33']];
+for(const k in INST)WAVES.push([k,INST[k][0],INST[k][2]]);
 /* スライダー位置(0..1000)⇔値の対数マッピング */
 const LOGP={cut:[200,12000],atk:[.001,2],rel:[.005,3],sfCut:[200,12000],sfAtk:[.001,2],sfRel:[.005,3]};
 const SFK={sfCut:'cut',sfAtk:'atk',sfRel:'rel'}; // SF2用つまみ(未設定=SF2のまま)

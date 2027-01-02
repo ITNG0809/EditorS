@@ -992,6 +992,32 @@ async function exportWav(){ // 従来の「そのままWAV書き出し」(mix.wa
   const sr=+$('sr').value;$('st').textContent='WAVを書き出し中…(長い曲は数秒かかります)';
   try{const b=await renderMix(sr),r=encodeWav(b,1);$('st').textContent='WAV生成完了'+(r.peak>1?' (クリッピングあり)':'');dl((xDefName()+'.wav'),r.blob)}
   catch(e){if(e&&e.cancel){$('st').textContent=e.message;if(e.message==='書き出す音符がありません')alert(e.message);return}$('st').textContent='WAV書き出し失敗: '+e.message;alert('WAVを生成できませんでした: '+e.message)}}
+/* ---------- ジャケット付きの音声ファイル(ID3v2.3 の APIC) ---------- */
+function jkId3(title){
+  const m=/^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(S.cover||'');if(!m)return null;
+  const img=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0)),enc=t=>Array.from(t,c=>c.charCodeAt(0));
+  const frame=(id,d)=>{const h=new Uint8Array(10+d.length);h.set(enc(id));new DataView(h.buffer).setUint32(4,d.length);h.set(d,10);return h};
+  const name=[1,0xFF,0xFE];for(let i=0;i<title.length;i++){const c=title.charCodeAt(i);name.push(c&255,c>>8)}
+  const head=[0,...enc(m[1]),0,3,0],apic=new Uint8Array(head.length+img.length);apic.set(head);apic.set(img,head.length);
+  const body=[frame('TIT2',Uint8Array.from(name)),frame('APIC',apic)],n=body[0].length+body[1].length;
+  return new Uint8Array([73,68,51,3,0,0,n>>21&127,n>>14&127,n>>7&127,n&127,...body[0],...body[1]]);
+}
+async function jkWav(blob,tag){
+  const wav=new Uint8Array(await blob.arrayBuffer()),pad=tag.length&1,out=new Uint8Array(wav.length+8+tag.length+pad),v=new DataView(out.buffer);
+  out.set(wav);out.set([105,100,51,32],wav.length);v.setUint32(wav.length+4,tag.length,true);out.set(tag,wav.length+8);v.setUint32(4,out.length-8,true);
+  return new Blob([out],{type:'audio/wav'});
+}
+async function jkMp3(buf,g,title,onProg,ab){
+  const sr=buf.sampleRate;if(![32000,44100,48000].includes(sr))throw new Error('MP3はサンプルレート 44.1kHz か 48kHz で書き出してください');
+  const enc=new lamejs.Mp3Encoder(2,sr,192),L=buf.getChannelData(0),R=buf.numberOfChannels>1?buf.getChannelData(1):L,tag=jkId3(title),out=tag?[tag]:[],N=1152;
+  const pcm=(d,i)=>{const a=new Int16Array(Math.min(N,d.length-i));for(let k=0;k<a.length;k++){const x=Math.max(-1,Math.min(1,d[i+k]*g));a[k]=x<0?x*32768:x*32767}return a};
+  for(let i=0,c=0;i<L.length;i+=N){
+    const b=enc.encodeBuffer(pcm(L,i),pcm(R,i));if(b.length)out.push(new Uint8Array(b));
+    if(++c%200===0){onProg(i/L.length);await new Promise(r=>setTimeout(r));if(ab.abort)throw Object.assign(new Error('中止しました'),{cancel:true})}
+  }
+  const end=enc.flush();if(end.length)out.push(new Uint8Array(end));
+  return new Blob(out,{type:'audio/mpeg'});
+}
 /* ---------- ダウンロード用モーダル(形式・音量・プレビュー) ---------- */
 const xo=$('xpo'),xs={buf:null,key:'',p:null,peak:0,prev:null,busy:false,abort:null,ret:null,fmts:[]};
 const XEXT=['wav','webm','ogg','m4a','mp3','mp4','opus','aac'];
@@ -1000,7 +1026,8 @@ function xDefName(){return xClean(currentProjectName())||'BGM'}
 function xFormats(){const L=[{id:'wav',label:'WAV (16bit PCM・非圧縮)',ext:'wav'}];
   const ok=t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}};
   const can=typeof MediaRecorder!=='undefined'&&typeof AudioContext!=='undefined'&&typeof AudioContext.prototype.createMediaStreamDestination==='function';
-  if(can)for(const [id,label,ext,types] of [['webm','WebM / Opus','webm',['audio/webm;codecs=opus']],['ogg','Ogg / Opus','ogg',['audio/ogg;codecs=opus']],['m4a','M4A / AAC','m4a',['audio/mp4;codecs=mp4a.40.2','audio/mp4']],['mp3','MP3','mp3',['audio/mpeg']]]){const t=types.find(ok);if(t)L.push({id,label,ext,rec:t})}
+  if(can)for(const [id,label,ext,types] of [['webm','WebM / Opus','webm',['audio/webm;codecs=opus']],['ogg','Ogg / Opus','ogg',['audio/ogg;codecs=opus']],['m4a','M4A / AAC','m4a',['audio/mp4;codecs=mp4a.40.2','audio/mp4']]]){const t=types.find(ok);if(t)L.push({id,label,ext,rec:t})}
+  if(window.lamejs)L.splice(1,0,{id:'mp3',label:'MP3 (ジャケット対応)',ext:'mp3'});
   return L}
 const xFmt=()=>xs.fmts.find(f=>f.id===$('xFmt').value)||xs.fmts[0];
 const xVolVal=()=>{const v=+$('xVolN').value;return isFinite(v)?Math.max(0,Math.min(200,v)):100};
@@ -1031,15 +1058,17 @@ async function xPreview(){if(xs.prev){xStopPrev();return}if(xs.busy)return;xBusy
 async function xDownload(){if(xs.busy)return;const base=xClean($('xName').value);if(!base){xMsg('ファイル名を入力してください','err');$('xName').focus();return}
   xStopPrev();const fmt=xFmt(),g=xVolVal()/100,ab={};xs.abort=ab;xBusy(true,'ミックスを生成中…(長い曲は数秒かかります)');
   try{const buf=await xGetMix();if(ab.abort)throw Object.assign(new Error('中止しました'),{cancel:true});let blob,pk=xs.peak*g;
-    if(fmt.id==='wav'){const r=encodeWav(buf,g);blob=r.blob;pk=r.peak}
+    if(fmt.id==='wav'){const r=encodeWav(buf,g);blob=r.blob;pk=r.peak;const tag=jkId3(base);if(tag)blob=await jkWav(blob,tag)}
+    else if(fmt.id==='mp3'){xBusy(true,'MP3 に変換中…');blob=await jkMp3(buf,g,base,xProg,ab)}
     else{xBusy(true,fmt.label+' に変換中…(曲の長さと同じ時間がかかります)');blob=await recordBuf(buf,g,fmt,xProg,ab)}
     if(ab.abort)throw Object.assign(new Error('中止しました'),{cancel:true});
     dl(base+'.'+fmt.ext,blob,blob.type||'application/octet-stream');
     const m=base+'.'+fmt.ext+' を書き出しました('+(blob.size/1048576).toFixed(1)+'MB)'+(pk>1?' ※一部がクリップしています':'');xBusy(false);xMsg(m,pk>1?'warn':'ok');$('st').textContent=m}
   catch(e){xBusy(false);if(e&&e.cancel)xMsg(e.message);else{xMsg('書き出しに失敗しました: '+(e&&e.message||e),'err');$('st').textContent='書き出し失敗: '+(e&&e.message||e)}}
   finally{xs.abort=null}}
-function xFill(){const sel=$('xFmt'),cur=sel.value;xs.fmts=xFormats();sel.innerHTML=xs.fmts.map(f=>'<option value="'+f.id+'">'+f.label+'</option>').join('');sel.value=xs.fmts.some(f=>f.id===cur)?cur:'wav';
-  $('xExt').textContent='.'+xFmt().ext;$('xFmtNote').textContent=xs.fmts.length>1?'このブラウザで書き出せる形式だけを表示しています。圧縮形式は曲の長さと同じ時間をかけて変換します。':'このブラウザではWAV以外の形式を書き出せないため、WAVのみ表示しています。'}
+function xFill(){const sel=$('xFmt'),cur=sel.value;xs.fmts=xFormats();sel.innerHTML=xs.fmts.map(f=>'<option value="'+f.id+'">'+f.label+'</option>').join('');sel.value=S.cover&&xs.fmts.some(f=>f.id==='mp3')?'mp3':xs.fmts.some(f=>f.id===cur)?cur:'wav'; // ジャケットがあるときはMP3を最初に選ぶ
+  
+  $('xExt').textContent='.'+xFmt().ext;$('xFmtNote').textContent=(S.cover?'ジャケットが一番表示されやすいのはMP3です。WAVは対応していないアプリが多く、他の形式には入りません。':'')+xs.fmts.length>1?'このブラウザで書き出せる形式だけを表示しています。圧縮形式は曲の長さと同じ時間をかけて変換します。':'このブラウザではWAV以外の形式を書き出せないため、WAVのみ表示しています。'}
 function openExport(){xs.ret=document.activeElement;xFill();$('xName').value=xDefName();$('xSr').value=$('sr').value;xMsg('');xProg(0);xo.hidden=false;document.body.classList.add('fxopen');$('xName').focus();$('xName').select()}
 function xClose(){if(xs.abort){xs.abort.abort=true;if(xs.abort.stop)xs.abort.stop()}xStopPrev();xBusy(false);xo.hidden=true;document.body.classList.remove('fxopen');xs.buf=null;xs.key='';xs.p=null;xs.peak=0;if(xs.ret&&xs.ret.isConnected)xs.ret.focus()}
 $('xCancel').onclick=xClose;$('xGo').onclick=xDownload;$('xPrev').onclick=xPreview;

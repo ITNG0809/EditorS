@@ -4072,7 +4072,7 @@ addEventListener('message',e=>{
   if(e.source!==window.parent||window.parent===window)return;
   const m=e.data;if(!m||typeof m!=='object'||m.ns!=='editors-composer'||m.v!==1||(m.type!=='hide'&&m.type!=='show'))return;
   try{
-    if(m.type==='hide'){if(playing)pause(true);if(RP&&RP.playing)rollHalt(true)}else if(ctx&&ctx.state==='suspended')ctx.resume();
+    if(m.type==='hide'){if(playing)pause(true);if(RP&&RP.playing)rollHalt(true)}else if(ctx&&window.resetAudio)window.resetAudio(); // 別のエディターから戻ったら音声を作り直す
   }catch(_){}
   document.querySelectorAll('iframe').forEach(f=>{try{f.contentWindow.postMessage(m,'*')}catch(_){}});
 });
@@ -4673,4 +4673,42 @@ init();
   });
   btn.onclick=()=>{msg.textContent='';list.textContent='';window.jkSync();dlg.showModal()};
   window.jkSync();
+})();
+
+/* ================================================================
+   「たまに音が鳴らなくなる」対策(自動で復帰する)
+   ================================================================ */
+(()=>{
+  const live=()=>ctx&&!(window.OfflineAudioContext&&ctx instanceof OfflineAudioContext); // 書き出し中は触らない
+  // 1) ブラウザや端末が音声を止めたままのとき: 次の操作で再開する
+  const wake=()=>{if(live()&&ctx.state!=='running')ctx.resume().catch(()=>{})};
+  for(const t of ['pointerdown','touchend','keydown'])addEventListener(t,wake,true);
+  addEventListener('focus',wake);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+  // 音声の土台(AudioContext)ごと作り直す。再読み込みと同じ効果で、曲のデータはそのまま
+  window.resetAudio=()=>{
+    if(!live())return;
+    if(playing)pause(false,true);if(RP.playing)rollHalt(false,true);
+    const old=ctx;clearTimeout(FLT);FLT=0;LIVEV.clear();ASRC.clear();
+    ctx=new (window.AudioContext||window.webkitAudioContext)();CH=new WeakMap();FXN=new WeakMap();AG=new WeakMap();
+    master=ctx.createGain();master.gain.value=S.master==null?.8:S.master;MCH=mkMasterChain(ctx,master);setMasterMode(MCH,S.mcmp);an=ctx.createAnalyser();MCH.cm.connect(an);
+    ctx.resume().catch(()=>{});ensureWL(ctx).then(rebuildAll).catch(()=>{});
+    old.close().catch(()=>{});
+  };
+  const fix=document.getElementById('fixSound');
+  if(fix)fix.onclick=()=>{if(ctx)resetAudio();else initAudio();$('st').textContent='音声を作り直しました'};
+  const buf=new Float32Array(256);let last=-1,lastCtx=null,bad=0;
+  setInterval(async()=>{
+    if(!live()||document.hidden||ctx.state!=='running'||!an){last=-1;return}
+    // 2) 「再生中」扱いなのに時計が進まない(出力機器の切り替え後など): 一度止めて開き直す
+    const now=ctx.currentTime;
+    if(lastCtx===ctx&&now===last){resetAudio();last=-1;return}
+    last=now;lastCtx=ctx;
+    // 3) エフェクト等が壊れた値(NaN)を出すと、出力全体がずっと無音になる: 仕上げ段とエフェクトを作り直す
+    an.getFloatTimeDomainData(buf);
+    if(buf.some(v=>!Number.isFinite(v))){
+      try{master.disconnect();MCH.pre.disconnect();MCH.cm.disconnect();MCH=mkMasterChain(ctx,master);setMasterMode(MCH,S.mcmp);MCH.cm.connect(an);flushFx()}catch(e){console.warn('audio recover',e)}
+      if(++bad>1){bad=0;resetAudio();return}
+      console.warn('audio: 壊れた出力を作り直しました');
+    }
+  },1000);
 })();
